@@ -2,6 +2,8 @@
 
 安装、平台支持和本地构建见[项目首页](../README.md)。
 
+本仓库的 MuFlow 定制开发流程、阶段提示词与新会话续接说明见 [MuFlow 开发手册](muflow/DEVELOPMENT_PLAYBOOK.md) 和 [当前会话状态](muflow/SESSION_STATE.md)。
+
 ## 使用与维护
 
 | 我想做什么 | 入口 |

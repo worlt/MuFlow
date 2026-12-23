@@ -1,5 +1,20 @@
 # Repository Guidelines
 
+## MuFlow project instructions
+
+- The product name is **MuFlow**. Keep the product name in English and do not add a Chinese product name.
+- The supported product scope is Android phones and tablets first, plus iPad. Desktop and Android TV work are outside the MuFlow scope unless the user asks for them.
+- This repository is a personal MuFlow fork of PandaTV. Reuse the existing shared mobile code and native Android/iOS shells before considering a rewrite. Do not edit `C:\D\A_code\ReelNest`.
+- The app must work without a user-operated server, NAS, or gateway. Use internet-hosted provider APIs directly from the app. The existing loopback adapters are app-internal components and do not require the user to deploy anything.
+- Keep personal data on-device by default. Do not add analytics, remote accounts, cross-device synchronization, or background collection without an explicit user request. Never put private API credentials, signing material, cookies, or personal viewing data in source control, logs, or a distributed app bundle.
+- Treat imported source rules and all remote source responses as untrusted. Preserve network permission boundaries and validate inputs. Use documented provider interfaces and respect their access terms. Do not add DRM circumvention, credential extraction, or hidden data collection.
+- Preserve upstream and third-party notices. The mobile danmu code includes AGPL-3.0 material, so review the applicable license obligations before redistributing a modified build.
+- Work in broad product phases listed in `tasks/plan.md`. Finish a coherent phase in one sustained pass. Do not stop for routine progress reports or ask the user to choose ordinary implementation details. Choose a conservative default and record it. Pause only for a genuine blocker, sensitive credentials, irreversible action, or an external publication/signing action that needs the user's authorization.
+- Keep checks proportional to the change. Documentation-only changes need a focused document/diff check. Code changes get the smallest relevant test or build check. Save full test suites for changes that cross several subsystems or a release checkpoint. Do not connect to or operate a real phone or iPad without the user's explicit authorization.
+- At the end of each completed major phase, update `tasks/todo.md` and `docs/muflow/SESSION_STATE.md`. Every completion response must state what to do next and include a short prompt that can resume the work in a new session.
+
+Read `docs/muflow/DEVELOPMENT_PLAYBOOK.md` for phase prompts and `docs/muflow/SESSION_STATE.md` for the current handoff state.
+
 ## Project Structure & Module Organization
 
 - `src/main/`: Electron lifecycle, data retrieval, playback, danmu, and IPC; `src/preload/`: typed bridge; `src/shared/`: shared APIs, pure playback/user-state/hash helpers; `src/renderer/`: shared React UI & responsive CSS (Desktop + Tablet + Phone).
