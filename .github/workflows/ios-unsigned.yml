@@ -1,0 +1,47 @@
+name: Unsigned iOS and iPadOS IPA
+
+on:
+  push:
+    branches: [muflow]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Build and verify unsigned universal IPA
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Check versions and use public registries
+        run: node scripts/ci-release.mjs prepare
+      - name: Install JavaScript dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
+      - name: Build shared mobile web bundle
+        run: npm run build:mobile
+      - name: Install verified XcodeGen binary
+        run: bash scripts/install-xcodegen.sh
+      - name: Generate the iOS project
+        run: xcodegen generate --spec ios/project.yml
+      - name: Build and verify the unsigned IPA
+        run: bash ios/ci/package.sh "$RUNNER_TEMP/ios-dist"
+      - name: Upload verified unsigned IPA and checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: MuFlow-iOS-unsigned
+          path: ${{ runner.temp }}/ios-dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
