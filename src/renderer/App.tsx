@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { MediaItem, MediaType } from '../contract/types'
 import { SCROLLED_PX, SEARCH_QUERY_MAX } from '../contract/constants'
 import { t } from '../contract/copy'
-import logo from './brand/logo-mark.svg?url'
+import muflowLogo from './brand/muflow-mark.png?url'
 import type { WindowState } from '../shared/api'
 import { extra } from '../copy.extra'
 import { dataAttr, EmptyState, ErrorState, Icon, IconButton, Spinner, Tip, TooltipProvider } from './components'
@@ -134,7 +134,7 @@ function SearchBox({ currentQuery, routeKey, searchHome, onOpenChange, phoneRoot
   }
   return <div className="search" role="search" ref={root} data-open={dataAttr(open)} onBlur={event => { if (!root.current?.contains(event.relatedTarget as Node)) cancel() }}>
     {phoneRootTab !== undefined && (phoneRootTab && !open
-      ? <a className="topbar__logo" href="#/" aria-label={t.nav.home}><img src={logo} alt="" /></a>
+      ? <a className="topbar__logo" href="#/" aria-label={t.nav.home}><img src={muflowLogo} alt="" /></a>
       : <IconButton name="arrow-left" label={t.action.back} className="topbar__back" onClick={open ? dismiss : () => back()} />)}
     <label className="field" data-filled={dataAttr(value)}><Icon name="search" size="sm" className="field__icon" />
       <input className="field__input" type={phoneRootTab === undefined ? 'search' : 'text'} enterKeyHint="search" ref={input} value={value} maxLength={SEARCH_QUERY_MAX} placeholder={mobile ? extra.mobileSearchPlaceholder : extra.searchInitialsPlaceholder} aria-label={t.search.label} autoComplete="off" spellCheck={false}
@@ -229,7 +229,7 @@ function Topbar({ path, query, routeKey, scrolled, hidden, formFactor, onSearchO
     </header>
   }
   return <header className="topbar" inert={hidden} data-scrolled={dataAttr(scrolled)} data-topbar-hidden={dataAttr(hidden)}>
-    {isRootTab ? <a className="topbar__logo" href="#/" aria-label={t.nav.home}><img src={logo} alt="" /></a> : <IconButton name="arrow-left" label={t.action.back} className="topbar__back" onClick={() => back()} />}
+    {isRootTab ? <a className="topbar__logo" href="#/" aria-label={t.nav.home}><img src={muflowLogo} alt="" /></a> : <IconButton name="arrow-left" label={t.action.back} className="topbar__back" onClick={() => back()} />}
     <nav className="nav" ref={nav}>{[{ path: '/', label: t.nav.home }, ...mediaTypes.map(type => ({ path: `/channel/${type}`, label: t.nav[type] }))].map(entry => <a className="nav__item" key={entry.path} href={`#${entry.path}`} aria-current={entry.path === path ? 'page' : undefined}>{entry.label}</a>)}<span className="nav__indicator" ref={indicator} /></nav>
     <div className="topbar__spacer" /><SearchBox {...searchProps} />
     <div className="topbar__actions"><Tip label={t.nav.me}><a className="icon-btn" href="#/me" aria-label={t.nav.me} aria-current={path.startsWith('/me') ? 'page' : undefined}><Icon name="user" /></a></Tip><Tip label={t.nav.settings}><a className="icon-btn" href="#/settings" aria-label={t.nav.settings} aria-current={path === '/settings' ? 'page' : undefined}><Icon name="settings" /></a></Tip></div>
@@ -244,7 +244,7 @@ function TabletRail({ path }: { path: string }) {
     { href: '#/settings', label: t.nav.settings, icon: 'settings' as const, active: path === '/settings' },
   ]
   return <nav className="tablet-rail" aria-label={extra.bottomNav}>
-    <a className="tablet-rail__brand" href="#/" aria-label={t.nav.home}><img src={logo} alt="" /></a>
+    <a className="tablet-rail__brand" href="#/" aria-label={t.nav.home}><img src={muflowLogo} alt="" /></a>
     {tabs.map(tab => <a className="tablet-rail__item" key={tab.href} href={tab.href} aria-current={tab.active ? 'page' : undefined}><Icon name={tab.icon} /><span>{tab.label}</span></a>)}
   </nav>
 }

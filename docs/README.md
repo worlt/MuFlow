@@ -1,4 +1,4 @@
-# Panda 文档
+# MuFlow 文档
 
 安装、平台支持和本地构建见[项目首页](../README.md)。
 
@@ -8,9 +8,11 @@
 
 | 我想做什么 | 入口 |
 | --- | --- |
+| 在 Android 或 iPad 上准备安装包、了解签名前提和更新步骤 | [Android 与 iPad 安装和更新指南](muflow/INSTALL_UPDATE.md) |
 | 编写 DRPY 规则、上传 JS 文件、用手机扫码管理电视线路 | [DRPY 线路指南](drpy-source-guide.md) |
 | 更新内置线路 | [DRPY 清单](../resources/drpy/official-routes.json) · [第三方片源清单](../resources/play-sources.json) |
 | 排查起播慢、卡顿或换线失败 | [播放观测与校准](playback-calibration.md) |
+| 为个人 iPad 准备自签和侧载 | [iPad 自签与侧载路线](muflow/IPAD_SIDELOAD.md) |
 | 获取构建产物、配置签名或发布版本 | [CI 与发布](ci-release.md) |
 
 ## 验收记录

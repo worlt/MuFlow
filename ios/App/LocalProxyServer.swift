@@ -151,6 +151,18 @@ final class LocalProxyServer {
     try? FileManager.default.createDirectory(at: self.storageRoot, withIntermediateDirectories: true)
   }
 
+  static func prepareLocalStorage(at directory: URL) throws {
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try excludeFromBackup(at: directory)
+  }
+
+  private static func excludeFromBackup(at item: URL) throws {
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    var resource = item
+    try resource.setResourceValues(values)
+  }
+
   deinit {
     stop()
   }
@@ -1115,6 +1127,7 @@ final class LocalProxyServer {
       do {
         try FileManager.default.createDirectory(at: storageRoot, withIntermediateDirectories: true)
         try req.body.write(to: fileURL, options: .atomic)
+        try Self.excludeFromBackup(at: fileURL)
         sendResponse(connection, status: 204, headers: [:], body: Data())
       } catch {
         sendResponse(connection, status: 500, headers: ["Content-Type": "text/plain"], body: Data(error.localizedDescription.utf8))

@@ -62,6 +62,7 @@ function PlaybackError({ error, retry, lines, onChangeLine, portalContainer }: {
   const alternativeItems = alternatives.map(entry => ({ value: entry.key, label: entry.name }))
   if (lines?.manual) alternativeItems.unshift({ value: AUTO_LINE, label: extra.automaticLine })
   const missing = message === extra.sourceUnavailable || message === extra.noEpisode
+  const canManageSources = mobile && missing && alternatives.length === 0
   return <div className="player__error empty" role="alert">
     {!mobile && <Icon name="alert" size="xl" />}
     <p className="empty__text">{mobile && <Icon name={missing ? 'search-x' : 'alert'} />}{message}</p>
@@ -75,6 +76,7 @@ function PlaybackError({ error, retry, lines, onChangeLine, portalContainer }: {
           items={alternativeItems} onChange={onChangeLine}>
           {extra.chooseLine}<Icon name="chevron-down" size="sm" />
         </SelectMenu>)}
+      {canManageSources && <button type="button" className="btn btn--ghost" onClick={() => go('/settings')}>{extra.sourceManage}</button>}
     </div> : <button className="btn" onClick={retry}>{t.action.retry}</button>}
   </div>
 }

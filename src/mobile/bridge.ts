@@ -1,5 +1,4 @@
 import type { AppNotice, PandaBridge, UpdateDownloadProgress, WindowState } from '../shared/api'
-import { extra } from '../copy.extra'
 import { mobileCast } from './casting'
 import type { CustomRoutes } from '../shared/custom-routes'
 import type { DrpyRoutes } from '../shared/drpy-routes'
@@ -10,6 +9,7 @@ import type { MobilePlaybackService } from './playback'
 import { createMobileUpdater } from './updates'
 import { mobileUserStore } from './user-store'
 import { playbackMetrics } from '../shared/playback-metrics'
+import { mobileReviews } from './reviews'
 
 export async function installMobileBridge(): Promise<PandaBridge> {
   const cfg = await loadNativeConfig()
@@ -72,30 +72,28 @@ export async function installMobileBridge(): Promise<PandaBridge> {
     window.addEventListener('pagehide', flushBeforeClose)
   }
 
+  const routeApi: PandaBridge['routes'] = {
+    get: () => withRoutes(routes => routes.get()),
+    config: id => withRoutes(routes => routes.config(id)),
+    builtInSources: () => withPlayback(playback => playback.builtInSources()),
+    add: (name, input) => withRoutes(routes => routes.add(name, input)),
+    edit: (id, name, input) => withRoutes(routes => routes.edit(id, name, input)),
+    setEnabled: (id, enabled) => withRoutes(routes => routes.setEnabled(id, enabled)),
+    selectChild: (id, childUrl) => withRoutes(routes => routes.selectChild(id, childUrl)),
+    remove: id => withRoutes(routes => routes.remove(id)),
+  }
+
   const bridge: PandaBridge = {
     cast: mobileCast(cfg),
     routes: cfg.platform === 'android' ? {
-      get: () => withRoutes(routes => routes.get()),
-      config: id => withRoutes(routes => routes.config(id)),
-      builtInSources: () => withPlayback(playback => playback.builtInSources()),
-      add: (name, input) => withRoutes(routes => routes.add(name, input)),
-      edit: (id, name, input) => withRoutes(routes => routes.edit(id, name, input)),
-      setEnabled: (id, enabled) => withRoutes(routes => routes.setEnabled(id, enabled)),
-      selectChild: (id, childUrl) => withRoutes(routes => routes.selectChild(id, childUrl)),
-      remove: id => withRoutes(routes => routes.remove(id)),
-        plugins: (id: string) => withRoutes(routes => routes.plugins(id)),
-        approvePlugin: (id: string, review: Parameters<CustomRoutes['approvePlugin']>[1]) => withRoutes(routes => routes.approvePlugin(id, review)),
-        cloudDrives: (id: string) => withRoutes(routes => routes.cloudDrives(id)),
-        loginCloudDrive: (id: string, provider: Parameters<CustomRoutes['loginCloudDrive']>[1]) => withRoutes(routes => routes.loginCloudDrive(id, provider)),
-        saveCloudDrive: (id: string, provider: Parameters<CustomRoutes['saveCloudDrive']>[1], credential: string) => withRoutes(routes => routes.saveCloudDrive(id, provider, credential)),
-        logoutCloudDrive: (id: string, provider: Parameters<CustomRoutes['logoutCloudDrive']>[1]) => withRoutes(routes => routes.logoutCloudDrive(id, provider)),
-    } : {
-      get: () => withRoutes(routes => routes.get()),
-      builtInSources: () => withPlayback(playback => playback.builtInSources()),
-      setEnabled: (id, enabled) => id === null
-        ? withRoutes(routes => routes.setEnabled(null, enabled))
-        : Promise.reject(new Error(extra.customRouteUnsupportedDevice)),
-    },
+      ...routeApi,
+      plugins: (id: string) => withRoutes(routes => routes.plugins(id)),
+      approvePlugin: (id: string, review: Parameters<CustomRoutes['approvePlugin']>[1]) => withRoutes(routes => routes.approvePlugin(id, review)),
+      cloudDrives: (id: string) => withRoutes(routes => routes.cloudDrives(id)),
+      loginCloudDrive: (id: string, provider: Parameters<CustomRoutes['loginCloudDrive']>[1]) => withRoutes(routes => routes.loginCloudDrive(id, provider)),
+      saveCloudDrive: (id: string, provider: Parameters<CustomRoutes['saveCloudDrive']>[1], credential: string) => withRoutes(routes => routes.saveCloudDrive(id, provider, credential)),
+      logoutCloudDrive: (id: string, provider: Parameters<CustomRoutes['logoutCloudDrive']>[1]) => withRoutes(routes => routes.logoutCloudDrive(id, provider)),
+    } : routeApi,
     drpy: {
       get: () => withDrpy(drpy => drpy.get()),
       config: groupId => withDrpy(drpy => drpy.config(groupId)),
@@ -187,6 +185,7 @@ export async function installMobileBridge(): Promise<PandaBridge> {
         service?.cancel(requestKey)
       },
     },
+    reviews: mobileReviews,
     user: mobileUserStore(),
     window: {
       minimize: async () => {},

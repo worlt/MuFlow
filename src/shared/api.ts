@@ -10,6 +10,21 @@ export type { DanmuCandidateSummary, DanmuFetchResult, DanmuPlatform, DanmuTuple
 export type DesktopPlatform = 'win32' | 'darwin' | 'linux'
 export type MobilePlatform = 'ios' | 'ipados' | 'android'
 export type AppPlatform = DesktopPlatform | MobilePlatform
+export type ReviewItem = {
+  id: string
+  author: string
+  title?: string
+  content: string
+  rating?: number
+  createdAt?: string
+  url?: string
+}
+export type ReviewFetchResult =
+  | { status: 'available'; provider: string; items: ReviewItem[] }
+  | { status: 'unavailable'; reason: 'no-no-setup-provider' | 'provider-failed' }
+export interface ReviewApi {
+  fetch(id: string): Promise<ReviewFetchResult>
+}
 export interface DanmuRequestInput {
   id: string
   episode: number
@@ -106,6 +121,7 @@ export interface PandaBridge {
     fetch(input: DanmuRequestInput): Promise<DanmuFetchResult>
     cancel(requestKey?: string): Promise<void>
   }
+  reviews?: ReviewApi
   user: {
     get(): Promise<UserState>
     dispatch(action: StateAction): Promise<UserState>

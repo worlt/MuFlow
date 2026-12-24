@@ -28,6 +28,5 @@ export function mobileCustomRoutes(platform: MobilePlatform = getNativeConfigSyn
   const jarUnsupportedMessage = platform === 'ios' || platform === 'ipados' ? extra.customRouteJarUnsupportedApple : undefined
   return new CustomRoutes({ read: () => storageRead(key), write: value => storageWrite(key, value) }, readRoute, spiders, {
     jarUnsupportedMessage,
-    ...(platform === 'android' ? {} : { customRoutesUnsupportedMessage: extra.customRouteUnsupportedDevice }),
   })
 }

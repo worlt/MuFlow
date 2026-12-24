@@ -23,7 +23,7 @@ targets:
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.panda.ios
+        PRODUCT_BUNDLE_IDENTIFIER: app.muflow.ios
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
         INFOPLIST_FILE: Info.plist
@@ -43,7 +43,7 @@ targets:
       - target: Panda
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.panda.ios.tests
+        PRODUCT_BUNDLE_IDENTIFIER: app.muflow.ios.tests
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
         GENERATE_INFOPLIST_FILE: YES
@@ -64,7 +64,7 @@ targets:
       - path: Tests
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.panda.ios.core-tests
+        PRODUCT_BUNDLE_IDENTIFIER: app.muflow.ios.core-tests
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) PANDA_CORE_TESTS"
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_IDENTITY: "-"

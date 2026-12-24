@@ -60,6 +60,15 @@ final class PandaShellTests: XCTestCase {
     XCTAssertEqual(LocalProxyServer.mimeType(for: "wasm"), "application/wasm")
   }
 
+  func testLocalStorageIsExcludedFromBackups() throws {
+    let storageRoot = tempDir.appendingPathComponent("private-local-state", isDirectory: true)
+    try LocalProxyServer.prepareLocalStorage(at: storageRoot)
+    try LocalProxyServer.prepareLocalStorage(at: storageRoot)
+
+    let values = try storageRoot.resourceValues(forKeys: [.isExcludedFromBackupKey])
+    XCTAssertEqual(values.isExcludedFromBackup, true)
+  }
+
   func testPublicRoutesRejectLocalNetworkDestinations() throws {
     let localURL = try XCTUnwrap(URL(string: server.origin + "/index.html"))
     XCTAssertFalse(LocalProxyServer.isPublicRouteURL(localURL))
@@ -208,6 +217,9 @@ final class PandaShellTests: XCTestCase {
     putReq.httpBody = payload
     let (_, putResp) = try syncRequest(putReq)
     XCTAssertEqual(putResp.statusCode, 204)
+    let savedState = tempDir.appendingPathComponent("storage/user-state.json")
+    let backupValues = try savedState.resourceValues(forKeys: [.isExcludedFromBackupKey])
+    XCTAssertEqual(backupValues.isExcludedFromBackup, true)
 
     let (getData, getResp) = try syncRequest(getReq)
     XCTAssertEqual(getResp.statusCode, 200)
@@ -217,6 +229,8 @@ final class PandaShellTests: XCTestCase {
     putReq.httpBody = replacement
     let (_, replacementResp) = try syncRequest(putReq)
     XCTAssertEqual(replacementResp.statusCode, 204)
+    let replacementBackupValues = try savedState.resourceValues(forKeys: [.isExcludedFromBackupKey])
+    XCTAssertEqual(replacementBackupValues.isExcludedFromBackup, true)
     let (reloaded, reloadedResp) = try syncRequest(getReq)
     XCTAssertEqual(reloadedResp.statusCode, 200)
     XCTAssertEqual(reloaded, replacement)

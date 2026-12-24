@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
-  <key>CFBundleDisplayName</key><string>Panda</string>
+  <key>CFBundleDisplayName</key><string>MuFlow</string>
   <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
   <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-  <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
+  <key>CFBundleName</key><string>MuFlow</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
   <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
@@ -23,7 +23,7 @@
   <array>
     <string>audio</string>
   </array>
-  <key>NSLocalNetworkUsageDescription</key><string>允许 Panda 将当前视频投放到同一网络中的 AirPlay 设备。</string>
+  <key>NSLocalNetworkUsageDescription</key><string>允许 MuFlow 将当前视频投放到同一网络中的 AirPlay 设备。</string>
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsArbitraryLoadsInWebContent</key><true/>
@@ -50,7 +50,7 @@
       <key>UIWindowSceneSessionRoleApplication</key>
       <array>
         <dict>
-          <key>UISceneConfigurationName</key><string>Panda</string>
+          <key>UISceneConfigurationName</key><string>MuFlow</string>
           <key>UISceneDelegateClassName</key><string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
         </dict>
       </array>

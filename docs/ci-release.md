@@ -1,8 +1,20 @@
-# GitHub 云端构建与发布
+# 构建、签名与发布
 
-仓库为 `7788dev/PandaTv`。工作流使用 GitHub 托管的 Windows、Ubuntu 和 macOS 机器，无需开发电脑在线。配置提交并推送到默认分支后生效。
+上游工作流来自 `7788dev/PandaTv`。MuFlow 计划在 GitHub 开源，并使用 GitHub Releases 发布不含敏感信息的构建产物。个人 iPad 的安装路线是本地自签和侧载，Apple 账号信息和签名材料不上传到 GitHub。
 
-## 平时提交（质量门槛 CI）
+详细的个人 iPad 路线见 [iPad 自签与侧载路线](muflow/IPAD_SIDELOAD.md)。本页同时说明 GitHub Actions 构建和 GitHub Release 流程，签名与公开发布分开处理。
+
+## MuFlow 当前路线
+
+1. 在本地或用户控制的 Apple 构建环境中生成未签名 iPad IPA。
+2. 在用户控制的签名环境中完成自签。
+3. 使用选定的侧载工具安装到自己的 iPad。
+4. 保存签名有效期和更新步骤，下一次更新时重新构建、签名和安装。
+5. 发布时，将源码和不含账号、密钥、Cookie 或个人数据的构建产物放入 GitHub Release。
+
+当前不配置 GitHub Actions 的 Apple 签名密钥。GitHub 公开源码和 Release 是计划中的正式路线，达到可发布里程碑后执行。GitHub 云端构建是可选的构建环境，iPad 自签和侧载仍然可以独立进行。
+
+## GitHub 云端构建（可选）
 
 推送 `master` 或提交 Pull Request 自动运行 [CI](../.github/workflows/ci.yml)，按变更路径只触发受影响平台（纯文档提交直接跳过构建），全部复用唯一的[构建流程](../.github/workflows/build.yml)（`test-profile: ci`）：
 
@@ -19,7 +31,9 @@
 
 云端安装依赖使用官方 npm、Google Maven、Maven Central 与 Gradle 分发服务。只在临时 runner 上调整镜像地址，不修改仓库的本机镜像配置；npm 版本和 integrity 校验值沿用锁文件。
 
-## 手动获取新包
+## 手动获取云端构建包（可选）
+
+本节用于需要 GitHub macOS runner 构建或准备发布产物时。它不替代本地自签，也不需要把任何签名材料放进仓库。
 
 GitHub → Actions → **CI** → **Run workflow**，选择分支，可按需勾选单个或多个平台、`all-mac-archs`、`ios-test-mode`（`unit` / `simulator` / `none`）以及 **signed-tv** / **signed-android** 使用发行签名。成功后下载 `windows-dist`、`linux-dist`、`macos-dist`、`android-dist`、`tv-dist` 和 `Panda-iOS-unsigned`。iOS / iPadOS IPA 需自签后侧载安装到 iPhone / iPad。
 
@@ -32,7 +46,7 @@ gh run watch <run-id> --exit-status
 gh run download <run-id> --dir release/cloud
 ```
 
-## 正式发版
+## GitHub 公开发布
 
 1. 只修改根目录的 [`versions.json`](../versions.json)：`desktop`、`android`、`tv`、`ios` 各自定义版本号，Android TV 和 Android 手机 / 平板同时维护 `versionCode`，iOS 维护 `buildNumber`。Gradle 工程直接读取该文件；`npm run versions:sync` 会将桌面镜像版本写入 `package.json`、`package-lock.json`，并将 iOS 版本写入 `ios/project.yml`。`npm run build` / `npm run build:mobile` / `npm run dev` 会自动先同步。各端版本独立，发布标签跟随桌面版本。
 2. 提交、推送代码，等待该提交的 CI 通过。
@@ -62,7 +76,7 @@ Release 附件为：
 
 标签与源码版本不符、任一构建或检查失败、缺少签名密钥或缺少附件时均不能发布。先上传到草稿，全部上传成功后公开。已公开的版本不自动覆盖。
 
-## Android 签名（TV 与移动端）
+## GitHub Actions 的 Android 签名（后续可选）
 
 在仓库 **Settings → Secrets and variables → Actions** 配置以下 repository secrets；不得把值写入源码、日志、Issue 或附件：
 
@@ -77,7 +91,7 @@ Release 附件为：
 
 TV 必须复用原密钥，工作流核对既有证书 SHA256 `d49e8eaee47712b2dac54444ef627d53fd2bf302ddc67ecdcbd3d8d695073fcd` 以保持覆盖升级能力。签名配置只存在于本次 runner，结束时清理，不上传到 artifact。普通自动 CI 不使用签名密钥，外部 fork PR 也不需要 secret。
 
-## 验证边界
+## 云端验证边界（后续可选）
 
 云端 CI 的 Electron 回归使用离线 fixture 检查 UI、布局与本地媒体控制；移动端与平板端通过编译后的 `dist-mobile/` 前端包结合轻量原生外壳单测（Android JUnit 4 `LocalProxyServerTest` + iOS XCTest `PandaShellTests`）与打包校验（APK `assets/web/` 与 IPA `UIDeviceFamily = [1, 2]` / `MinimumOSVersion = 15.0` / `WebBundle/index.html`）守门。TV 导航、焦点和播放分别用 [导航脚本](../scripts/verify-tv-navigation.py)、[动效脚本](../scripts/verify-tv-motion.py) 与 [播放切换脚本](../scripts/verify-tv-playback-transitions.py) 核验。
 

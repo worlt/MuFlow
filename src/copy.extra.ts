@@ -45,6 +45,7 @@ export const extra = {
   thirdPartyNotices: '第三方许可声明',
   viewDocument: '查看',
   routeManage: '管理',
+  sourceManage: '管理片源',
   routeManageTitle: '线路管理',
   customRouteBuiltIn: '内置第三方片源',
   customRouteBuiltInEmpty: '暂无内置第三方片源',
@@ -266,6 +267,10 @@ export const extra = {
   episodeOutOfRange: '请输入 1 到 {n} 的整数',
   episodeUnit: '集',
   synopsis: '简介',
+  reviewsTitle: '普通评论',
+  reviewsUnavailable: '当前没有可直接使用的免配置评论服务',
+  reviewsFailed: '普通评论暂时不可用，播放和弹幕不受影响',
+  reviewsEmpty: '暂时没有可显示的普通评论',
 } as const
 
 export const dataCopy = {

@@ -156,7 +156,7 @@ function siteSource(site: Record<string, unknown>, scope: string, base: string |
 export interface CustomRoutesOptions {
   /** When set, Android JAR/DEX TVBox spider sites are rejected with this message on clients without a JAR runtime. */
   jarUnsupportedMessage?: string
-  /** Desktop and Apple clients expose only third-party source toggles, never TVBox route import. */
+  /** When set, a client exposes only third-party source toggles and does not import custom routes. */
   customRoutesUnsupportedMessage?: string
 }
 

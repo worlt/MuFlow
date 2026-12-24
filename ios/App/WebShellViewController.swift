@@ -50,6 +50,12 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
     let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
       ?? FileManager.default.temporaryDirectory
     let storageRoot = appSupport.appendingPathComponent("panda-storage", isDirectory: true)
+    do {
+      try LocalProxyServer.prepareLocalStorage(at: storageRoot)
+    } catch {
+      showBootError("MuFlow 本地数据目录准备失败")
+      return
+    }
     let platform = UIDevice.current.userInterfaceIdiom == .pad ? "ipados" : "ios"
     let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.2.3"
 

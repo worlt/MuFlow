@@ -4,7 +4,7 @@ import type { ChannelFilters, ChannelQuery, ChannelSort, HistoryEntry, HomeFeed,
 import { DEFAULT_DANMU, QUALITIES, SPEEDS } from '../contract/constants'
 import { avatarText, continuing, episodeCountText, episodeRanges, episodeToPlay, groupHistory, playLabel, rangeOf, rankSub, speedLabel, statusText } from '../contract/rules'
 import { fmt, t } from '../contract/copy'
-import logo from './brand/logo-mark.svg?url'
+import muflowLogo from './brand/muflow-mark.png?url'
 import type { Detail, SearchResults } from '../shared/api'
 import { extra } from '../copy.extra'
 import { useFullscreenLayout } from './fullscreen-layout'
@@ -19,6 +19,7 @@ import { usePagedLibrary } from './library'
 import { isMobilePlatform, useDeviceLayout, type FormFactor } from './device'
 import { RouteSettings } from './RouteSettings'
 import { AboutNotices } from './AboutNotices'
+import { ReviewsPanel } from './ReviewsPanel'
 
 const WatchPlayer = memo(lazy(() => import('./Player')))
 
@@ -598,6 +599,7 @@ export function MobileWatchPage({ id, initialEpisode, initialKey, startFullscree
             : <EpisodePreview item={item} current={activeEpisode} onSelect={selectEpisode} tablet={formFactor === 'tablet'}
               trigger={episodesButton} onOpen={() => setEpisodesOpen(true)} />}
         <Cast people={item.people?.length ? item.people : item.cast} />
+        <ReviewsPanel id={id} />
         {Boolean(enriched.error) && <section className="section"><ErrorState error={enriched.error} retry={enriched.reload} /></section>}
         {related.error
           ? <section className="section"><ErrorState error={related.error} retry={related.reload} /></section>
@@ -938,7 +940,7 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
         <button className="btn btn--sm" aria-label={mobile ? t.settings.clearSearches : undefined} onClick={() => void clear('search')}>{t.action.clear}</button>
       </div>
     </section>
-    <section className="setgroup"><h2 className="setgroup__label">{mobile && <Icon name="info" size="sm" />}{t.settings.about}</h2><div className="about"><img className="about__mark" src={logo} alt="" /><div><div className="about__name">{t.app.name}</div>{info.data && <div className="about__version">{fmt(t.app.version, { v: info.data.version })}</div>}</div><button className="btn btn--sm" disabled={checking || downloading || installing} onClick={() => void check()}>{checking ? extra.updateChecking : t.settings.checkUpdate}</button></div>
+    <section className="setgroup"><h2 className="setgroup__label">{mobile && <Icon name="info" size="sm" />}{t.settings.about}</h2><div className="about"><img className="about__mark" src={muflowLogo} alt="" /><div><div className="about__name">{mobile ? 'MuFlow' : t.app.name}</div>{info.data && <div className="about__version">{fmt(t.app.version, { v: info.data.version })}</div>}</div><button className="btn btn--sm" disabled={checking || downloading || installing} onClick={() => void check()}>{checking ? extra.updateChecking : t.settings.checkUpdate}</button></div>
       <div role="status">{update && <div className="setrow setrow--update">
         <div className="setrow__info">
           <span className="setrow__label">{update.message}</span>
