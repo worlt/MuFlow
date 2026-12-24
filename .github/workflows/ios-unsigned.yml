@@ -31,6 +31,8 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
       - name: Build shared mobile web bundle
         run: npm run build:mobile
+      - name: Synchronize mobile assets into the iOS project
+        run: npm run sync:mobile:ios
       - name: Install verified XcodeGen binary
         run: bash scripts/install-xcodegen.sh
       - name: Generate the iOS project
