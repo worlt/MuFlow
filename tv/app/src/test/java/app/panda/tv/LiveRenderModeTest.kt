@@ -16,7 +16,8 @@ class LiveRenderModeTest {
             val missing = File(dir, "missing.json")
             missing.writeText("""{"favorites":[],"history":[],"searches":[],"settings":{}}""")
             assertEquals(LiveRenderMode.SURFACE_VIEW, UserStore(missing).get().settings.liveRenderMode)
-            assertEquals(false, UserStore(missing).get().settings.upstreamUpdateAutoCheck)
+            assertEquals(true, UserStore(missing).get().settings.appUpdateAutoCheck)
+            assertEquals(true, UserStore(missing).get().settings.upstreamUpdateAutoCheck)
 
             val invalid = File(dir, "invalid.json")
             invalid.writeText("""{"favorites":[],"history":[],"searches":[],"settings":{"liveRenderMode":"future"}}""")
@@ -27,16 +28,17 @@ class LiveRenderModeTest {
     }
 
     @Test
-    fun `upstream auto check opt in persists through unrelated settings updates`() {
+    fun `automatic update check settings persist through unrelated updates`() {
         val dir = Files.createTempDirectory("panda-upstream-setting-").toFile()
         try {
             val file = File(dir, "user-state.json")
             val store = UserStore(file)
-            store.dispatch(StateAction.UpdateSettings(upstreamUpdateAutoCheck = true))
+            store.dispatch(StateAction.UpdateSettings(appUpdateAutoCheck = false, upstreamUpdateAutoCheck = false))
             store.dispatch(StateAction.UpdateSettings(autoNext = false))
 
             val restored = UserStore(file).get().settings
-            assertEquals(true, restored.upstreamUpdateAutoCheck)
+            assertEquals(false, restored.appUpdateAutoCheck)
+            assertEquals(false, restored.upstreamUpdateAutoCheck)
             assertEquals(false, restored.autoNext)
         } finally {
             dir.deleteRecursively()

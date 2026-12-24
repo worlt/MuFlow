@@ -235,6 +235,20 @@
     align-items: center;
   }
 
+  .setrow__info {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .setrow__hint {
+    font-size: var(--fs-12);
+    line-height: 1.45;
+    color: var(--c-text-3);
+  }
+
   .setrow__value {
     font-size: var(--fs-14);
     font-variant-numeric: tabular-nums;

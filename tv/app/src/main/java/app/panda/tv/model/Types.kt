@@ -186,7 +186,8 @@ data class Settings(
     val muted: Boolean = false,
     val fontSize: TvFontSize = TvFontSize.STANDARD,
     val liveRenderMode: LiveRenderMode = LiveRenderMode.SURFACE_VIEW,
-    val upstreamUpdateAutoCheck: Boolean = false,
+    val appUpdateAutoCheck: Boolean = true,
+    val upstreamUpdateAutoCheck: Boolean = true,
 )
 
 data class UserState(
@@ -233,6 +234,7 @@ sealed class StateAction {
         val muted: Boolean? = null,
         val fontSize: TvFontSize? = null,
         val liveRenderMode: LiveRenderMode? = null,
+        val appUpdateAutoCheck: Boolean? = null,
         val upstreamUpdateAutoCheck: Boolean? = null,
     ) : StateAction()
 }

@@ -352,6 +352,7 @@ function AppContent() {
   const scrollKey = pageMemoryKey(route.path, route.query)
   const user = useUser()
   const notify = useNotify()
+  const automaticChecks = useRef({ app: false, upstream: false })
   const [windowState, setWindowState] = useState<WindowState>({ maximized: false, fullscreen: false })
   const [scrolled, setScrolled] = useState(false)
   const [topbarHidden, setTopbarHidden] = useState(false)
@@ -365,6 +366,25 @@ function AppContent() {
     void window.panda.window.getState().then(setWindowState).catch(error => notify(errorText(error)))
     return () => { unsubscribe(); notices(); removeEventListener('offline', offline) }
   }, [])
+  useEffect(() => {
+    if (!user.ready || user.error) return
+    const settings = user.state.settings
+    if (!settings.appUpdateAutoCheck) automaticChecks.current.app = false
+    else if (!automaticChecks.current.app) {
+      automaticChecks.current.app = true
+      void window.panda.app.checkUpdate().then(result => {
+        if (result.status === 'available') notify(extra.updateAvailable.replace('{v}', result.version))
+      }).catch(() => {})
+    }
+    if (!settings.upstreamUpdateAutoCheck) automaticChecks.current.upstream = false
+    else if (!automaticChecks.current.upstream) {
+      automaticChecks.current.upstream = true
+      void window.panda.app.checkUpstreamUpdate?.().then(result => {
+        if (result?.status === 'available') notify(extra.upstreamAvailable.replace('{count}', String(result.aheadBy)))
+        else if (result?.status === 'history-changed') notify(extra.upstreamHistoryChanged)
+      }).catch(() => {})
+    }
+  }, [user.ready, user.error, user.state.settings.appUpdateAutoCheck, user.state.settings.upstreamUpdateAutoCheck, notify])
   const platform = window.panda?.app.platform ?? 'win32'
   const mobile = isMobilePlatform(platform)
   const formFactor = useDeviceLayout(platform)

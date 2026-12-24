@@ -848,7 +848,6 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
   const [update, setUpdate] = useState<{ version?: string; message: string; showReleases?: boolean; canDownload?: boolean; downloaded?: boolean }>()
   const [upstreamUpdate, setUpstreamUpdate] = useState<UpstreamUpdateResult>()
   const [upstreamChecking, setUpstreamChecking] = useState(false)
-  const autoChecked = useRef(false)
   useEffect(() => window.panda.app.onUpdateProgress(({ transferred, total }) => {
     setDownloadPercent(total > 0 ? Math.min(100, Math.floor((transferred / total) * 100)) : undefined)
   }), [])
@@ -878,15 +877,6 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
     catch (error) { notify(errorText(error)) }
     finally { setUpstreamChecking(false) }
   }, [notify])
-  useEffect(() => {
-    if (!state.settings.upstreamUpdateAutoCheck) {
-      autoChecked.current = false
-      return
-    }
-    if (autoChecked.current) return
-    autoChecked.current = true
-    void checkUpstream()
-  }, [checkUpstream, state.settings.upstreamUpdateAutoCheck])
   const platform = info.data?.platform ?? window.panda?.app.platform ?? 'win32'
   const isWindows = platform === 'win32'
   const isAndroid = platform === 'android'
@@ -981,6 +971,17 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
         </div>}
       </div>}</div>
       {Boolean(info.error) && <ErrorState error={info.error} retry={info.reload} />}
+      <div className="setrow setrow--auto-update">
+        <div className="setrow__info">
+          <span className="setrow__label">{extra.appUpdateAutoCheck}</span>
+          <span className="setrow__hint">{extra.appUpdateAutoCheckHint}</span>
+        </div>
+        <button type="button" role="switch" className="switch" aria-label={extra.appUpdateAutoCheck}
+          aria-checked={state.settings.appUpdateAutoCheck} data-checked={dataAttr(state.settings.appUpdateAutoCheck)}
+          onClick={() => void dispatch({ type: 'settings', patch: { appUpdateAutoCheck: !state.settings.appUpdateAutoCheck } }).catch(error => notify(errorText(error)))}>
+          <span className="switch__thumb" />
+        </button>
+      </div>
       {window.panda.app.checkUpstreamUpdate && <>
         <div className="setrow">
           <div className="setrow__info">
@@ -993,9 +994,9 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
             <span className="switch__thumb" />
           </button>
         </div>
-        <div className="setrow setrow--update" role="status">
+        <div className="setrow setrow--upstream" role="status">
           <div className="setrow__info">
-            <span className="setrow__label">{upstreamChecking ? extra.upstreamChecking : upstreamMessage ?? t.settings.checkUpstreamUpdate}</span>
+            <span className="setrow__label">{upstreamChecking ? extra.upstreamChecking : upstreamMessage ?? extra.upstreamCheckLabel}</span>
           </div>
           <div className="setrow__side">
             {upstreamUpdate && <button className="btn btn--sm" onClick={() => void window.panda.app.openUpstreamComparison?.().catch(error => notify(errorText(error)))}>{extra.upstreamCompare}</button>}

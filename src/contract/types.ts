@@ -238,7 +238,9 @@ export interface Settings {
   danmuColorMode?: DanmuColorMode
   /** 弹幕屏蔽词列表 */
   danmuBlockWords?: string[]
-  /** Check the adopted upstream baseline automatically when Settings opens. */
+  /** Check MuFlow releases when the app starts. */
+  appUpdateAutoCheck: boolean
+  /** Check the adopted upstream baseline when the app starts. */
   upstreamUpdateAutoCheck: boolean
 }
 

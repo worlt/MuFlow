@@ -12,13 +12,20 @@ const apiUrl = `https://api.github.com/repos/${baseline.repository}/compare/${ba
 const response = (value: unknown) => ({ status: 200, url: apiUrl, text: JSON.stringify(value) })
 
 describe('shared upstream tracking', () => {
-  it('keeps automatic checks off for new and existing saved user data', () => {
+  it('enables both automatic checks by default and migrates existing saved user data', () => {
     const state = initialUserState()
-    expect(state.settings.upstreamUpdateAutoCheck).toBe(false)
-    const { upstreamUpdateAutoCheck, ...oldSettings } = state.settings
-    expect(parseUserState(JSON.stringify({ ...state, settings: oldSettings })).settings.upstreamUpdateAutoCheck).toBe(false)
+    expect(state.settings.appUpdateAutoCheck).toBe(true)
+    expect(state.settings.upstreamUpdateAutoCheck).toBe(true)
+    const migrated = parseUserState(JSON.stringify({ ...state, settings: { upstreamUpdateAutoCheck: false } }))
+    expect(migrated.settings.appUpdateAutoCheck).toBe(true)
+    expect(migrated.settings.upstreamUpdateAutoCheck).toBe(true)
     const optedIn = reduceUser(state, { type: 'settings', patch: { upstreamUpdateAutoCheck: true } })
     expect(parseUserState(JSON.stringify(optedIn)).settings.upstreamUpdateAutoCheck).toBe(true)
+    const optedOut = reduceUser(state, { type: 'settings', patch: { appUpdateAutoCheck: false, upstreamUpdateAutoCheck: false } })
+    expect(parseUserState(JSON.stringify(optedOut)).settings).toMatchObject({
+      appUpdateAutoCheck: false,
+      upstreamUpdateAutoCheck: false,
+    })
   })
 
   it('starts requests only when called and shares concurrent checks', async () => {

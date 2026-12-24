@@ -65,7 +65,10 @@ class SettingsScreen(ctx: Context, nav: Navigator) : Screen(ctx, nav) {
 
     private lateinit var autoNextSwitch: SwitchView
     private lateinit var skipIntroSwitch: SwitchView
+    private lateinit var appAutoCheckSwitch: SwitchView
     private lateinit var upstreamAutoCheckSwitch: SwitchView
+    private lateinit var appUpdateLabel: TextView
+    private lateinit var upstreamStatusLabel: TextView
     private lateinit var qualityValueTv: TextView
     private lateinit var speedValueTv: TextView
     private lateinit var liveRenderModeValueTv: TextView
@@ -185,42 +188,45 @@ class SettingsScreen(ctx: Context, nav: Navigator) : Screen(ctx, nav) {
         val verName = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
             .getOrNull()?.takeIf { it.isNotBlank() }
         col.addView(sectionLabel(Copy.SettingsCopy.ABOUT))
+        appAutoCheckSwitch = SwitchView(ctx, s.appUpdateAutoCheck)
+        appAutoCheckSwitch.contentDescription = getString(R.string.app_auto_check)
+        col.addView(rowShell(getString(R.string.app_auto_check), trailing = appAutoCheckSwitch) {
+            val enabled = !nav.app.userStore.get().settings.appUpdateAutoCheck
+            nav.saveUser({ StateAction.UpdateSettings(appUpdateAutoCheck = enabled) }) {
+                syncValues()
+                if (enabled && verName != null) checkAppUpdate(appUpdateLabel, verName)
+            }
+        })
         upstreamAutoCheckSwitch = SwitchView(ctx, s.upstreamUpdateAutoCheck)
         upstreamAutoCheckSwitch.contentDescription = getString(R.string.upstream_auto_check)
         col.addView(rowShell(getString(R.string.upstream_auto_check), trailing = upstreamAutoCheckSwitch) {
-            nav.saveUser({ StateAction.UpdateSettings(upstreamUpdateAutoCheck = !it.settings.upstreamUpdateAutoCheck) }) { syncValues() }
-        })
-        val upstreamLabel = Theme.label(ctx, getString(R.string.upstream_default_hint), sp = 13f, color = Theme.PAPER_70)
-        col.addView(rowShell(getString(R.string.upstream_check), trailing = upstreamLabel) {
-            checkUpstream(upstreamLabel)
-        })
-        if (s.upstreamUpdateAutoCheck) checkUpstream(upstreamLabel)
-        val versionLabel = verName?.let { Copy.fmt(Copy.App.VERSION, "v" to it) } ?: Copy.App.NAME
-        val updateLabel = Theme.label(ctx, Copy.SettingsCopy.CHECK_UPDATE, sp = 14f, color = Theme.PAPER_70, bold = true)
-        col.addView(rowShell(versionLabel, trailing = updateLabel) {
-            if (updateJob?.isActive != true && verName != null) {
-                updateLabel.setText(R.string.update_checking)
-                updateJob = scope.launch {
-                    try {
-                        val release = awaitScreenRequest(scope, 20_000L) { TvUpdates.latest() }
-                        if (release == null) {
-                            updateLabel.setText(R.string.update_no_release)
-                        } else if (TvUpdates.compareVersions(release.version, verName) <= 0) {
-                            updateLabel.setText(R.string.update_current)
-                        } else {
-                            val announcement = ctx.getString(R.string.update_available, release.version)
-                            updateLabel.text = announcement
-                            if (scroll.isShown) {
-                                val action = if (release.asset != null) R.string.update_download else R.string.update_open_release
-                                nav.confirm(announcement, ctx.getString(action)) {
-                                    if (release.asset != null) downloadUpdate(release, updateLabel) else openRelease(release)
-                                }
-                            }
-                        }
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { updateLabel.setText(R.string.update_failed) }
-                }
+            val enabled = !nav.app.userStore.get().settings.upstreamUpdateAutoCheck
+            nav.saveUser({ StateAction.UpdateSettings(upstreamUpdateAutoCheck = enabled) }) {
+                syncValues()
+                if (enabled) checkUpstream(upstreamStatusLabel)
             }
+        })
+        upstreamStatusLabel = Theme.label(ctx, getString(R.string.upstream_status_default), sp = 13f, color = Theme.PAPER_70, bold = true)
+        val upstreamCheckButton = Theme.pillButton(ctx, getString(R.string.upstream_check), padH = 12, padV = 7).apply {
+            isFocusable = true
+            isClickable = true
+            setOnClickListener { checkUpstream(upstreamStatusLabel) }
+        }
+        val upstreamActions = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(upstreamStatusLabel, LinearLayout.LayoutParams(Theme.dp(ctx, 190), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                rightMargin = Theme.dp(ctx, 10)
+            })
+            addView(upstreamCheckButton)
+        }
+        col.addView(rowShell(getString(R.string.upstream_check_label), trailing = upstreamActions) {
+            checkUpstream(upstreamStatusLabel)
+        })
+        val versionLabel = verName?.let { Copy.fmt(Copy.App.VERSION, "v" to it) } ?: Copy.App.NAME
+        appUpdateLabel = Theme.label(ctx, Copy.SettingsCopy.CHECK_UPDATE, sp = 14f, color = Theme.PAPER_70, bold = true)
+        col.addView(rowShell(versionLabel, trailing = appUpdateLabel) {
+            if (verName != null) checkAppUpdate(appUpdateLabel, verName)
         })
 
         col.addView(rowShell(Copy.SettingsCopy.OPEN_SOURCE_LICENSES, trailing = documentAction()) {
@@ -263,6 +269,31 @@ class SettingsScreen(ctx: Context, nav: Navigator) : Screen(ctx, nav) {
             } catch (_: Exception) {
                 label.setText(R.string.upstream_failed)
             }
+        }
+    }
+
+    private fun checkAppUpdate(label: TextView, version: String) {
+        if (updateJob?.isActive == true) return
+        label.setText(R.string.update_checking)
+        updateJob = scope.launch {
+            try {
+                val release = awaitScreenRequest(scope, 20_000L) { TvUpdates.latest() }
+                if (release == null) {
+                    label.setText(R.string.update_no_release)
+                } else if (TvUpdates.compareVersions(release.version, version) <= 0) {
+                    label.setText(R.string.update_current)
+                } else {
+                    val announcement = ctx.getString(R.string.update_available, release.version)
+                    label.text = announcement
+                    if (scroll.isShown) {
+                        val action = if (release.asset != null) R.string.update_download else R.string.update_open_release
+                        nav.confirm(announcement, ctx.getString(action)) {
+                            if (release.asset != null) downloadUpdate(release, label) else openRelease(release)
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { label.setText(R.string.update_failed) }
         }
     }
 
@@ -310,6 +341,7 @@ class SettingsScreen(ctx: Context, nav: Navigator) : Screen(ctx, nav) {
         val s = nav.app.userStore.get().settings
         autoNextSwitch.setChecked(s.autoNext)
         skipIntroSwitch.setChecked(s.skipIntro)
+        appAutoCheckSwitch.setChecked(s.appUpdateAutoCheck)
         upstreamAutoCheckSwitch.setChecked(s.upstreamUpdateAutoCheck)
         qualityValueTv.text = s.quality.label
         speedValueTv.text = Rules.speedLabel(s.speed)

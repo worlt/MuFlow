@@ -13,6 +13,10 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.panda.tv.PandaTvApp
+import app.panda.tv.R
+import app.panda.tv.data.TvUpdates
+import app.panda.tv.data.TvUpstreamStatus
+import app.panda.tv.data.TvUpstreamUpdates
 import app.panda.tv.model.Copy
 import app.panda.tv.model.MediaType
 import app.panda.tv.model.Rules
@@ -30,6 +34,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : Activity(), Navigator {
     override lateinit var app: PandaTvApp
@@ -144,7 +149,45 @@ class MainActivity : Activity(), Navigator {
         if (app.firstLaunch && savedInstanceState == null && !needsRecovery && LaunchIntro.enabled(this)) {
             intro = LaunchIntro(this, ::dismissIntro).also { rootLayout.addView(it) }
         }
+        if (savedInstanceState == null && !needsRecovery) startAutomaticUpdateChecks()
         app.firstLaunch = false
+    }
+
+    private fun startAutomaticUpdateChecks() {
+        val settings = app.userStore.get().settings
+        if (!settings.appUpdateAutoCheck && !settings.upstreamUpdateAutoCheck) return
+        if (settings.appUpdateAutoCheck) scope.launch {
+            try {
+                val version = packageManager.getPackageInfo(packageName, 0).versionName ?: return@launch
+                val release = withContext(Dispatchers.IO) { TvUpdates.latest() } ?: return@launch
+                if (TvUpdates.compareVersions(release.version, version) > 0) {
+                    toast(getString(R.string.update_available, release.version))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Unit
+            }
+        }
+        if (settings.upstreamUpdateAutoCheck) scope.launch {
+            try {
+                val comparison = withContext(Dispatchers.IO) {
+                    val baseline = assets.open("upstream-baseline.json").bufferedReader(Charsets.UTF_8).use {
+                        TvUpstreamUpdates.parseBaseline(it.readText())
+                    }
+                    TvUpstreamUpdates.check(baseline)
+                }
+                when (comparison.status) {
+                    TvUpstreamStatus.CURRENT -> Unit
+                    TvUpstreamStatus.AVAILABLE -> toast(getString(R.string.upstream_available, comparison.aheadBy))
+                    TvUpstreamStatus.HISTORY_CHANGED -> toast(getString(R.string.upstream_history_changed))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                Unit
+            }
+        }
     }
 
     private fun dismissIntro() {

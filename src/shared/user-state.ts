@@ -72,7 +72,7 @@ function settingsPatch(value: unknown): Partial<Settings> {
       result[key] = normalized
       continue
     }
-    const valid = ['autoNext', 'skipIntro', 'muted', 'danmuEnabled', 'upstreamUpdateAutoCheck'].includes(key)
+    const valid = ['autoNext', 'skipIntro', 'muted', 'danmuEnabled', 'appUpdateAutoCheck', 'upstreamUpdateAutoCheck'].includes(key)
       ? typeof field === 'boolean'
       : key === 'volume'
         ? finite(field, 0, 1)
@@ -131,6 +131,11 @@ export function parseUserState(text: string): UserState {
   const history = [...latest.values()].sort((a, b) => b.at - a.at).slice(0, 10000)
   const searches = saved.searches.filter(q => typeof q === 'string' && q.length <= 200).map(q => q.trim()).filter(Boolean)
   const settings = loadSettings(saved.settings)
+  const savedSettings = saved.settings as Partial<Settings> | undefined
+  if (typeof savedSettings?.appUpdateAutoCheck !== 'boolean') {
+    settings.appUpdateAutoCheck = true
+    settings.upstreamUpdateAutoCheck = true
+  }
   return {
     favorites: [...new Set(saved.favorites)].slice(0, 10000),
     history,

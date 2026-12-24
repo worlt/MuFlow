@@ -2349,6 +2349,19 @@
     align-items: stretch;
   }
 
+  .app[data-mobile][data-form-factor='phone'] .setrow--upstream {
+    flex-direction: row;
+    gap: var(--sp-2);
+  }
+
+  .app[data-mobile] .setrow--upstream .setrow__side {
+    gap: var(--sp-2);
+  }
+
+  .app[data-mobile] .setrow--upstream .btn {
+    white-space: nowrap;
+  }
+
   .app[data-mobile][data-form-factor='phone'] .update-progress {
     max-width: none;
   }

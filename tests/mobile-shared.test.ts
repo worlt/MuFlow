@@ -61,13 +61,15 @@ describe('mobile & tablet form-factor detection', () => {
 })
 
 describe('shared user state reducer', () => {
-  it('keeps upstream checks off for new and older saved settings', () => {
-    expect(initialUserState().settings.upstreamUpdateAutoCheck).toBe(false)
+  it('enables both automatic checks by default and migrates older saved settings', () => {
+    expect(initialUserState().settings.appUpdateAutoCheck).toBe(true)
+    expect(initialUserState().settings.upstreamUpdateAutoCheck).toBe(true)
 
     const older = parseUserState(JSON.stringify({
       favorites: [], history: [], searches: [], settings: { autoNext: false },
     }))
-    expect(older.settings.upstreamUpdateAutoCheck).toBe(false)
+    expect(older.settings.appUpdateAutoCheck).toBe(true)
+    expect(older.settings.upstreamUpdateAutoCheck).toBe(true)
   })
 
   it('persists an explicit upstream auto-check preference', () => {
