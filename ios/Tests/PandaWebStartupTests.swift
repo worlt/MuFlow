@@ -2,7 +2,7 @@
 import UIKit
 import WebKit
 import XCTest
-@testable import Panda
+@testable import MuFlow
 
 final class PandaWebStartupTests: XCTestCase {
   @MainActor

@@ -8,17 +8,17 @@ import drpyRules from '../resources/drpy/official-routes.json'
 type Source = 'a' | 'b' | 'c'
 type Behaviour = 'normal' | 'json' | 'empty' | 'offline'
 export type NetworkCall = { host: string; path: string; q?: string; start?: string; range?: string; status: number }
-const installer = Buffer.from('Panda update download fixture\n')
+const installer = Buffer.from('MuFlow update download fixture\n')
 const installerVersion = '9.9.0'
 const installerNames = [
-  `Panda-${installerVersion}-Setup.exe`,
-  `Panda-${installerVersion}-mac-arm64.dmg`,
-  `Panda-${installerVersion}-mac-x64.dmg`,
-  `Panda-${installerVersion}-linux-x86_64.AppImage`,
-  `Panda-${installerVersion}-linux-amd64.deb`,
+  `MuFlow-${installerVersion}-Setup.exe`,
+  `MuFlow-${installerVersion}-mac-arm64.dmg`,
+  `MuFlow-${installerVersion}-mac-x64.dmg`,
+  `MuFlow-${installerVersion}-linux-x86_64.AppImage`,
+  `MuFlow-${installerVersion}-linux-amd64.deb`,
 ]
 const installerUrls = new Map(installerNames.map(name => [
-  `https://github.com/7788dev/PandaTv/releases/download/v${installerVersion}/${name}`,
+  `https://github.com/worlt/MuFlow/releases/download/v${installerVersion}/${name}`,
   name,
 ]))
 export const fixtureSourceRules = {
@@ -59,15 +59,15 @@ export async function qualityNetwork() {
     const record: NetworkCall = { host, path: url.pathname, q: url.searchParams.get('q') ?? url.searchParams.get('wd') ?? undefined,
       start: url.searchParams.get('start') ?? undefined, range: req.headers.range, status: 200 }
     calls.push(record)
-    if (host === 'cdn.jsdelivr.net' && url.pathname === '/gh/7788dev/PandaTv@master/resources/play-sources.json') {
+    if (host === 'cdn.jsdelivr.net' && url.pathname === '/gh/worlt/MuFlow@muflow/resources/play-sources.json') {
       json(res, fixtureSourceRules)
       return
     }
-    if (host === 'cdn.jsdelivr.net' && url.pathname === '/gh/7788dev/PandaTv@master/resources/drpy/official-routes.json') {
+    if (host === 'cdn.jsdelivr.net' && url.pathname === '/gh/worlt/MuFlow@muflow/resources/drpy/official-routes.json') {
       json(res, { ...drpyRules, version: drpyRules.version + 1 })
       return
     }
-    if (host === 'api.github.com' && url.pathname === '/repos/7788dev/PandaTv/releases') {
+    if (host === 'api.github.com' && url.pathname === '/repos/worlt/MuFlow/releases') {
       const digest = `sha256:${createHash('sha256').update(installer).digest('hex')}`
       json(res, [{ draft: false, prerelease: false, tag_name: `v${installerVersion}`, assets: [
         { name: 'Panda-TV-8.0.0.apk', state: 'uploaded', size: 100 },
@@ -75,7 +75,7 @@ export async function qualityNetwork() {
           name,
           state: 'uploaded',
           size: installer.length,
-          browser_download_url: `https://github.com/7788dev/PandaTv/releases/download/v${installerVersion}/${name}`,
+          browser_download_url: `https://github.com/worlt/MuFlow/releases/download/v${installerVersion}/${name}`,
           digest,
         })),
       ] }])

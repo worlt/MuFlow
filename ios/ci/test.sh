@@ -38,15 +38,15 @@ fi
 run_with_timeout 30 xcodegen generate --spec ios/project.yml
 
 if [[ "$mode" == unit ]]; then
-  echo 'Building PandaCoreTests'
+  echo 'Building MuFlowCoreTests'
   run_with_timeout 180 xcodebuild build-for-testing \
-    -project ios/Panda.xcodeproj -scheme PandaCoreTests -configuration Debug \
+    -project ios/MuFlow.xcodeproj -scheme MuFlowCoreTests -configuration Debug \
     -destination 'platform=macOS' -derivedDataPath "$build" \
     CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO \
     -quiet 2>&1 | tee "$results/core-build.log"
-  echo 'Running PandaCoreTests'
+  echo 'Running MuFlowCoreTests'
   run_with_timeout 180 xcodebuild test-without-building \
-    -project ios/Panda.xcodeproj -scheme PandaCoreTests -configuration Debug \
+    -project ios/MuFlow.xcodeproj -scheme MuFlowCoreTests -configuration Debug \
     -destination 'platform=macOS' -derivedDataPath "$build" \
     -resultBundlePath "$results/core-tests.xcresult" -parallel-testing-enabled NO \
     -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
@@ -58,7 +58,7 @@ fi
 
 # Compile once per runner and reuse the products across its selected runtimes.
 run_with_timeout 600 xcodebuild build-for-testing \
-  -project ios/Panda.xcodeproj -scheme Panda -configuration Debug \
+  -project ios/MuFlow.xcodeproj -scheme MuFlow -configuration Debug \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath "$build" \
   ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO \
   -quiet 2>&1 | tee "$results/build.log"
@@ -71,10 +71,10 @@ while IFS=$'\t' read -r runtime kind device; do
   echo "Installing the HTTPS test root on $runtime ($kind)"
   run_with_timeout 120 xcrun simctl keychain "$device" add-root-cert "$fixture/ca.pem" 2>&1 | tee "$results/$runtime-$kind-keychain.log"
   run_with_timeout 480 xcodebuild test-without-building \
-    -project ios/Panda.xcodeproj -scheme Panda -configuration Debug \
+    -project ios/MuFlow.xcodeproj -scheme MuFlow -configuration Debug \
     -destination "platform=iOS Simulator,id=$device" -destination-timeout 60 \
     -derivedDataPath "$build" -resultBundlePath "$results/$runtime-$kind.xcresult" \
-    -parallel-testing-enabled NO -only-testing:PandaTests \
+    -parallel-testing-enabled NO -only-testing:MuFlowTests \
     -test-timeouts-enabled YES -default-test-execution-time-allowance 90 \
     -maximum-test-execution-time-allowance 120 -collect-test-diagnostics never \
     COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tee "$results/$runtime-$kind-tests.log"

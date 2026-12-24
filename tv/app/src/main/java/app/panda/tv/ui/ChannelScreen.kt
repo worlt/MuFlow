@@ -113,7 +113,7 @@ class ChannelScreen(ctx: Context, nav: Navigator, val type: MediaType, restoredP
             }
             if (restoredPage.pageFailed) pageFooter.show(Copy.Channel.LOAD_MORE_FAILED, retryable = true)
             restoredPage.controlFocus?.let { key -> controlForKey(key)?.let { rememberControlFocus(it) } }
-            android.util.Log.i("PandaTV", "[navigation] restore type=${type.wire} selected=${restoredPage.selectedPosition} focus=${restoredPage.focusPosition} control=${restoredPage.controlFocus}")
+            android.util.Log.i("MuFlow", "[navigation] restore type=${type.wire} selected=${restoredPage.selectedPosition} focus=${restoredPage.focusPosition} control=${restoredPage.controlFocus}")
         } else reload()
     }
 
@@ -129,7 +129,7 @@ class ChannelScreen(ctx: Context, nav: Navigator, val type: MediaType, restoredP
             controlFocus = rememberedControlKey(),
             pageFailed = pageFooter.failed,
         )
-        android.util.Log.i("PandaTV", "[navigation] save type=${type.wire} selected=${saved.selectedPosition} focus=${saved.focusPosition} control=${saved.controlFocus}")
+        android.util.Log.i("MuFlow", "[navigation] save type=${type.wire} selected=${saved.selectedPosition} focus=${saved.focusPosition} control=${saved.controlFocus}")
         return saved
     }
 
@@ -373,7 +373,7 @@ class ChannelScreen(ctx: Context, nav: Navigator, val type: MediaType, restoredP
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (t: Throwable) {
-                android.util.Log.w("PandaTV", "[channel] initial=$initial count=${items.size}: ${t.message}")
+                android.util.Log.w("MuFlow", "[channel] initial=$initial count=${items.size}: ${t.message}")
                 loading = false
                 if (!destroyed) {
                     if (initial) {

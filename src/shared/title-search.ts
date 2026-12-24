@@ -120,7 +120,7 @@ export class TitleSearchIndex {
   constructor(readonly dictionary: InitialsDictionary, titles: string) {
     if (dictionary.version !== 1 || !Array.isArray(dictionary.ranges) || !dictionary.variants) throw new Error('Invalid initials dictionary');
     const lines = titles.replace(/\r\n?/g, '\n').split('\n');
-    if (lines[0] !== '# Panda title index v1') throw new Error('Invalid title vocabulary');
+    if (lines[0] !== '# MuFlow title index v1') throw new Error('Invalid title vocabulary');
     this.generatedAt = lines[1]?.replace(/^# /, '') ?? '';
     let size = 0;
     for (const line of lines.slice(2)) {

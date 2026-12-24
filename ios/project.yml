@@ -1,4 +1,4 @@
-name: Panda
+name: MuFlow
 options:
   deploymentTarget:
     iOS: "15.0"
@@ -10,7 +10,7 @@ settings:
     MARKETING_VERSION: "1.2.16"
     CURRENT_PROJECT_VERSION: "23"
 targets:
-  Panda:
+  MuFlow:
     type: application
     platform: iOS
     sources:
@@ -29,7 +29,7 @@ targets:
         INFOPLIST_FILE: Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: YES
-  PandaTests:
+  MuFlowTests:
     type: bundle.unit-test
     platform: iOS
     sources:
@@ -40,14 +40,14 @@ targets:
         optional: true
         buildPhase: resources
     dependencies:
-      - target: Panda
+      - target: MuFlow
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.muflow.ios.tests
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTS_MACCATALYST: NO
         GENERATE_INFOPLIST_FILE: YES
-  PandaCoreTests:
+  MuFlowCoreTests:
     type: bundle.unit-test
     platform: macOS
     sources:
@@ -70,19 +70,19 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGNING_REQUIRED: NO
 schemes:
-  Panda:
+  MuFlow:
     build:
       targets:
-        Panda: all
+        MuFlow: all
     test:
       language: zh-Hans
       region: CN
-      targets: [PandaTests]
-  PandaCoreTests:
+      targets: [MuFlowTests]
+  MuFlowCoreTests:
     build:
       targets:
-        PandaCoreTests: [test]
+        MuFlowCoreTests: [test]
     test:
       language: zh-Hans
       region: CN
-      targets: [PandaCoreTests]
+      targets: [MuFlowCoreTests]

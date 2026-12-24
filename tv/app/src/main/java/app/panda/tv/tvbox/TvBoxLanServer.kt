@@ -70,7 +70,7 @@ class TvBoxLanServer(
     private class Listener(val socket: ServerSocket, workers: Int) {
         val clients = ConcurrentHashMap<Socket, Unit>()
         val pool = Executors.newFixedThreadPool(workers) { runnable ->
-            Thread(runnable, "PandaTvHttpWorker").apply { isDaemon = true }
+            Thread(runnable, "MuFlowTVHttpWorker").apply { isDaemon = true }
         }
 
         fun close() {
@@ -96,7 +96,7 @@ class TvBoxLanServer(
     }
 
     private val expiration = Executors.newSingleThreadScheduledExecutor { runnable ->
-        Thread(runnable, "PandaTvPairingExpiry").apply { isDaemon = true }
+        Thread(runnable, "MuFlowTVPairingExpiry").apply { isDaemon = true }
     }
     private var expirationTask: java.util.concurrent.ScheduledFuture<*>? = null
     private var proxy: Listener? = null
@@ -230,7 +230,7 @@ class TvBoxLanServer(
                     runCatching { client.close() }
                 }
             }
-        }, "PandaTvHttpListener").apply { isDaemon = true; start() }
+        }, "MuFlowTVHttpListener").apply { isDaemon = true; start() }
     }
 
     private fun handleClient(socket: Socket, listener: Listener, service: Service) {

@@ -163,7 +163,7 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
       if let target {
         let mask: UIInterfaceOrientationMask = target == .landscapeRight ? .landscapeRight : .portrait
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
-          NSLog("Panda orientation request failed: %@", error.localizedDescription)
+          NSLog("MuFlow orientation request failed: %@", error.localizedDescription)
         }
       }
     } else {
@@ -175,7 +175,7 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
     }
   }
 
-  private func showBootError(_ message: String = "Panda 启动失败") {
+  private func showBootError(_ message: String = "MuFlow 启动失败") {
     if let existing = bootErrorLabel {
       existing.text = message
       view.bringSubviewToFront(existing)
@@ -222,7 +222,7 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-    showBootError("请重新打开 Panda")
+    showBootError("请重新打开 MuFlow")
   }
 
   func webView(

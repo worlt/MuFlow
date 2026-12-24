@@ -43,6 +43,7 @@ export const DEFAULT_SETTINGS: Settings = {
   speed: 1,
   volume: 0.8,
   muted: false,
+  upstreamUpdateAutoCheck: false,
 }
 
 // ───────────────────────── 列表 ─────────────────────────

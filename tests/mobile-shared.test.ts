@@ -61,6 +61,22 @@ describe('mobile & tablet form-factor detection', () => {
 })
 
 describe('shared user state reducer', () => {
+  it('keeps upstream checks off for new and older saved settings', () => {
+    expect(initialUserState().settings.upstreamUpdateAutoCheck).toBe(false)
+
+    const older = parseUserState(JSON.stringify({
+      favorites: [], history: [], searches: [], settings: { autoNext: false },
+    }))
+    expect(older.settings.upstreamUpdateAutoCheck).toBe(false)
+  })
+
+  it('persists an explicit upstream auto-check preference', () => {
+    const state = reduceUser(initialUserState(), {
+      type: 'settings', patch: { upstreamUpdateAutoCheck: true },
+    })
+    expect(parseUserState(JSON.stringify(state)).settings.upstreamUpdateAutoCheck).toBe(true)
+  })
+
   it('opens older duplicate records with the latest progress and unique, nonempty searches', () => {
     const entry = { id: 'db-41', episode: 1, position: 20, duration: 100, at: 100 }
     const state = parseUserState(JSON.stringify({

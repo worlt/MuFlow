@@ -391,7 +391,7 @@ internal class DanmuView(
     }
 
     private companion object {
-        const val TAG = "PandaTV"
+        const val TAG = "MuFlow"
         const val PREWARM_AHEAD_MS = 8_000L
     }
 }

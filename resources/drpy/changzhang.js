@@ -1,4 +1,4 @@
-// Panda DRPY 单站示例。站点路径和选择器参考 https://github.com/zsandian77/tvbox/blob/master/js/厂长资源.js
+// MuFlow DRPY 单站示例。站点路径和选择器参考 https://github.com/zsandian77/tvbox/blob/master/js/厂长资源.js
 var rule = {
   title: '厂长资源',
   host: 'https://www.4kcz.com',

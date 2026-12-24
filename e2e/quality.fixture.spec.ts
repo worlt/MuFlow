@@ -124,10 +124,10 @@ test('settings checks and downloads the published platform installer through the
   const { app, page, network, dir } = desktop
   const isWin = process.platform === 'win32'
   const expectedAsset = isWin
-    ? 'Panda-9.9.0-Setup.exe'
+    ? 'MuFlow-9.9.0-Setup.exe'
     : process.platform === 'darwin'
-      ? `Panda-9.9.0-mac-${process.arch === 'arm64' ? 'arm64' : 'x64'}.dmg`
-      : (!process.env.APPIMAGE && existsSync('/usr/bin/dpkg') ? 'Panda-9.9.0-linux-amd64.deb' : 'Panda-9.9.0-linux-x86_64.AppImage')
+      ? `MuFlow-9.9.0-mac-${process.arch === 'arm64' ? 'arm64' : 'x64'}.dmg`
+      : (!process.env.APPIMAGE && existsSync('/usr/bin/dpkg') ? 'MuFlow-9.9.0-linux-amd64.deb' : 'MuFlow-9.9.0-linux-x86_64.AppImage')
   const destination = join(dir, 'user-data', 'updates', expectedAsset)
   await page.locator('a[href="#/settings"]').click()
   await page.getByRole('button', { name: t.settings.checkUpdate }).click()
@@ -140,7 +140,7 @@ test('settings checks and downloads the published platform installer through the
   const actionLabel = isWin ? extra.updateInstallNow : extra.updateOpenPackage
   await expect(dialog.getByText(readyConfirm)).toBeVisible()
   await expect(dialog.getByRole('button', { name: actionLabel })).toBeVisible()
-  expect(readFileSync(destination, 'utf8')).toBe('Panda update download fixture\n')
+  expect(readFileSync(destination, 'utf8')).toBe('MuFlow update download fixture\n')
   expect(network.calls.filter(call => call.path.endsWith(expectedAsset)).map(call => call.host)).toEqual(['gh-proxy.com'])
   await dialog.getByRole('button', { name: t.action.cancel }).click()
   await expect(dialog).toBeHidden()

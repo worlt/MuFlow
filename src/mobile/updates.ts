@@ -1,16 +1,17 @@
 import { extra } from '../copy.extra'
 import type { AppNotice, MobilePlatform, UpdateDownloadProgress, UpdateResult } from '../shared/api'
 import { getNativeConfigSync, nativeAction, proxyFetch, type NativeHostConfig, type ProxyFetchOptions, type ProxyFetchResult } from './native-bridge'
+import { createUpstreamChecker, type UpstreamBaseline } from '../shared/upstream-updates'
 
-export const RELEASES_PAGE = 'https://github.com/7788dev/PandaTv/releases/latest'
-const REPOSITORY = 'https://github.com/7788dev/PandaTv'
-const RELEASES_API = 'https://api.github.com/repos/7788dev/PandaTv/releases'
+export const RELEASES_PAGE = 'https://github.com/worlt/MuFlow/releases/latest'
+const REPOSITORY = 'https://github.com/worlt/MuFlow'
+const RELEASES_API = 'https://api.github.com/repos/worlt/MuFlow/releases'
 const RELEASES_API_ORIGIN = 'https://api.github.com'
 const PAGE_SIZE = 30
 const MAX_PAGES = 5
 const RELEASE_TAG = /^[a-z0-9][a-z0-9._-]{0,127}$/i
-const ANDROID_APK = /^Panda-Android-(\d{1,6}\.\d{1,6}\.\d{1,6})\.apk$/
-const IOS_IPA = /^Panda-iOS-(\d{1,6}\.\d{1,6}\.\d{1,6})-unsigned\.ipa$/
+const ANDROID_APK = /^MuFlow-Android-(\d{1,6}\.\d{1,6}\.\d{1,6})\.apk$/
+const IOS_IPA = /^MuFlow-iOS-(\d{1,6}\.\d{1,6}\.\d{1,6})-unsigned\.ipa$/
 const ASSET_DIGEST = /^sha256:([0-9a-f]{64})$/
 const POLL_INTERVAL_MS = 150
 const MAX_DOWNLOAD_POLL_MS = 10 * 60 * 1000
@@ -63,6 +64,15 @@ export interface MobileUpdaterController {
   downloadUpdate: (onProgress?: (progress: UpdateDownloadProgress) => void) => Promise<boolean>
   installUpdate: (emitNotice?: (notice: AppNotice) => void) => Promise<void>
   openReleases: () => Promise<void>
+}
+
+export interface UpstreamCheckerDeps {
+  fetchUpstream?: (url: string, options?: ProxyFetchOptions) => Promise<ProxyFetchResult>
+  baseline?: UpstreamBaseline
+}
+
+export function createMobileUpstreamChecker(deps: UpstreamCheckerDeps = {}) {
+  return createUpstreamChecker(deps.fetchUpstream ?? proxyFetch, deps.baseline)
 }
 
 export function compareVersions(a: string, b: string): number {
@@ -139,7 +149,7 @@ export function createMobileUpdater(deps: MobileUpdaterDeps = {}): MobileUpdater
     const url = `${RELEASES_API}?per_page=${PAGE_SIZE}&page=${page}`
     const headers = {
       Accept: 'application/vnd.github+json',
-      'User-Agent': `PandaMobile/${version}`,
+      'User-Agent': `MuFlowMobile/${version}`,
     }
     let lastError: unknown
     for (let attempt = 0; attempt < 2; attempt++) {

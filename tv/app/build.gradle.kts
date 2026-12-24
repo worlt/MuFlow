@@ -31,6 +31,10 @@ abstract class CopyBundledAssets : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val drpyRules: RegularFileProperty
 
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val upstreamBaseline: RegularFileProperty
+
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val scriptRuntime: DirectoryProperty
@@ -44,6 +48,7 @@ abstract class CopyBundledAssets : DefaultTask() {
             from(documents) { into("legal") }
             from(sourceRules)
             from(drpyRules)
+            from(upstreamBaseline)
             from(scriptRuntime) { into("tvbox-js") }
             into(outputDirectory)
         }
@@ -53,6 +58,7 @@ abstract class CopyBundledAssets : DefaultTask() {
 val bundledAssets = tasks.register<CopyBundledAssets>("copyBundledAssets") {
     sourceRules.set(rootProject.file("../resources/play-sources.json"))
     drpyRules.set(rootProject.file("../resources/drpy/official-routes.json"))
+    upstreamBaseline.set(rootProject.file("../resources/upstream-baseline.json"))
     scriptRuntime.set(rootProject.file("../dist-tvbox"))
     documents.from(rootProject.files(
         "../LICENSE",

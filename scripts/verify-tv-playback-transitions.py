@@ -203,7 +203,7 @@ def main():
             try:
                 process = h.run_adb("shell", "pidof", PACKAGE).strip()
                 if re.fullmatch(r"\d+", process):
-                    logs = h.run_adb("logcat", "-d", "-t", "300", "--pid", process, "-s", "PandaTV", "AndroidRuntime")
+                    logs = h.run_adb("logcat", "-d", "-t", "300", "--pid", process, "-s", "MuFlow", "AndroidRuntime")
                     (out / f"{name}-failure-logcat.txt").write_text(re.sub(r"https?://\S+", "<redacted-url>", logs), encoding="utf-8")
                     observation["pid"] = process
             except Exception as error:
@@ -618,7 +618,7 @@ def main():
                                             "samples": rate_samples, "renderedFrames": None, "droppedFrames": None}}
 
         log = subprocess.run(
-            [h.ADB, "-s", args.serial, "logcat", "-d", "--pid", measurement_pid, "-s", "PandaTV:I"],
+            [h.ADB, "-s", args.serial, "logcat", "-d", "--pid", measurement_pid, "-s", "MuFlow:I"],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20,
         ).stdout
         measurements = re.findall(r"\[speed\] (?:requested=\S+\s+)?rate=2\.0x elapsedMs=(\d+) (?:processed|rendered)Frames=(\d+) droppedFrames=(\d+)(?: offsetSamples=(\d+))?", log)
@@ -976,7 +976,7 @@ def main():
                 break
             h.key("back", wait=.15)
         h.wait_for(d, lambda ns: "演职员" in h.texts(ns), timeout=10)
-        logs = h.run_adb("logcat", "-d", "--pid", pid, "-s", "PandaTV:I")
+        logs = h.run_adb("logcat", "-d", "--pid", pid, "-s", "MuFlow:I")
         (out / "long-decoder-logcat.txt").write_text(re.sub(r"https?://\S+", "<redacted-url>", logs), encoding="utf-8")
         counts = re.findall(r"\[video-summary\] rendered=(\d+) dropped=(\d+) skipped=(\d+)", logs)
         assert counts, "The actual player did not emit its final decoder counters"

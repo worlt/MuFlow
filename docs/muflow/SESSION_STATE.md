@@ -15,10 +15,30 @@
 - Phase 4 cross-device experience and privacy review is complete. iOS/iPadOS app-private data is excluded from system backups, matching Android's existing backup-disabled setting.
 - Android displays MuFlow and uses `app.muflow.mobile`. iPad displays MuFlow and uses `app.muflow.ios`.
 - The root `icon.png` is a centered 993×993 RGBA PNG. Android, iPad, shared interface, desktop icon, and Android TV launcher/banner artwork use derivatives of it and retain alpha where supported.
-- Android TV's visible app label and branding assets use MuFlow. Desktop and Android TV icon artwork has been replaced while package identifiers and update contracts remain upstream-compatible. Desktop package metadata still uses Panda, and Android TV keeps `app.panda.tv`.
+- Android TV's visible app label and branding assets use MuFlow. Desktop, Android TV, and iOS package names use MuFlow while internal package identifiers remain unchanged for compatibility.
 - Historical screenshots and upstream attribution are unchanged.
 - Upstream attribution, license files, and third-party notices remain in place.
-- Existing manual app-release checking is unchanged. The MuFlow GitHub owner/repository identity has not been configured, so upstream-source update detection is deferred until then. Its future setting is expected to default off, and existing upstream URLs remain unchanged.
+- App-release checks point to `worlt/MuFlow`. Separate desktop, Android, iOS/iPadOS, and TV settings compare PandaTV `master` against the saved adopted commit. Automatic checks default off, and each platform provides a manual check. `npm run upstream:adopt -- <40-character-sha>` advances the shared baseline using local Git history only. It requires the selected commit to be after the current baseline and contained in the locally saved `origin/master` history.
+
+## Brand cleanup and upstream tracking
+
+- Replaced the inherited root README with MuFlow Android/iPad installation and development information. The PandaTV mention remains as direct upstream attribution. Existing license and third-party notice files remain available.
+- Updated mobile release links and APK/IPA naming to the MuFlow repository. Updated the Android updater's release URL validation and package tests.
+- Removed PandaTV wording from visible upstream-check controls and results while retaining PandaTV as explicit upstream attribution. Added the same default-off automatic and manual upstream checking to desktop and Android TV.
+- Kept the desktop, Android TV, and bridge/storage compatibility identifiers needed for existing installs and user data. Visible names, app icons, release links, and newly generated artifact names use MuFlow on Windows, macOS, Linux, Android, iOS/iPadOS, and TV.
+- Aligned TV playback-rule updates with the MuFlow `muflow` branch used by desktop and mobile. Updated TV-manager branding, TV User-Agent labels, build project names, desktop recovery export naming, and desktop/mobile E2E release fixtures.
+- Updated the source-release instructions in `THIRD_PARTY_NOTICES.md` to point to the corresponding MuFlow tagged source archive while retaining PandaTV upstream attribution.
+- Kept `window.panda`, `__panda*`, `/__panda/*`, `X-Panda-Token`, app package namespaces, and `panda-storage` as internal compatibility identifiers. Renaming these would break the shared bridge, native proxy contract, existing app data, or package identity.
+- Added `resources/upstream-baseline.json`, currently at the original cloned upstream commit `47a45e0631227dd11eb33cc739ec8f1ac4fae56d`. The settings toggle defaults off. The manual check remains available, and app-release checks stay independent.
+- Added `npm run upstream:adopt -- <40-character-sha>`. It checks the candidate against the current baseline and local `origin/master`, then writes the saved baseline without network access. A MuFlow branch commit was rejected as outside the local PandaTV upstream history.
+- `npm.cmd run typecheck`, all Vitest tests (486), all 24 release tests, desktop bundle build, mobile bundle build, TV web bundle build, Android `testDebugUnitTest`, and TV `testDebugUnitTest` passed. The TV suite ran 323 tests. Mobile web assets were synchronized to Android and iOS.
+- The desktop fixture E2E run was interrupted after repeated application-window launches caused visible flashing. Two stored fixture cases had media-playback waits time out, so desktop E2E is incomplete. It was not rerun.
+- Desktop/mobile and TV production builds retain existing large-chunk warnings. Xcode and native iPad compilation remain unavailable in this Windows environment.
+- No upstream fetch/check, phone/iPad operation, signing, or Release publication was performed.
+
+## Next action
+
+- After reviewing a PandaTV update, the user can adopt a commit already present in local `origin/master` with `npm run upstream:adopt -- <40-character-sha>`. Every platform reads the same saved baseline. Do not fetch or check upstream unless asked.
 
 ## Local environment facts
 
@@ -85,7 +105,7 @@
 
 ## Next action
 
-Continue Phase 5 build and distribution handoff from `tasks/plan.md` and the matching prompt in `docs/muflow/DEVELOPMENT_PLAYBOOK.md`. The Windows portion is complete for this turn. The Android unsigned APK was built locally. iPad IPA creation remains pending because this Windows computer does not have Xcode or the macOS packaging tools. Finish the IPA build and its archive checks in a user-controlled macOS/Xcode environment. Keep any later signing, device acceptance, push, and public release separately authorized. Do not run upstream-source update detection.
+Phase 5 build and distribution handoff is complete. The Android unsigned APK and universal iPad IPA are built and verified, and beginner-friendly install/update guidance is documented. The unsigned iPad IPA and matching SHA-256 file are available in `.tmp/ios-unsigned/`. Any personal Apple signing and sideload operation remains a separate user-controlled task. No device was connected, no package was signed, no Release was published, and no upstream update check was run.
 
 ## Phase 5 local handoff, 2026-12-24
 
@@ -100,5 +120,28 @@ Continue Phase 5 build and distribution handoff from `tasks/plan.md` and the mat
 ## Continuation prompt
 
 ```text
-Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md, then inspect Git status without overwriting existing changes. Phases 0 through 4 are complete. Resume Phase 5 by completing the unsigned iPad IPA build and archive checks in a user-controlled macOS/Xcode environment. The Android unsigned APK has already been built and checked locally, and Android/iPad install and update guidance is in docs/muflow/INSTALL_UPDATE.md and docs/muflow/IPAD_SIDELOAD.md. Preserve all existing working-tree changes and project behavior. Do not modify ReelNest, connect a real device, sign, publish, push, or run upstream-source update detection unless a later task explicitly authorizes it. Keep Apple credentials and signing material private. Update tasks/todo.md and docs/muflow/SESSION_STATE.md when Phase 5 is complete.
+Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md, then inspect Git status. Phases 0 through 5 are complete. The Android unsigned APK and verified unsigned universal iPad IPA are built, and install/update guidance is in docs/muflow/INSTALL_UPDATE.md and docs/muflow/IPAD_SIDELOAD.md. Preserve existing working-tree changes and project behavior. Do not modify ReelNest, connect a real device, sign, publish a Release, or check upstream updates unless a later task explicitly authorizes it. Keep Apple credentials and signing material private. Resume the next explicitly requested MuFlow task.
+```
+
+## Phase 5 GitHub push and iPad build attempt, 2026-12-24
+
+- Committed the existing 45-file MuFlow working-tree changes as `f886ad2` (`feat(muflow): complete mobile adaptation and build handoff`). No pre-existing changes were discarded.
+- Created the public `worlt/MuFlow` repository under the authenticated `worlt` account and pushed the `muflow` branch. The existing `origin` remains pointed at `7788dev/PandaTv`. No release was created.
+- The initial push exposed the shallow-clone boundary. Fetched ancestry only for the already-recorded base commit `47a45e0631227dd11eb33cc739ec8f1ac4fae56d`, then pushed successfully. No upstream branch head was fetched or compared.
+- `npm.cmd run typecheck` passed. Focused tests passed for `tests/mobile-custom-routes.test.ts` and `tests/mobile-reviews.test.ts` (2 files, 4 tests). Staged `git diff --check` passed. A local scan for common private-key and access-token patterns and sensitive credential filenames found no matches.
+- GitHub confirms `muflow` is the public repository's default branch, the CI workflow file is present there, and Actions permissions are enabled. The Actions API repeatedly returned `total_count: 0`, and dispatching `ci.yml` returned HTTP 404 because GitHub did not register the workflow. The IPA-only macOS job therefore did not start.
+- The first workflow dispatch failed because Actions had not registered the existing workflow files. A dedicated iPad IPA workflow was pushed after explicit authorization. Its first run exposed that the generated iOS WebBundle must be synchronized before XcodeGen validates the project.
+
+## Phase 5 completion, 2026-12-24
+
+- Added the dedicated `.github/workflows/ios-unsigned.yml` in commit `6816755` and pushed it to `worlt/MuFlow`. GitHub then registered the workflow. Added `npm run sync:mobile:ios` before XcodeGen in commit `c30bade` after the first run reported a missing generated `ios/App/WebBundle` directory.
+- GitHub Actions run `51493587052` passed on the `macos-26` runner, including the repository's `ios/ci/package.sh` archive, metadata, licensing, and unsigned-package checks.
+- Downloaded `.tmp/ios-unsigned/Panda-iOS-1.2.16-unsigned.ipa` and its `.sha256` file from the earlier build. The IPA is 7,366,395 bytes and its verified SHA-256 is `7aa478df9cf265ddbfae4bad9e3c3f9f6ad4342866eb50d8e1218c903ae98102`. Local checks confirmed ZIP integrity, bundle ID `app.muflow.ios`, version `1.2.16` / build `23`, device family `[1, 2]`, and minimum OS `15.0`.
+- That downloaded IPA is a historical artifact whose filename still says `Panda-iOS`. The updated packaging script produces `MuFlow-iOS-<version>-unsigned.ipa` for future builds.
+- No device was connected or operated. No package was signed and no Release was published. No upstream update check was performed.
+
+## Continuation prompt
+
+```text
+Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md, then inspect Git status. Phases 0 through 5 are complete. The Android unsigned APK and verified unsigned universal iPad IPA are built, and install/update guidance is in docs/muflow/INSTALL_UPDATE.md and docs/muflow/IPAD_SIDELOAD.md. Preserve existing working-tree changes. Mobile upstream checks are user-controlled and default off. Advance an adopted PandaTV baseline with `npm run upstream:adopt -- <40-character-sha>` after the relevant commit exists in local `origin/master`. Do not modify ReelNest, connect a real device, sign, publish a Release, or perform an upstream check unless a later task explicitly authorizes it. Keep Apple credentials and signing material private. Resume the next explicitly requested MuFlow task.
 ```

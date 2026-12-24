@@ -102,14 +102,14 @@ export function cleanSigning(directory, target = 'tv') {
 
 export function packageNames(values, signed = true) {
   return [
-    `Panda-${values.desktop_version}-Setup.exe`,
-    `Panda-${values.desktop_version}-linux-x86_64.AppImage`,
-    `Panda-${values.desktop_version}-linux-amd64.deb`,
-    `Panda-${values.desktop_version}-mac-arm64.dmg`,
-    `Panda-${values.desktop_version}-mac-x64.dmg`,
-    `Panda-TV-${values.tv_version}${signed ? '' : '-unsigned'}.apk`,
-    `Panda-Android-${values.android_version}${signed ? '' : '-unsigned'}.apk`,
-    `Panda-iOS-${values.ios_version}-unsigned.ipa`,
+    `MuFlow-${values.desktop_version}-Setup.exe`,
+    `MuFlow-${values.desktop_version}-linux-x86_64.AppImage`,
+    `MuFlow-${values.desktop_version}-linux-amd64.deb`,
+    `MuFlow-${values.desktop_version}-mac-arm64.dmg`,
+    `MuFlow-${values.desktop_version}-mac-x64.dmg`,
+    `MuFlow-TV-${values.tv_version}${signed ? '' : '-unsigned'}.apk`,
+    `MuFlow-Android-${values.android_version}${signed ? '' : '-unsigned'}.apk`,
+    `MuFlow-iOS-${values.ios_version}-unsigned.ipa`,
   ];
 }
 
@@ -176,7 +176,7 @@ function main(command) {
       cleanSigning(root, 'android');
       break;
     case 'collect-windows': {
-      const name = `Panda-${values.desktop_version}-Setup.exe`;
+      const name = `MuFlow-${values.desktop_version}-Setup.exe`;
       mkdirSync(output, { recursive: true });
       copyFileSync(join(root, 'release', name), join(output, name));
       console.log(`Collected ${name}`);
@@ -185,20 +185,20 @@ function main(command) {
     case 'collect-linux': {
       mkdirSync(output, { recursive: true });
       const appImageCandidates = [
-        `Panda-${values.desktop_version}-linux-x86_64.AppImage`,
-        `Panda-${values.desktop_version}-linux-x64.AppImage`,
+        `MuFlow-${values.desktop_version}-linux-x86_64.AppImage`,
+        `MuFlow-${values.desktop_version}-linux-x64.AppImage`,
       ];
       const debCandidates = [
-        `Panda-${values.desktop_version}-linux-amd64.deb`,
-        `Panda-${values.desktop_version}-linux-x64.deb`,
+        `MuFlow-${values.desktop_version}-linux-amd64.deb`,
+        `MuFlow-${values.desktop_version}-linux-x64.deb`,
       ];
       const appImageSrc = appImageCandidates.find(c => existsSync(join(root, 'release', c)));
       if (!appImageSrc) throw new Error(`Missing Linux AppImage package in release/ (${appImageCandidates.join(', ')})`);
-      const appImageTarget = `Panda-${values.desktop_version}-linux-x86_64.AppImage`;
+      const appImageTarget = `MuFlow-${values.desktop_version}-linux-x86_64.AppImage`;
       copyFileSync(join(root, 'release', appImageSrc), join(output, appImageTarget));
       const debSrc = debCandidates.find(c => existsSync(join(root, 'release', c)));
       if (!debSrc) throw new Error(`Missing Linux deb package in release/ (${debCandidates.join(', ')})`);
-      const debTarget = `Panda-${values.desktop_version}-linux-amd64.deb`;
+      const debTarget = `MuFlow-${values.desktop_version}-linux-amd64.deb`;
       copyFileSync(join(root, 'release', debSrc), join(output, debTarget));
       console.log(`Collected ${appImageTarget}, ${debTarget}`);
       break;
@@ -207,10 +207,10 @@ function main(command) {
       mkdirSync(output, { recursive: true });
       const archFilter = process.env.PANDA_MAC_ARCH;
       const targets = archFilter
-        ? [`Panda-${values.desktop_version}-mac-${archFilter}.dmg`]
+        ? [`MuFlow-${values.desktop_version}-mac-${archFilter}.dmg`]
         : [
-            `Panda-${values.desktop_version}-mac-arm64.dmg`,
-            `Panda-${values.desktop_version}-mac-x64.dmg`,
+            `MuFlow-${values.desktop_version}-mac-arm64.dmg`,
+            `MuFlow-${values.desktop_version}-mac-x64.dmg`,
           ];
       for (const name of targets) {
         copyFileSync(join(root, 'release', name), join(output, name));
@@ -220,7 +220,7 @@ function main(command) {
     }
     case 'collect-tv': {
       const signed = process.env.PANDA_SIGNED_TV === 'true';
-      const name = `Panda-TV-${values.tv_version}${signed ? '' : '-unsigned'}.apk`;
+      const name = `MuFlow-TV-${values.tv_version}${signed ? '' : '-unsigned'}.apk`;
       const source = join(root, 'tv/app/build/outputs/apk/release', signed ? 'app-release.apk' : 'app-release-unsigned.apk');
       mkdirSync(output, { recursive: true });
       copyFileSync(source, join(output, name));
@@ -229,7 +229,7 @@ function main(command) {
     }
     case 'collect-android': {
       const signed = process.env.PANDA_SIGNED_ANDROID === 'true';
-      const name = `Panda-Android-${values.android_version}${signed ? '' : '-unsigned'}.apk`;
+      const name = `MuFlow-Android-${values.android_version}${signed ? '' : '-unsigned'}.apk`;
       const source = join(root, 'android/app/build/outputs/apk/release', signed ? 'app-release.apk' : 'app-release-unsigned.apk');
       mkdirSync(output, { recursive: true });
       copyFileSync(source, join(output, name));

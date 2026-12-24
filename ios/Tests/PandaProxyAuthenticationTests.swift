@@ -23,7 +23,7 @@ enum PandaFixtureTrust {
 #if os(iOS)
 import UIKit
 import WebKit
-@testable import Panda
+@testable import MuFlow
 #endif
 
 final class PandaProxyAuthenticationTests: XCTestCase {

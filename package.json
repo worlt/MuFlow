@@ -1,9 +1,9 @@
 {
-  "name": "panda-desktop",
+  "name": "muflow-desktop",
   "version": "1.2.17",
   "private": true,
-  "description": "Panda 影视桌面应用",
-  "author": "Panda",
+  "description": "MuFlow media desktop app",
+  "author": "MuFlow",
   "main": "out/main/index.js",
   "engines": {
     "node": ">=24 <25"
@@ -11,6 +11,7 @@
   "scripts": {
     "versions:sync": "node scripts/versions.mjs sync",
     "versions:check": "node scripts/versions.mjs check",
+    "upstream:adopt": "node scripts/adopt-upstream-baseline.mjs",
     "dev": "npm run versions:sync && electron-vite dev",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -45,7 +46,7 @@
   },
   "build": {
     "appId": "com.panda.desktop",
-    "productName": "Panda",
+    "productName": "MuFlow",
     "directories": {
       "output": "release",
       "buildResources": "resources"
@@ -74,7 +75,7 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "differentialPackage": false,
-      "artifactName": "Panda-${version}-Setup.${ext}"
+      "artifactName": "MuFlow-${version}-Setup.${ext}"
     },
     "mac": {
       "category": "public.app-category.entertainment",
@@ -89,10 +90,10 @@
           ]
         }
       ],
-      "artifactName": "Panda-${version}-mac-${arch}.${ext}"
+      "artifactName": "MuFlow-${version}-mac-${arch}.${ext}"
     },
     "dmg": {
-      "title": "Panda ${version}",
+      "title": "MuFlow ${version}",
       "format": "ULFO",
       "sign": false,
       "writeUpdateInfo": false
@@ -100,13 +101,13 @@
     "linux": {
       "category": "AudioVideo;Video",
       "icon": "resources/app-icon.png",
-      "maintainer": "Panda",
+      "maintainer": "MuFlow",
       "desktop": {
         "entry": {
-          "Name": "Panda",
-          "Comment": "Panda 影视桌面应用",
+          "Name": "MuFlow",
+          "Comment": "MuFlow media desktop app",
           "Categories": "AudioVideo;Video;",
-          "StartupWMClass": "Panda"
+          "StartupWMClass": "MuFlow"
         }
       },
       "target": [
@@ -123,7 +124,7 @@
           ]
         }
       ],
-      "artifactName": "Panda-${version}-linux-${arch}.${ext}"
+      "artifactName": "MuFlow-${version}-linux-${arch}.${ext}"
     }
   },
   "dependencies": {

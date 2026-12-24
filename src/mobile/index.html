@@ -20,7 +20,7 @@
 <body>
   <div id="root"><section class="mobile-boot"><h1>MuFlow</h1><p id="mobile-boot-status" role="status">正在启动…</p><button id="mobile-boot-retry" type="button" hidden onclick="location.reload()">重试</button></section></div>
   <script>
-    function pandaBootFailed() {
+    function muflowBootFailed() {
       var status = document.getElementById('mobile-boot-status');
       var retry = document.getElementById('mobile-boot-retry');
       if (status && retry) {
@@ -29,8 +29,8 @@
         retry.hidden = false;
       }
     }
-    setTimeout(pandaBootFailed, 20000);
+    setTimeout(muflowBootFailed, 20000);
   </script>
-  <script type="module" src="./main.tsx" onerror="pandaBootFailed()"></script>
+  <script type="module" src="./main.tsx" onerror="muflowBootFailed()"></script>
 </body>
 </html>

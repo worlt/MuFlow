@@ -13,6 +13,16 @@
     <string name="update_downloaded">安装包已下载</string>
     <string name="update_download_failed">安装包下载或校验失败</string>
     <string name="update_no_installer">无法打开系统安装器</string>
-    <string name="update_no_browser">请前往 github.com/7788dev/PandaTv/releases 下载 TV 安装包</string>
+    <string name="update_no_browser">请前往 github.com/worlt/MuFlow/releases 下载 TV 安装包</string>
     <string name="update_failed">检查失败，按确定重试</string>
+    <string name="upstream_auto_check">打开设置时自动检查上游项目更新</string>
+    <string name="upstream_check">检查上游项目更新</string>
+    <string name="upstream_checking">正在比较上游提交…</string>
+    <string name="upstream_default_hint">自动检查默认关闭，关闭后仍可手动检查。</string>
+    <string name="upstream_current">没有发现新的上游提交</string>
+    <string name="upstream_available">发现 %1$d 个新的上游提交</string>
+    <string name="upstream_history_changed">上游历史与已采纳基线不同，请查看提交差异</string>
+    <string name="upstream_compare">查看提交差异</string>
+    <string name="upstream_no_browser">无法打开浏览器，请在 GitHub 查看提交差异</string>
+    <string name="upstream_failed">上游检查失败，按手动检查重试</string>
 </resources>

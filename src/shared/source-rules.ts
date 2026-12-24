@@ -2,7 +2,7 @@ import { extra } from '../copy.extra'
 import { configRow, routeUrl, validatePublicPort } from './custom-route-address'
 import type { SourceRules } from './playback-rules'
 
-export const SOURCE_RULES_BASE = 'https://cdn.jsdelivr.net/gh/7788dev/PandaTv@master/resources/'
+export const SOURCE_RULES_BASE = 'https://cdn.jsdelivr.net/gh/worlt/MuFlow@muflow/resources/'
 export const SOURCE_RULES_URL = SOURCE_RULES_BASE + 'play-sources.json'
 export const SOURCE_RULES_CACHE = 'default-sources-v1'
 export const SOURCE_RULES_MAX_BYTES = 512 * 1024

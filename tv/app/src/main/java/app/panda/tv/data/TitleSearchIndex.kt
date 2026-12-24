@@ -28,7 +28,7 @@ class TitleSearchIndex(dictionaryJson: String, titles: String) {
             for (letter in "abcdefghijklmnopqrstuvwxyz0123456789") put(letter, listOf(letter.toString()))
         }
         val lines = titles.lineSequence().iterator()
-        require(lines.hasNext() && lines.next() == "# Panda title index v1") { "Invalid title vocabulary" }
+        require(lines.hasNext() && lines.next() == "# MuFlow title index v1") { "Invalid title vocabulary" }
         generatedAt = if (lines.hasNext()) lines.next().removePrefix("# ") else ""
         var count = 0
         for (line in lines) {

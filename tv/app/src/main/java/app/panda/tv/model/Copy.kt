@@ -13,7 +13,7 @@ object Copy {
     }
 
     object App {
-        const val NAME = "Panda"
+        const val NAME = "MuFlow"
         const val VERSION = "版本 {v}"
     }
 
@@ -146,7 +146,7 @@ object Copy {
     }
 
     object Player {
-        const val SOURCE_AD_NOTICE = "PandaTv提醒您：请勿轻信片源中的广告或弹窗，勿点击广告链接、扫码、付款或填写个人信息。"
+        const val SOURCE_AD_NOTICE = "MuFlow提醒您：请勿轻信片源中的广告或弹窗，勿点击广告链接、扫码、付款或填写个人信息。"
         const val PLAY = "播放"
         const val PAUSE = "暂停"
         const val NEXT = "下一集"

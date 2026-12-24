@@ -59,6 +59,10 @@ export type StateAction =
   | { type: 'settings'; patch: Partial<Settings> }
 export type UpdateResult = { status: 'current' | 'available'; version: string; canOpenReleases?: boolean; canDownload?: boolean } | { status: 'unpublished' }
 export type UpdateDownloadProgress = { transferred: number; total: number }
+export type UpstreamUpdateResult =
+  | { status: 'current'; adoptedCommit: string; compareUrl: string }
+  | { status: 'available'; adoptedCommit: string; aheadBy: number; compareUrl: string }
+  | { status: 'history-changed'; adoptedCommit: string; aheadBy: number; behindBy: number; compareUrl: string }
 export type AppNotice = { code: string; message: string }
 export type LibraryFailure = { id: string; code: string }
 export type LibraryPage = Page<MediaItem> & { failures: LibraryFailure[]; pending: string[] }
@@ -144,6 +148,8 @@ export interface PandaBridge {
     platform: AppPlatform
     info(): Promise<{ version: string; platform: AppPlatform; arch: string }>
     checkUpdate(): Promise<UpdateResult>
+    checkUpstreamUpdate?(): Promise<UpstreamUpdateResult>
+    openUpstreamComparison?(): Promise<void>
     downloadUpdate(): Promise<boolean>
     installUpdate(): Promise<void>
     onUpdateProgress(listener: (progress: UpdateDownloadProgress) => void): () => void

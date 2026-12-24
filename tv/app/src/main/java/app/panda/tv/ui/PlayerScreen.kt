@@ -379,7 +379,7 @@ class PlayerScreen(
             player.release()
             counters?.let {
                 it.ensureUpdated()
-                Log.i("PandaTV", "[video-summary] rendered=${it.renderedOutputBufferCount} dropped=${it.droppedBufferCount} skipped=${it.skippedOutputBufferCount}")
+                Log.i("MuFlow", "[video-summary] rendered=${it.renderedOutputBufferCount} dropped=${it.droppedBufferCount} skipped=${it.skippedOutputBufferCount}")
             }
         }
         exoPlayer = null
@@ -700,7 +700,7 @@ class PlayerScreen(
             totalMemoryMb = memoryInfo.totalMem / (1024L * 1024L),
             lowRamDevice = activityManager.isLowRamDevice,
         )
-        Log.i("PandaTV", "[buffer] lowRamDevice=${activityManager.isLowRamDevice} memoryClassMb=${activityManager.memoryClass} totalMb=${memoryInfo.totalMem / (1024L * 1024L)} maxHeapMb=$maxMemMb minMs=${buffer.minBufferMs} maxMs=${buffer.maxBufferMs} bytes=${buffer.targetBytes}")
+        Log.i("MuFlow", "[buffer] lowRamDevice=${activityManager.isLowRamDevice} memoryClassMb=${activityManager.memoryClass} totalMb=${memoryInfo.totalMem / (1024L * 1024L)} maxHeapMb=$maxMemMb minMs=${buffer.minBufferMs} maxMs=${buffer.maxBufferMs} bytes=${buffer.targetBytes}")
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(buffer.minBufferMs, buffer.maxBufferMs, 1_000, 2_000)
             .setBackBuffer(buffer.backBufferMs, buffer.backBufferMs > 0)
@@ -799,7 +799,7 @@ class PlayerScreen(
                                 speed = bufferingDecision.speed
                                 player.setPlaybackParameters(player.playbackParameters.withSpeed(speed.toFloat()))
                                 speedCleanWindows = 0
-                                Log.i("PandaTV", "[speed] requested=${requestedSpeed}x reason=buffering from=${previousSpeed}x rate=${speed}x windowMs=${PlaybackSpeedPolicy.BUFFERING_WINDOW_MS}")
+                                Log.i("MuFlow", "[speed] requested=${requestedSpeed}x reason=buffering from=${previousSpeed}x rate=${speed}x windowMs=${PlaybackSpeedPolicy.BUFFERING_WINDOW_MS}")
                                 syncButtons()
                                 showOsd(TvIcon.SPEED, "${Rules.speedLabel(previousSpeed)} → ${Rules.speedLabel(speed)}")
                             }
@@ -1076,7 +1076,7 @@ class PlayerScreen(
         val m3Item = Media3Item.Builder().setUri(pb.url).setMediaId(mediaId).build()
         val source = if (!pb.publicMedia && (pb.headers.isNotEmpty() || pb.sourceKey?.startsWith("tvbox:") == true)) {
             val ua = pb.headers.entries.firstOrNull { it.key.equals("user-agent", ignoreCase = true) }?.value
-                ?: "Mozilla/5.0 (Linux; Android 11) PandaTV/1.0"
+                ?: "Mozilla/5.0 (Linux; Android 11) MuFlow/1.0"
             val extraHeaders = pb.headers.filterKeys { !it.equals("user-agent", ignoreCase = true) }
             val httpFactory = DefaultHttpDataSource.Factory()
                 .setAllowCrossProtocolRedirects(true)
@@ -1172,7 +1172,7 @@ class PlayerScreen(
         val p = exoPlayer
         if (p != null && p.duration > 0L) resumeAtSec = p.currentPosition.coerceAtLeast(0L) / 1000.0
         if (!retainCurrent) p?.pause()
-        Log.i("PandaTV", "[recovery] episode=$episode source=${playbackData?.sourceKey} reason=${cause.message?.take(100)} preventive=$retainCurrent")
+        Log.i("MuFlow", "[recovery] episode=$episode source=${playbackData?.sourceKey} reason=${cause.message?.take(100)} preventive=$retainCurrent")
         loadAndStart(
             retry = true,
             fromSource = null,
@@ -1591,7 +1591,7 @@ class PlayerScreen(
                 val rendered = (sampledFrames - dropped).coerceAtLeast(0)
                 val decision = PlaybackSpeedPolicy.evaluate(speed, requestedSpeed, rendered, dropped, speedCleanWindows, elapsed)
                 speedCleanWindows = decision.cleanWindows
-                Log.i("PandaTV", "[speed] requested=${requestedSpeed}x rate=${measuredSpeed}x next=${decision.speed}x elapsedMs=$elapsed renderedFrames=$rendered droppedFrames=$dropped")
+                Log.i("MuFlow", "[speed] requested=${requestedSpeed}x rate=${measuredSpeed}x next=${decision.speed}x elapsedMs=$elapsed renderedFrames=$rendered droppedFrames=$dropped")
                 if (decision.changed) {
                     speed = decision.speed
                     player.setPlaybackParameters(player.playbackParameters.withSpeed(speed.toFloat()))

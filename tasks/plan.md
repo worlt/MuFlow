@@ -2,7 +2,7 @@
 
 ## Summary
 
-Prepare a personal Android and iPad media app named MuFlow by adapting the existing PandaTV project. Android phones and tablets are the first target. iPad support remains required. The app should use internet-hosted video, danmu, and review APIs without requiring the user to run a server, NAS, or gateway.
+Prepare MuFlow by adapting the existing PandaTV project. Android phones and tablets and iPad remain the primary mobile targets. Windows, macOS, Linux, and Android TV also receive consistent MuFlow branding and release/update handling. The app should use internet-hosted video, danmu, and review APIs without requiring the user to run a server, NAS, or gateway.
 
 The starting repository is `7788dev/PandaTv`, cloned on 2026-12-23 at commit `47a45e0631227dd11eb33cc739ec8f1ac4fae56d`. The local clone is shallow. The `v1.2.17` release tag points to this same commit.
 
@@ -18,9 +18,10 @@ The starting repository is `7788dev/PandaTv`, cloned on 2026-12-23 at commit `47
 - Keep the upstream-tracking `master` branch unchanged and make MuFlow changes on the local `muflow` branch. GitHub is the planned public source and release channel. Perform an actual push or public release only when the current task authorizes that external action.
 - Use `app.muflow.mobile` for the Android application ID and `app.muflow.ios` for the iOS/iPadOS bundle identifier. Confirm availability with the signing account before the first signed iPad build.
 - Use the repository-root `icon.png` as the brand source. Keep it centered and transparent. Android, iPad, in-app marks, desktop icon resources, and Android TV launcher/banner resources use derivatives of this image with transparency preserved where the target format supports it.
+- Preserve existing desktop, Android TV, and mobile package identifiers and app-data locations so installed copies retain upgrade and local-data continuity. Replace visible names, artwork, release links, and future artifact names with MuFlow.
 - The initial iPad installation route is personal self-signing and sideloading. GitHub source publication and GitHub Releases are planned. GitHub Actions may build unsigned packages, while TestFlight and App Store distribution remain deferred options.
 - Apple account information, certificates, private keys, provisioning profiles, cookies, and personal viewing data stay local. Non-sensitive source and release artifacts may be published through an authorized GitHub release.
-- Upstream-source update detection is deferred until the MuFlow source identity is configured. Its future user-controlled setting will default off. The existing manual app-release check remains separate and unchanged.
+- Upstream-source update detection on desktop, Android, iOS/iPadOS, and Android TV compares a user-adopted PandaTV `master` commit with the PandaTV upstream branch. Automatic checks default off, while the manual check is available. This is separate from MuFlow app-release checks. A local command advances the adopted baseline without fetching.
 
 ## Major implementation phases
 
@@ -34,17 +35,17 @@ The starting repository is `7788dev/PandaTv`, cloned on 2026-12-23 at commit `47
 
 **Acceptance** The clone points to the recorded upstream commit, the work branch is `muflow`, and the original ReelNest project remains untouched.
 
-### Phase 1 — Product identity and mobile foundation
+### Phase 1 — Product identity across platforms
 
 **Status** Complete.
 
-- Apply the MuFlow display name to Android/iPad and the Android TV launcher label, and set the selected identifiers on the supported Android/iPad shells.
-- Recenter the transparent source icon and apply it to Android, iPad, and mobile in-app branding.
+- Apply the MuFlow display name and source icon across desktop, Android, iOS/iPadOS, and Android TV.
+- Set MuFlow identifiers for the supported Android/iPad shells while preserving package identities on already established desktop and Android TV installs.
 - Trace the existing shared mobile build and app launch path. Keep upstream functionality that already meets the product goal.
 - Preserve the upstream attribution and third-party license notices.
-- Keep desktop and Android TV behavior, package identifiers, and update contracts unchanged. Replace their legacy Panda icon assets with derivatives of the MuFlow source icon. Historical screenshots and upstream attribution remain intact. Defer upstream-source update detection until the MuFlow source identity is configured.
+- Preserve package identity and existing user data across platforms. Move app-release links and future artifact names to the MuFlow repository and keep upstream-source checks separate from MuFlow release checks. Historical screenshots and upstream attribution remain intact.
 
-**Acceptance** Android and iPad metadata consistently identify MuFlow, the centered source icon appears across application icon surfaces, existing launch flows and required notices remain intact, and non-target desktop and Android TV package identifiers and update contracts remain unchanged.
+**Acceptance** Visible names, icons, release links, and future artifact names identify MuFlow across desktop, mobile, and TV. Existing package identity, user data, launch flows, and required notices remain intact. Upstream checks default off and can be started manually.
 
 ### Phase 2 — Content discovery and source management
 
@@ -101,13 +102,20 @@ Phase 4 completion notes
 
 ### Phase 5 — Build and distribution handoff
 
-**Status** Not started.
+**Status** Complete.
 
 - Produce and document the Android package using the repository's supported toolchain.
 - Prepare the iPad build, personal self-signing, and sideload path while keeping signing credentials out of the repository.
 - Write beginner-friendly install and update instructions and retain required license disclosures.
 
 **Acceptance** The Android package is buildable and install instructions are understandable. The iPad artifact can be generated as an unsigned package, the personal self-signing and sideload route is documented, and any environment-dependent signing step is clearly recorded. A signed install is performed only through an authorized user-controlled environment.
+
+Phase 5 completion notes
+
+- Built and inspected the Android unsigned APK locally. The package uses `app.muflow.mobile` and has beginner-friendly build, install, and update guidance.
+- Added a dedicated GitHub Actions workflow for the unsigned universal iOS/iPadOS IPA. After registering the workflow and fixing the iOS asset-sync order, the macOS build and repository packaging assertions passed.
+- Downloaded and verified the IPA archive and SHA-256 file. The IPA uses `app.muflow.ios`, supports iPhone and iPad on iOS 15.0 or later, and contains no provisioning profile or code-signature directory.
+- Kept Apple signing, real-device acceptance, and public release outside this phase's completed build handoff.
 
 ## Risks and handling
 
@@ -116,7 +124,7 @@ Phase 4 completion notes
 | Third-party APIs change, block requests, or lack rights for a title | Keep provider adapters replaceable, show failures, and avoid promising availability or authorization without evidence. |
 | Some review APIs require credentials | Prefer a documented no-setup interface. Do not ship a private key in the app. Make review display optional when safe access cannot be established. |
 | Imported JavaScript source rules can execute code | Treat rules as untrusted input, preserve the existing permission boundary, and do not enable an unreviewed rule automatically. |
-| iPad signing requires Apple tooling unavailable on this Windows machine | Keep iPad support in scope. Use a user-controlled signing environment when Phase 5 begins. GitHub can build an unsigned package, while signing remains outside the repository. |
+| iPad signing requires Apple tooling unavailable on this Windows machine | Keep signing in the user's controlled Apple environment. GitHub builds only the unsigned package, while signing material remains outside the repository. |
 | AGPL-3.0 code is included in the mobile danmu path | Preserve notices and review license obligations before any redistribution. |
 
 ## Verification approach

@@ -849,7 +849,7 @@ internal class TvBoxSpiderRuntime(
             .dns(PublicNetwork.safeDns(client.dns))
             .build()
 
-        private const val TAG = "PandaTvBox"
+        private const val TAG = "MuFlowTVBox"
         private const val SEARCH_PLUGIN_TIMEOUT_MS = 9_000L
         private const val PLAY_PLUGIN_TIMEOUT_MS = 15_000L
         internal const val PROXY_SCOPE_PARAM = "panda_scope"

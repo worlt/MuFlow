@@ -2,7 +2,7 @@ import './compat'
 import '@fontsource-variable/inter'
 import './styles.css'
 
-declare function pandaBootFailed(): void
+declare function muflowBootFailed(): void
 
 const bootPanel = document.querySelector('.mobile-boot')
 let root: import('react-dom/client').Root | undefined
@@ -17,7 +17,7 @@ function showBootError() {
   if (!container || !bootPanel) return
   container.textContent = ''
   container.appendChild(bootPanel)
-  pandaBootFailed()
+  muflowBootFailed()
 }
 
 async function boot() {

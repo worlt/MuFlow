@@ -238,6 +238,8 @@ export interface Settings {
   danmuColorMode?: DanmuColorMode
   /** 弹幕屏蔽词列表 */
   danmuBlockWords?: string[]
+  /** Check the adopted upstream baseline automatically when Settings opens. */
+  upstreamUpdateAutoCheck: boolean
 }
 
 export interface UserState {

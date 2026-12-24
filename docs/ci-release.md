@@ -22,10 +22,10 @@
 - Windows、Linux 和 macOS 并行打包 NSIS `.exe`、`.AppImage` 与 `.deb`、`.dmg`。Linux 使用 `XZ_DEFAULTS=-T0` 并行压缩。macOS 在 `macos-26-intel` 上使用 ad-hoc 签名和 ULFO 压缩，常规 CI 构建 arm64，发布或勾选 `all-mac-archs` 时构建 arm64 和 x64。工作流验证 `codesign`、`_CodeSignature/CodeResources` 和 asar。macOS 首次安装时可能需要清理隔离属性。
 - Windows 使用两个 worker 运行完整离线 E2E。Linux 和 macOS 检查播放、弹幕、应用更新、首页轮播及多种窗口尺寸下的设置与频道布局。macOS 还检查窗口控制按钮与播放器的间距。工作流使用稀疏检出跳过历史大文件，TV 保留黄金用例所需的 `docs/evidence/manifest-*.m3u8`。Electron 和 electron-builder 按依赖版本缓存。
 - Android 手机 / 平板（`android/`）：先运行 `npm run build:mobile` 打包统一 React 移动端前端并注入 `android/app/src/main/assets/web/`，再在 JDK 21 + Android SDK 37 环境下执行 `testDebugUnitTest`、`lintRelease`（`NewApi` 致命检查，保持 `minSdk = 24`）与 `assembleRelease`，并校验 APK 内的 `assets/web/index.html`、默认线路清单、原生/JavaScript 依赖许可。
-- iPhone 与 iPad 使用 `macos-26` ARM runner。每台 runner 构建移动端前端并同步至 `ios/App/WebBundle/`。[原生验证脚本](../ios/ci/test.sh) 准备本机 HTTPS 服务并生成 Xcode 工程。`simulator` 模式将手机和平板分配到两台 runner，各自编译一次，按可用的 iOS 主版本依次测试对应机型。完整 `PandaTests` 覆盖方向切换、代理、真实媒体解码、生产前端启动与布局。结果、截图和日志分别存放在 `ios-test-results-phone` 与 `ios-test-results-tablet`。冷启动、安装临时测试根证书和执行测试都有独立时限，测试私钥留在临时目录。
-- 手动触发时，`unit` 模式在 macOS 上执行 `PandaCoreTests`，使用同一 HTTPS 夹具，编译和测试各限时 3 分钟。临时 CA 公钥证书仅用于测试连接，保留 URLSession 的域名和证书校验。`none` 模式生成工程并校验打包。每次只生成一份兼容 iPhone 和 iPad 的未签名 arm64 真机 IPA（`UIDeviceFamily = [1, 2]`，最低系统 15.0）。模拟器模式由手机任务负责打包，发版等待两种设备的测试都通过。
+- iPhone 与 iPad 使用 `macos-26` ARM runner。每台 runner 构建移动端前端并同步至 `ios/App/WebBundle/`。[原生验证脚本](../ios/ci/test.sh) 准备本机 HTTPS 服务并生成 Xcode 工程。`simulator` 模式将手机和平板分配到两台 runner，各自编译一次，按可用的 iOS 主版本依次测试对应机型。完整 `MuFlowTests` 覆盖方向切换、代理、真实媒体解码、生产前端启动与布局。结果、截图和日志分别存放在 `ios-test-results-phone` 与 `ios-test-results-tablet`。冷启动、安装临时测试根证书和执行测试都有独立时限，测试私钥留在临时目录。
+- 手动触发时，`unit` 模式在 macOS 上执行 `MuFlowCoreTests`，使用同一 HTTPS 夹具，编译和测试各限时 3 分钟。临时 CA 公钥证书仅用于测试连接，保留 URLSession 的域名和证书校验。`none` 模式生成工程并校验打包。每次只生成一份兼容 iPhone 和 iPad 的未签名 arm64 真机 IPA（`UIDeviceFamily = [1, 2]`，最低系统 15.0）。模拟器模式由手机任务负责打包，发版等待两种设备的测试都通过。
 - Android TV（`tv/`）：先运行 `npm run build:tvbox` 构建随包的 QuickJS WASM host，再使用 JDK 21、从项目读取的 Gradle / Android SDK 版本、双端黄金向量一致性、单测、兼容性 lint、release APK。保持 `minSdk = 22`。
-- 安装包上传到该次 Actions 运行的 Artifacts（`windows-dist`、`linux-dist`、`macos-dist`、`tv-dist`、`android-dist` 保留 14 天，`Panda-iOS-unsigned` 保留 30 天，测试诊断和截图保留 7 天）。自动 CI 的 APK 包标为 `-unsigned.apk`，仅供编译检查，不能作为正常安装包使用。
+- 安装包上传到该次 Actions 运行的 Artifacts（`windows-dist`、`linux-dist`、`macos-dist`、`tv-dist`、`android-dist` 保留 14 天，`MuFlow-iOS-unsigned` 保留 30 天，测试诊断和截图保留 7 天）。自动 CI 的 APK 包标为 `-unsigned.apk`，仅供编译检查，不能作为正常安装包使用。
 
 各端安装包校验会检查随包附带的 `play-sources.json` 与仓库中的清单一致。应用运行时从 jsDelivr 刷新清单，下载失败时使用本机缓存或随包清单。
 
@@ -35,7 +35,7 @@
 
 本节用于需要 GitHub macOS runner 构建或准备发布产物时。它不替代本地自签，也不需要把任何签名材料放进仓库。
 
-GitHub → Actions → **CI** → **Run workflow**，选择分支，可按需勾选单个或多个平台、`all-mac-archs`、`ios-test-mode`（`unit` / `simulator` / `none`）以及 **signed-tv** / **signed-android** 使用发行签名。成功后下载 `windows-dist`、`linux-dist`、`macos-dist`、`android-dist`、`tv-dist` 和 `Panda-iOS-unsigned`。iOS / iPadOS IPA 需自签后侧载安装到 iPhone / iPad。
+GitHub → Actions → **CI** → **Run workflow**，选择分支，可按需勾选单个或多个平台、`all-mac-archs`、`ios-test-mode`（`unit` / `simulator` / `none`）以及 **signed-tv** / **signed-android** 使用发行签名。成功后下载 `windows-dist`、`linux-dist`、`macos-dist`、`android-dist`、`tv-dist` 和 `MuFlow-iOS-unsigned`。iOS / iPadOS IPA 需自签后侧载安装到 iPhone / iPad。
 
 等价命令（在已有新代码的分支上）：
 
@@ -54,7 +54,7 @@ gh run download <run-id> --dir release/cloud
 
    ```powershell
    $releaseVersion = node -p "require('./versions.json').desktop.version"
-   git tag -a "v$releaseVersion" -m "Panda $releaseVersion"
+   git tag -a "v$releaseVersion" -m "MuFlow $releaseVersion"
    if ($LASTEXITCODE -eq 0) { git push origin "v$releaseVersion" }
    ```
 
@@ -64,14 +64,14 @@ gh run download <run-id> --dir release/cloud
    - 最终由 `scripts/ci-release.mjs checksums` 核验全部八个安装包并生成新的 `SHA256SUMS.txt`，上传至草稿 Release 全部成功后公开。
 
 Release 附件为：
-- `Panda-<桌面版本>-Setup.exe`
-- `Panda-<桌面版本>-linux-x86_64.AppImage`
-- `Panda-<桌面版本>-linux-amd64.deb`
-- `Panda-<桌面版本>-mac-arm64.dmg`
-- `Panda-<桌面版本>-mac-x64.dmg`
-- `Panda-TV-<TV版本>.apk`
-- `Panda-Android-<Android版本>.apk`
-- `Panda-iOS-<iOS版本>-unsigned.ipa`
+- `MuFlow-<桌面版本>-Setup.exe`
+- `MuFlow-<桌面版本>-linux-x86_64.AppImage`
+- `MuFlow-<桌面版本>-linux-amd64.deb`
+- `MuFlow-<桌面版本>-mac-arm64.dmg`
+- `MuFlow-<桌面版本>-mac-x64.dmg`
+- `MuFlow-TV-<TV版本>.apk`
+- `MuFlow-Android-<Android版本>.apk`
+- `MuFlow-iOS-<iOS版本>-unsigned.ipa`
 - `SHA256SUMS.txt`
 
 标签与源码版本不符、任一构建或检查失败、缺少签名密钥或缺少附件时均不能发布。先上传到草稿，全部上传成功后公开。已公开的版本不自动覆盖。
@@ -93,6 +93,6 @@ TV 必须复用原密钥，工作流核对既有证书 SHA256 `d49e8eaee47712b2d
 
 ## 云端验证边界（后续可选）
 
-云端 CI 的 Electron 回归使用离线 fixture 检查 UI、布局与本地媒体控制；移动端与平板端通过编译后的 `dist-mobile/` 前端包结合轻量原生外壳单测（Android JUnit 4 `LocalProxyServerTest` + iOS XCTest `PandaShellTests`）与打包校验（APK `assets/web/` 与 IPA `UIDeviceFamily = [1, 2]` / `MinimumOSVersion = 15.0` / `WebBundle/index.html`）守门。TV 导航、焦点和播放分别用 [导航脚本](../scripts/verify-tv-navigation.py)、[动效脚本](../scripts/verify-tv-motion.py) 与 [播放切换脚本](../scripts/verify-tv-playback-transitions.py) 核验。
+云端 CI 的 Electron 回归使用离线 fixture 检查 UI、布局与本地媒体控制；移动端与平板端通过编译后的 `dist-mobile/` 前端包结合轻量原生外壳单测（Android JUnit 4 `LocalProxyServerTest` + iOS XCTest `MuFlowTests`）与打包校验（APK `assets/web/` 与 IPA `UIDeviceFamily = [1, 2]` / `MinimumOSVersion = 15.0` / `WebBundle/index.html`）守门。TV 导航、焦点和播放分别用 [导航脚本](../scripts/verify-tv-navigation.py)、[动效脚本](../scripts/verify-tv-motion.py) 与 [播放切换脚本](../scripts/verify-tv-playback-transitions.py) 核验。
 
-本地运行 `npm run test:release` 检查发布脚本。具体版本的构建和发布结果以对应提交的 [Actions 记录](https://github.com/7788dev/PandaTv/actions) 为准。
+本地运行 `npm run test:release` 检查发布脚本。具体版本的构建和发布结果以对应提交的 [Actions 记录](https://github.com/worlt/MuFlow/actions) 为准。

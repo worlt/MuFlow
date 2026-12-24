@@ -47,7 +47,7 @@ internal fun liveMediaSource(line: LiveStreamLine, id: String): androidx.media3.
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(10_000)
         .setReadTimeoutMs(20_000)
-        .setUserAgent(line.userAgent.ifBlank { "Mozilla/5.0 (Linux; Android 11; TV) PandaTV/1.0" })
+        .setUserAgent(line.userAgent.ifBlank { "Mozilla/5.0 (Linux; Android 11; TV) MuFlow/1.0" })
         .setDefaultRequestProperties(headers)
     return DefaultMediaSourceFactory(factory).createMediaSource(MediaItem.Builder().setUri(line.url).setMediaId(id).build())
 }

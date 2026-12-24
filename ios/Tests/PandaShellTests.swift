@@ -2,7 +2,7 @@ import Compression
 import Network
 import XCTest
 #if os(iOS)
-@testable import Panda
+@testable import MuFlow
 #endif
 
 final class PandaShellTests: XCTestCase {

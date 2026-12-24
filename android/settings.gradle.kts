@@ -21,5 +21,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "panda-android"
+rootProject.name = "MuFlow-Android"
 include(":app")

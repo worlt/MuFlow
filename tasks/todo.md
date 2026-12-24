@@ -5,6 +5,7 @@
 - [x] Phase 2 — Content discovery and source management
 - [x] Phase 3 — Playback, danmu, and reviews
 - [x] Phase 4 — Cross-device experience and privacy
-- [ ] Phase 5 — Build and distribution handoff (in progress; Android unsigned APK built and documented, iPad IPA awaits a macOS/Xcode build environment)
+- [x] Phase 5 — Build and distribution handoff (Android unsigned APK and universal iPad IPA built and verified; install/update guidance documented)
+- [x] Cross-platform MuFlow branding and opt-in upstream update tracking (desktop, Android, iOS/iPadOS and TV; automatic checks default off; manual check remains available)
 
 Keep this file at major-phase level. Record phase decisions and the next action in `docs/muflow/SESSION_STATE.md`.

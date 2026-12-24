@@ -417,7 +417,7 @@ class TvBoxCoreTest {
             val pairing = server.startPairing(CloudDriveProvider.QUARK)
             val phone = TvBoxPhoneFixture(pairing.url)
             assertTrue(pairing.url.endsWith("&cloud=quark"))
-            assertTrue(phone.get("/").contains("Panda TV 手机管理"))
+            assertTrue(phone.get("/").contains("MuFlow TV 手机管理"))
             assertEquals(401, phone.request("/api/status", token = null).first)
             assertEquals(401, phone.request("/api/route/builtin", "{}", token = "other-session").first)
             assertEquals(404, phone.request("/proxy").first)

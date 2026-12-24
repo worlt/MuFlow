@@ -67,6 +67,8 @@ const bridge: PandaBridge = {
   app: {
     platform: desktopPlatform,
     info: () => call('app.info'), checkUpdate: () => call('app.checkUpdate'), downloadUpdate: () => call('app.downloadUpdate'),
+    checkUpstreamUpdate: () => call('app.checkUpstreamUpdate'),
+    openUpstreamComparison: () => call('app.openUpstreamComparison'),
     installUpdate: () => call('app.installUpdate'), onUpdateProgress: callback => subscribe('panda:update-progress', callback),
     openReleases: () => call('app.openReleases'),
     subscribe: callback => subscribe('panda:notice', callback),

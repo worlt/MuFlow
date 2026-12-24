@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { extra } from '../src/copy.extra'
-import { compareVersions, createMobileUpdater, matchMobileAssetVersion, RELEASES_PAGE } from '../src/mobile/updates'
+import { compareVersions, createMobileUpdater, createMobileUpstreamChecker, matchMobileAssetVersion, RELEASES_PAGE } from '../src/mobile/updates'
 import type { NativeHostConfig, ProxyFetchResult } from '../src/mobile/native-bridge'
 import { pagedEpisodeRanges } from '../src/renderer/episode-ranges'
 import type { AppNotice, MobilePlatform, UpdateDownloadProgress } from '../src/shared/api'
@@ -8,7 +8,7 @@ import type { AppNotice, MobilePlatform, UpdateDownloadProgress } from '../src/s
 const SHA_A = 'a'.repeat(64)
 const SHA_B = 'b'.repeat(64)
 
-function jsonUpstream(data: unknown, url = 'https://api.github.com/repos/7788dev/PandaTv/releases?per_page=30&page=1', status = 200): ProxyFetchResult {
+function jsonUpstream(data: unknown, url = 'https://api.github.com/repos/worlt/MuFlow/releases?per_page=30&page=1', status = 200): ProxyFetchResult {
   const text = JSON.stringify(data)
   return {
     status,
@@ -68,10 +68,10 @@ describe('mobile update helpers', () => {
   })
 
   it('matches platform-specific release artifact names', () => {
-    expect(matchMobileAssetVersion('Panda-Android-1.2.2.apk', 'android')).toBe('1.2.2')
+    expect(matchMobileAssetVersion('MuFlow-Android-1.2.2.apk', 'android')).toBe('1.2.2')
     expect(matchMobileAssetVersion('Panda-TV-1.2.2.apk', 'android')).toBeUndefined()
-    expect(matchMobileAssetVersion('Panda-iOS-1.2.2-unsigned.ipa', 'ios')).toBe('1.2.2')
-    expect(matchMobileAssetVersion('Panda-iOS-1.2.2-unsigned.ipa', 'ipados')).toBe('1.2.2')
+    expect(matchMobileAssetVersion('MuFlow-iOS-1.2.2-unsigned.ipa', 'ios')).toBe('1.2.2')
+    expect(matchMobileAssetVersion('MuFlow-iOS-1.2.2-unsigned.ipa', 'ipados')).toBe('1.2.2')
     expect(matchMobileAssetVersion('Panda-iPad-1.1.3-unsigned.ipa', 'ipados')).toBeUndefined()
   })
 })
@@ -83,34 +83,34 @@ describe('createMobileUpdater', () => {
         tag_name: 'v1.2.3-rc1',
         draft: false,
         prerelease: true,
-        html_url: 'https://github.com/7788dev/PandaTv/releases/tag/v1.2.3-rc1',
+        html_url: 'https://github.com/worlt/MuFlow/releases/tag/v1.2.3-rc1',
         assets: [{
-          name: 'Panda-Android-1.2.3.apk',
+          name: 'MuFlow-Android-1.2.3.apk',
           state: 'uploaded',
           size: 5_000_000,
           digest: `sha256:${SHA_B}`,
-          browser_download_url: 'https://github.com/7788dev/PandaTv/releases/download/v1.2.3-rc1/Panda-Android-1.2.3.apk',
+          browser_download_url: 'https://github.com/worlt/MuFlow/releases/download/v1.2.3-rc1/MuFlow-Android-1.2.3.apk',
         }],
       },
       {
         tag_name: 'v1.2.2',
         draft: false,
         prerelease: false,
-        html_url: 'https://github.com/7788dev/PandaTv/releases/tag/v1.2.2',
+        html_url: 'https://github.com/worlt/MuFlow/releases/tag/v1.2.2',
         assets: [
           {
-            name: 'Panda-Android-1.2.2.apk',
+            name: 'MuFlow-Android-1.2.2.apk',
             state: 'uploaded',
             size: 4_000_000,
             digest: `sha256:${SHA_A}`,
-            browser_download_url: 'https://github.com/7788dev/PandaTv/releases/download/v1.2.2/Panda-Android-1.2.2.apk',
+            browser_download_url: 'https://github.com/worlt/MuFlow/releases/download/v1.2.2/MuFlow-Android-1.2.2.apk',
           },
           {
-            name: 'Panda-iOS-1.2.2-unsigned.ipa',
+            name: 'MuFlow-iOS-1.2.2-unsigned.ipa',
             state: 'uploaded',
             size: 3_000_000,
             digest: `sha256:${SHA_B}`,
-            browser_download_url: 'https://github.com/7788dev/PandaTv/releases/download/v1.2.2/Panda-iOS-1.2.2-unsigned.ipa',
+            browser_download_url: 'https://github.com/worlt/MuFlow/releases/download/v1.2.2/MuFlow-iOS-1.2.2-unsigned.ipa',
           },
         ],
       },
@@ -122,8 +122,8 @@ describe('createMobileUpdater', () => {
       if (url.endsWith('/__panda/update/download')) {
         const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
         expect(body).toEqual({
-          name: 'Panda-Android-1.2.2.apk',
-          url: 'https://github.com/7788dev/PandaTv/releases/download/v1.2.2/Panda-Android-1.2.2.apk',
+          name: 'MuFlow-Android-1.2.2.apk',
+          url: 'https://github.com/worlt/MuFlow/releases/download/v1.2.2/MuFlow-Android-1.2.2.apk',
           size: 4_000_000,
           sha256: SHA_A,
         })
@@ -174,7 +174,7 @@ describe('createMobileUpdater', () => {
     expect(notices).toEqual([])
 
     await updater.openReleases()
-    expect(openUrl).toHaveBeenCalledWith('https://github.com/7788dev/PandaTv/releases/tag/v1.2.2')
+    expect(openUrl).toHaveBeenCalledWith('https://github.com/worlt/MuFlow/releases/tag/v1.2.2')
   })
 
   it('emits permission guidance notice when Android requires unknown-source approval', async () => {
@@ -183,13 +183,13 @@ describe('createMobileUpdater', () => {
         tag_name: 'v1.2.2',
         draft: false,
         prerelease: false,
-        html_url: 'https://github.com/7788dev/PandaTv/releases/tag/v1.2.2',
+        html_url: 'https://github.com/worlt/MuFlow/releases/tag/v1.2.2',
         assets: [{
-          name: 'Panda-Android-1.2.2.apk',
+          name: 'MuFlow-Android-1.2.2.apk',
           state: 'uploaded',
           size: 1_000_000,
           digest: `sha256:${SHA_A}`,
-          browser_download_url: 'https://github.com/7788dev/PandaTv/releases/download/v1.2.2/Panda-Android-1.2.2.apk',
+          browser_download_url: 'https://github.com/worlt/MuFlow/releases/download/v1.2.2/MuFlow-Android-1.2.2.apk',
         }],
       },
     ]))
@@ -227,13 +227,13 @@ describe('createMobileUpdater', () => {
         tag_name: 'v1.2.2',
         draft: false,
         prerelease: false,
-        html_url: 'https://github.com/7788dev/PandaTv/releases/tag/v1.2.2',
+        html_url: 'https://github.com/worlt/MuFlow/releases/tag/v1.2.2',
         assets: [{
-          name: 'Panda-iOS-1.2.2-unsigned.ipa',
+          name: 'MuFlow-iOS-1.2.2-unsigned.ipa',
           state: 'uploaded',
           size: 3_500_000,
           digest: `sha256:${SHA_B}`,
-          browser_download_url: 'https://github.com/7788dev/PandaTv/releases/download/v1.2.2/Panda-iOS-1.2.2-unsigned.ipa',
+          browser_download_url: 'https://github.com/worlt/MuFlow/releases/download/v1.2.2/MuFlow-iOS-1.2.2-unsigned.ipa',
         }],
       },
     ]))
@@ -259,7 +259,7 @@ describe('createMobileUpdater', () => {
     const ready = await updater.downloadUpdate()
     expect(ready).toBe(false)
     expect(openUrl).toHaveBeenCalledWith(
-      'https://github.com/7788dev/PandaTv/releases/download/v1.2.2/Panda-iOS-1.2.2-unsigned.ipa',
+      'https://github.com/worlt/MuFlow/releases/download/v1.2.2/MuFlow-iOS-1.2.2-unsigned.ipa',
     )
     expect(localFetch).not.toHaveBeenCalled()
   })
@@ -270,13 +270,13 @@ describe('createMobileUpdater', () => {
         tag_name: 'v1.2.2',
         draft: false,
         prerelease: false,
-        html_url: 'https://github.com/7788dev/PandaTv/releases/tag/v1.2.2',
+        html_url: 'https://github.com/worlt/MuFlow/releases/tag/v1.2.2',
         assets: [{
-          name: 'Panda-Android-1.2.2.apk',
+          name: 'MuFlow-Android-1.2.2.apk',
           state: 'uploaded',
           size: 4_000_000,
           digest: `sha256:${SHA_A}`,
-          browser_download_url: 'https://evil.example.com/Panda-Android-1.2.2.apk',
+          browser_download_url: 'https://evil.example.com/MuFlow-Android-1.2.2.apk',
         }],
       },
     ])
@@ -297,5 +297,40 @@ describe('createMobileUpdater', () => {
       sleep: async () => {},
     })
     await expect(failing.checkUpdate()).rejects.toThrow(extra.updateFailed)
+  })
+})
+
+describe('createMobileUpstreamChecker', () => {
+  const baseline = {
+    repository: '7788dev/PandaTv',
+    branch: 'master',
+    adoptedCommit: '1'.repeat(40),
+  }
+
+  it('compares only the adopted PandaTV baseline with its upstream branch', async () => {
+    const fetchUpstream = vi.fn().mockResolvedValue(jsonUpstream({
+      status: 'ahead', ahead_by: 3, behind_by: 0,
+    }, `https://api.github.com/repos/${baseline.repository}/compare/${baseline.adoptedCommit}...master?per_page=1`))
+
+    const result = await createMobileUpstreamChecker({ baseline, fetchUpstream })()
+
+    expect(result).toEqual({
+      status: 'available', adoptedCommit: baseline.adoptedCommit, aheadBy: 3,
+      compareUrl: `https://github.com/${baseline.repository}/compare/${baseline.adoptedCommit}...master`,
+    })
+    expect(fetchUpstream).toHaveBeenCalledWith(
+      `https://api.github.com/repos/${baseline.repository}/compare/${baseline.adoptedCommit}...master?per_page=1`,
+      expect.objectContaining({ timeoutMs: 8500 }),
+    )
+  })
+
+  it('reports changed history rather than treating a divergent branch as new commits', async () => {
+    const fetchUpstream = vi.fn().mockResolvedValue(jsonUpstream({
+      status: 'diverged', ahead_by: 2, behind_by: 1,
+    }, `https://api.github.com/repos/${baseline.repository}/compare/${baseline.adoptedCommit}...master?per_page=1`))
+
+    await expect(createMobileUpstreamChecker({ baseline, fetchUpstream })()).resolves.toMatchObject({
+      status: 'history-changed', aheadBy: 2, behindBy: 1,
+    })
   })
 })

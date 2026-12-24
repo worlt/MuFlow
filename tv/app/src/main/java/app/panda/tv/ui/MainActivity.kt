@@ -341,7 +341,7 @@ class MainActivity : Activity(), Navigator {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
 
-        val logo = PandaLogoView(this).apply {
+        val logo = MuFlowLogoView(this).apply {
             val sz = Theme.dp(this@MainActivity, 27)
             layoutParams = LinearLayout.LayoutParams(sz, sz).apply { rightMargin = Theme.dp(this@MainActivity, 9) }
         }

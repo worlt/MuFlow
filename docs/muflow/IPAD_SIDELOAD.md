@@ -15,7 +15,7 @@ xcodegen generate --spec ios/project.yml
 bash ios/ci/package.sh .tmp/ios-dist
 ```
 
-脚本会把移动端资源同步到 iOS 工程，使用 `CODE_SIGNING_ALLOWED=NO` 构建 arm64 真机包，并检查设备族、最低系统版本、资源许可文件及签名状态。当前输出文件名为 `Panda-iOS-1.2.16-unsigned.ipa`，位于 `.tmp/ios-dist/`。应用显示名和 Bundle ID 分别由工程配置决定，输出文件名仍带有 Panda 前缀。
+脚本会把移动端资源同步到 MuFlow iOS 工程，使用 `CODE_SIGNING_ALLOWED=NO` 构建 arm64 真机包，并检查设备族、最低系统版本、资源许可文件及签名状态。当前输出文件名为 `MuFlow-iOS-1.2.16-unsigned.ipa`，位于 `.tmp/ios-dist/`。应用显示名和 Bundle ID 分别由工程配置决定，输出文件名采用 MuFlow 前缀。
 
 仓库脚本要求 macOS 工具，包括 Xcode、`xcodebuild`、`xcrun`、`lipo`、`ditto` 和 `codesign`。Windows 不能运行这条原生构建流程。本次 Windows 工作区没有生成 iPad IPA。
 

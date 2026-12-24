@@ -59,7 +59,7 @@ def main():
     def navigation_logs(label):
         process = helper.run_adb("shell", "pidof", PACKAGE).strip()
         if process.isdigit():
-            logs = helper.run_adb("logcat", "-d", "--pid", process, "-s", "PandaTV")
+            logs = helper.run_adb("logcat", "-d", "--pid", process, "-s", "MuFlow")
             (out / f"{label}-navigation-logcat.txt").write_text(
                 "\n".join(line for line in logs.splitlines() if "[navigation]" in line), encoding="utf-8")
 

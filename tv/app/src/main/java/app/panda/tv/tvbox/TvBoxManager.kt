@@ -76,7 +76,7 @@ class TvBoxManager(
                 delay(200)
                 val latest = viewedChannels.tryReceive().getOrNull() ?: channel
                 runCatching { liveStore.rememberChannel(latest) }
-                    .onFailure { Log.w("PandaTV", "无法保存上次播放的直播频道", it) }
+                    .onFailure { Log.w("MuFlow", "无法保存上次播放的直播频道", it) }
             }
         }
         val accounts = cloudStore.all()
@@ -840,7 +840,7 @@ class TvBoxManager(
     }
 
     companion object {
-        private const val TAG = "PandaTvBox"
+        private const val TAG = "MuFlowTVBox"
     }
 }
 

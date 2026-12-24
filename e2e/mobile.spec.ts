@@ -82,12 +82,12 @@ async function mobileFixture(page: Page, platform: 'android' | 'ios' | 'ipados',
       const payload = request.postDataJSON() as { url: string; publicOnly?: boolean; followRedirects?: boolean; headers?: Record<string, string> }
       const upstream = new URL(payload.url)
       requests.push(upstream.host)
-      if (upstream.href === 'https://cdn.jsdelivr.net/gh/7788dev/PandaTv@master/resources/drpy/official-routes.json') {
+      if (upstream.href === 'https://cdn.jsdelivr.net/gh/worlt/MuFlow@muflow/resources/drpy/official-routes.json') {
         if (!payload.publicOnly || payload.followRedirects !== false) return route.fulfill({ status: 403 })
         if (failures.sourceManifest) return route.fulfill({ status: 503 })
         return route.fulfill({ json: { ...drpyRules, version: drpyRules.version + 1 } })
       }
-      if (upstream.href === 'https://cdn.jsdelivr.net/gh/7788dev/PandaTv@master/resources/play-sources.json') {
+      if (upstream.href === 'https://cdn.jsdelivr.net/gh/worlt/MuFlow@muflow/resources/play-sources.json') {
         if (!payload.publicOnly || payload.followRedirects !== false) return route.fulfill({ status: 403 })
         if (failures.sourceManifest) return route.fulfill({ status: 503 })
         return route.fulfill({ json: { version: bundledRules.version + 1, verifiedAt: '2026-11-24', maxDropRatio: 0.15, foreignBlockMaxSeconds: 60, sources } })

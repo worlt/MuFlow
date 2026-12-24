@@ -26,7 +26,7 @@ if [[ "$RUNNER_OS" == Linux ]]; then
   dpkg -L "$package" > "$evidence/deb-files.txt"
   executable=''
   while IFS= read -r candidate; do
-    if [[ -f "$candidate" && -x "$candidate" ]] && { [[ "$(basename "$candidate")" == "$package" ]] || [[ "$(basename "$candidate")" =~ ^[pP]anda$ ]]; }; then
+    if [[ -f "$candidate" && -x "$candidate" ]] && { [[ "$(basename "$candidate")" == "$package" ]] || [[ "$(basename "$candidate")" =~ ^MuFlow$ ]]; }; then
       executable="$candidate"
       break
     fi
@@ -49,16 +49,16 @@ elif [[ "$RUNNER_OS" == macOS ]]; then
   mkdir -p "$mount" "$root/installed"
   hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount"
   trap 'hdiutil detach "$mount" || true' EXIT
-  test -d "$mount/Panda.app"
-  ditto "$mount/Panda.app" "$root/installed/Panda.app"
+  test -d "$mount/MuFlow.app"
+  ditto "$mount/MuFlow.app" "$root/installed/MuFlow.app"
   hdiutil detach "$mount"
   trap - EXIT
-  app="$root/installed/Panda.app"
+  app="$root/installed/MuFlow.app"
   xattr -cr "$app"
   codesign --verify --deep --strict --verbose=2 "$app" 2>&1 | tee "$evidence/codesign-verify.txt"
   codesign --display --verbose=2 "$app" 2>&1 | tee "$evidence/codesign-details.txt"
   grep -q 'Signature=adhoc' "$evidence/codesign-details.txt"
-  executable="$app/Contents/MacOS/Panda"
+  executable="$app/Contents/MacOS/MuFlow"
   asar="$app/Contents/Resources/app.asar"
 else
   echo "Unsupported runner: $RUNNER_OS" >&2

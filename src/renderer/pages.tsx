@@ -5,7 +5,7 @@ import { DEFAULT_DANMU, QUALITIES, SPEEDS } from '../contract/constants'
 import { avatarText, continuing, episodeCountText, episodeRanges, episodeToPlay, groupHistory, playLabel, rangeOf, rankSub, speedLabel, statusText } from '../contract/rules'
 import { fmt, t } from '../contract/copy'
 import muflowLogo from './brand/muflow-mark.png?url'
-import type { Detail, SearchResults } from '../shared/api'
+import type { Detail, SearchResults, UpstreamUpdateResult } from '../shared/api'
 import { extra } from '../copy.extra'
 import { useFullscreenLayout } from './fullscreen-layout'
 import { Cast, ContinueCard, dataAttr, EmptyState, EpisodeCells, EpisodeRangeBar, ErrorState, FavoriteButton, HistoryRemoveButton, Icon, IconButton, MediaCard, MediaImage, MetaRow, PosterBox, SelectMenu, Shelf, SkeletonCard, SkeletonGrid, Spinner, Tabs } from './components'
@@ -837,7 +837,7 @@ const PlaybackSettings = memo(function PlaybackSettings({ mobile }: { mobile: bo
 })
 
 export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boolean }) {
-  const { dispatch } = useUser()
+  const { state, dispatch } = useUser()
   const confirm = useConfirm()
   const notify = useNotify()
   const info = useRemote(() => window.panda.app.info(), [])
@@ -846,6 +846,9 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
   const [installing, setInstalling] = useState(false)
   const [downloadPercent, setDownloadPercent] = useState<number>()
   const [update, setUpdate] = useState<{ version?: string; message: string; showReleases?: boolean; canDownload?: boolean; downloaded?: boolean }>()
+  const [upstreamUpdate, setUpstreamUpdate] = useState<UpstreamUpdateResult>()
+  const [upstreamChecking, setUpstreamChecking] = useState(false)
+  const autoChecked = useRef(false)
   useEffect(() => window.panda.app.onUpdateProgress(({ transferred, total }) => {
     setDownloadPercent(total > 0 ? Math.min(100, Math.floor((transferred / total) * 100)) : undefined)
   }), [])
@@ -866,6 +869,24 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
     } catch (error) { setUpdate({ message: errorText(error) }) }
     finally { setChecking(false) }
   }
+  const checkUpstream = useCallback(async () => {
+    const checkUpstreamUpdate = window.panda.app.checkUpstreamUpdate
+    if (!checkUpstreamUpdate) return
+    setUpstreamChecking(true)
+    setUpstreamUpdate(undefined)
+    try { setUpstreamUpdate(await checkUpstreamUpdate()) }
+    catch (error) { notify(errorText(error)) }
+    finally { setUpstreamChecking(false) }
+  }, [notify])
+  useEffect(() => {
+    if (!state.settings.upstreamUpdateAutoCheck) {
+      autoChecked.current = false
+      return
+    }
+    if (autoChecked.current) return
+    autoChecked.current = true
+    void checkUpstream()
+  }, [checkUpstream, state.settings.upstreamUpdateAutoCheck])
   const platform = info.data?.platform ?? window.panda?.app.platform ?? 'win32'
   const isWindows = platform === 'win32'
   const isAndroid = platform === 'android'
@@ -925,6 +946,13 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
       ? (downloadPercent !== undefined && downloadPercent > 0 ? fmt(extra.updateDownloadingProgress, { percent: downloadPercent }) : extra.updateDownloading)
       : update?.downloaded ? (isAndroid ? extra.updateInstallApk : (isWindows ? extra.updateInstallNow : extra.updateOpenPackage)) : extra.updateDownload
   const mobile = isAndroid || isAppleMobile
+  const upstreamMessage = upstreamUpdate?.status === 'available'
+    ? fmt(extra.upstreamAvailable, { count: upstreamUpdate.aheadBy })
+    : upstreamUpdate?.status === 'current'
+      ? extra.upstreamCurrent
+      : upstreamUpdate?.status === 'history-changed'
+        ? extra.upstreamHistoryChanged
+        : undefined
   return <main className="page settings">
     {!tablet && <header className="page__head"><h1 className="page__title">{t.settings.title}</h1></header>}
     <div className="settings__body">
@@ -953,6 +981,28 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
         </div>}
       </div>}</div>
       {Boolean(info.error) && <ErrorState error={info.error} retry={info.reload} />}
+      {window.panda.app.checkUpstreamUpdate && <>
+        <div className="setrow">
+          <div className="setrow__info">
+            <span className="setrow__label">{extra.upstreamAutoCheck}</span>
+            <span className="setrow__hint">{extra.upstreamAutoCheckHint}</span>
+          </div>
+          <button type="button" role="switch" className="switch" aria-label={extra.upstreamAutoCheck}
+            aria-checked={state.settings.upstreamUpdateAutoCheck} data-checked={dataAttr(state.settings.upstreamUpdateAutoCheck)}
+            onClick={() => void dispatch({ type: 'settings', patch: { upstreamUpdateAutoCheck: !state.settings.upstreamUpdateAutoCheck } }).catch(error => notify(errorText(error)))}>
+            <span className="switch__thumb" />
+          </button>
+        </div>
+        <div className="setrow setrow--update" role="status">
+          <div className="setrow__info">
+            <span className="setrow__label">{upstreamChecking ? extra.upstreamChecking : upstreamMessage ?? t.settings.checkUpstreamUpdate}</span>
+          </div>
+          <div className="setrow__side">
+            {upstreamUpdate && <button className="btn btn--sm" onClick={() => void window.panda.app.openUpstreamComparison?.().catch(error => notify(errorText(error)))}>{extra.upstreamCompare}</button>}
+            <button className="btn btn--sm" disabled={upstreamChecking} onClick={() => void checkUpstream()}>{extra.upstreamCheck}</button>
+          </div>
+        </div>
+      </>}
       <AboutNotices />
     </section>
   </div></main>

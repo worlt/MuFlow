@@ -72,7 +72,7 @@ function settingsPatch(value: unknown): Partial<Settings> {
       result[key] = normalized
       continue
     }
-    const valid = ['autoNext', 'skipIntro', 'muted', 'danmuEnabled'].includes(key)
+    const valid = ['autoNext', 'skipIntro', 'muted', 'danmuEnabled', 'upstreamUpdateAutoCheck'].includes(key)
       ? typeof field === 'boolean'
       : key === 'volume'
         ? finite(field, 0, 1)

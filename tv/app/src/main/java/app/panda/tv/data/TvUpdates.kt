@@ -14,11 +14,12 @@ data class TvUpdateAsset(val name: String, val url: String, val size: Long, val 
 data class TvRelease(val version: String, val page: String, val asset: TvUpdateAsset? = null)
 
 object TvUpdates {
-    private const val REPOSITORY = "https://github.com/7788dev/PandaTv"
-    private const val RELEASES = "https://api.github.com/repos/7788dev/PandaTv/releases"
+    private const val REPOSITORY = "https://github.com/worlt/MuFlow"
+    private const val RELEASES = "https://api.github.com/repos/worlt/MuFlow/releases"
     private val downloadPrefixes = listOf("https://gh-proxy.com/", "")
     private const val PAGE_SIZE = 30
-    private val apk = Regex("""^Panda-TV-(\d{1,6}\.\d{1,6}\.\d{1,6})\.apk$""")
+    private val apk = Regex("""^MuFlow-TV-(\d{1,6}\.\d{1,6}\.\d{1,6})\.apk$""")
+    private val legacyApk = Regex("""^Panda-TV-\d{1,6}\.\d{1,6}\.\d{1,6}(?:-unsigned)?\.apk$""")
     private val releaseTag = Regex("[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}")
     private val assetDigest = Regex("sha256:([0-9a-f]{64})")
 
@@ -98,7 +99,7 @@ object TvUpdates {
         for (entry in entries) {
             val name = entry.name
             if (name == keepName) continue
-            if (apk.matches(name) || name.startsWith("panda-update-")) {
+            if (apk.matches(name) || legacyApk.matches(name) || name.startsWith("panda-update-") || name.startsWith("muflow-update-")) {
                 entry.delete()
             }
         }
@@ -114,7 +115,7 @@ object TvUpdates {
         cleanupCache(directory, keepName = asset.name)
         val destination = File(directory, asset.name)
         if (verifyFile(destination, asset)) return destination
-        val temporary = File.createTempFile("panda-update-", ".part", directory)
+        val temporary = File.createTempFile("muflow-update-", ".part", directory)
         try {
             for (prefix in downloadPrefixes) {
                 cancellation.ensureActive()

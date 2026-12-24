@@ -159,7 +159,7 @@ async function main() {
   if (lines.length < 20_000) throw new Error('Refusing to replace the full title index with a small or partial catalogue');
   const generatedAt = new Date().toISOString();
   const dictionary = { ...initialsData(), readings: catalogueReadings(lines) };
-  const body = `# Panda title index v1\n# ${generatedAt}\n` + lines.join('\n') + '\n';
+  const body = `# MuFlow title index v1\n# ${generatedAt}\n` + lines.join('\n') + '\n';
   writeFileSync(join(resources, 'search-titles.tsv.tmp'), body);
   renameSync(join(resources, 'search-titles.tsv.tmp'), join(resources, 'search-titles.tsv'));
   writeFileSync(dictionaryPath, JSON.stringify(dictionary) + '\n');

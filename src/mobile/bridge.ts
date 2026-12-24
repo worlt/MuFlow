@@ -1,3 +1,4 @@
+import { upstreamCompareUrl } from '../shared/upstream-updates'
 import type { AppNotice, PandaBridge, UpdateDownloadProgress, WindowState } from '../shared/api'
 import { mobileCast } from './casting'
 import type { CustomRoutes } from '../shared/custom-routes'
@@ -6,7 +7,7 @@ import { CombinedPlaybackRoutes } from '../shared/playback-routes'
 import { MobileDoubanService } from './douban'
 import { loadNativeConfig, nativeAction } from './native-bridge'
 import type { MobilePlaybackService } from './playback'
-import { createMobileUpdater } from './updates'
+import { createMobileUpdater, createMobileUpstreamChecker } from './updates'
 import { mobileUserStore } from './user-store'
 import { playbackMetrics } from '../shared/playback-metrics'
 import { mobileReviews } from './reviews'
@@ -41,6 +42,7 @@ export async function installMobileBridge(): Promise<PandaBridge> {
   let danmu: Promise<InstanceType<typeof import('../main/danmu/service').DanmuService>> | undefined
   const danmuStarts = new Map<string, AbortController>()
   const updater = createMobileUpdater()
+  const checkUpstreamUpdate = createMobileUpstreamChecker()
 
   const windowListeners = new Set<(state: WindowState) => void>()
   const noticeListeners = new Set<(notice: AppNotice) => void>()
@@ -225,6 +227,8 @@ export async function installMobileBridge(): Promise<PandaBridge> {
       platform: cfg.platform,
       info: async () => ({ version: cfg.version, platform: cfg.platform, arch: cfg.arch }),
       checkUpdate: () => updater.checkUpdate(),
+      checkUpstreamUpdate,
+      openUpstreamComparison: async () => { await nativeAction('open-url', { url: upstreamCompareUrl() }) },
       downloadUpdate: () => updater.downloadUpdate(progress => {
         for (const listener of progressListeners) listener(progress)
       }),

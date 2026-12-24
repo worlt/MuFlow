@@ -22,9 +22,14 @@ import { UserStore } from './state'
 import { invokeData, rpc, type Services } from './ipc'
 import { checkUpdate, cleanupUpdateCache, downloadUpdate, launchUpdateInstaller, RELEASE_PAGE, type UpdateAsset } from './updates'
 import type { DesktopPlatform } from '../shared/api'
+import { checkUpstreamUpdate } from './upstream-updates'
+import { upstreamCompareUrl } from '../shared/upstream-updates'
 
-if (process.env.PANDA_USER_DATA_DIR) app.setPath('userData', resolve(process.env.PANDA_USER_DATA_DIR))
-app.setName('Panda')
+const userDataPath = process.env.PANDA_USER_DATA_DIR
+  ? resolve(process.env.PANDA_USER_DATA_DIR)
+  : join(app.getPath('appData'), 'Panda')
+app.setName('MuFlow')
+app.setPath('userData', userDataPath)
 // Development must not resolve taskbar icons through an installed app's shortcut.
 if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'com.panda.desktop' : 'com.panda.desktop.dev')
 
@@ -276,6 +281,8 @@ async function createWindow() {
           if (typeof args[0] !== 'boolean') throw new Error('INVALID_INPUT')
           mainWindow!.setFullScreen(args[0]); return
         case 'app.info': return { version: app.getVersion(), platform: desktopPlatform, arch: process.arch }
+        case 'app.checkUpstreamUpdate': return checkUpstreamUpdate()
+        case 'app.openUpstreamComparison': return shell.openExternal(upstreamCompareUrl())
         case 'app.checkUpdate': {
           checkedUpdateAsset = undefined
           const { asset, ...result } = await checkUpdate(app.getVersion())
@@ -323,7 +330,7 @@ async function createWindow() {
         case 'user.exportRecovery': {
           const contents = UserStore.recoveryExport(userPath)
           const result = await dialog.showSaveDialog(mainWindow!, {
-            title: extra.exportRecovery, defaultPath: join(app.getPath('documents'), 'Panda-recovery.json'),
+            title: extra.exportRecovery, defaultPath: join(app.getPath('documents'), 'MuFlow-recovery.json'),
             filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['dontAddToRecent'],
           })
           if (result.canceled || !result.filePath) return { status: 'cancelled' }

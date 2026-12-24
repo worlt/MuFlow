@@ -144,6 +144,7 @@ class UserStore(private val file: File) {
                         muted = action.muted ?: cur.muted,
                         fontSize = action.fontSize ?: cur.fontSize,
                         liveRenderMode = action.liveRenderMode ?: cur.liveRenderMode,
+                        upstreamUpdateAutoCheck = action.upstreamUpdateAutoCheck ?: cur.upstreamUpdateAutoCheck,
                     )
                 )
             }
@@ -188,7 +189,8 @@ class UserStore(private val file: File) {
             val muted = (m["muted"] as? Boolean) ?: d.muted
             val fontSize = TvFontSize.fromWire(m["fontSize"] as? String) ?: d.fontSize
             val liveRenderMode = LiveRenderMode.fromWire(m["liveRenderMode"] as? String) ?: d.liveRenderMode
-            return Settings(autoNext, skipIntro, quality, speed, volume, muted, fontSize, liveRenderMode)
+            val upstreamUpdateAutoCheck = (m["upstreamUpdateAutoCheck"] as? Boolean) ?: d.upstreamUpdateAutoCheck
+            return Settings(autoNext, skipIntro, quality, speed, volume, muted, fontSize, liveRenderMode, upstreamUpdateAutoCheck)
         }
 
         fun serialize(state: UserState): String {
@@ -213,6 +215,7 @@ class UserStore(private val file: File) {
                     "muted" to state.settings.muted,
                     "fontSize" to state.settings.fontSize.wire,
                     "liveRenderMode" to state.settings.liveRenderMode.wire,
+                    "upstreamUpdateAutoCheck" to state.settings.upstreamUpdateAutoCheck,
                 ),
             )
             return Json.stringify(root)

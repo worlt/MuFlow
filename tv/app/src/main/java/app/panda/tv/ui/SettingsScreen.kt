@@ -10,6 +10,9 @@ import androidx.core.content.FileProvider
 import app.panda.tv.R
 import app.panda.tv.data.TvRelease
 import app.panda.tv.data.TvUpdates
+import app.panda.tv.data.TvUpstreamBaseline
+import app.panda.tv.data.TvUpstreamStatus
+import app.panda.tv.data.TvUpstreamUpdates
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +41,7 @@ class SettingsScreen(ctx: Context, nav: Navigator) : Screen(ctx, nav) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var updateJob: Job? = null
+    private var upstreamJob: Job? = null
     private val m = Theme.metrics(ctx)
     private val scroll = Theme.focusScrollView(ctx).apply {
         isFocusable = false
@@ -61,6 +65,7 @@ class SettingsScreen(ctx: Context, nav: Navigator) : Screen(ctx, nav) {
 
     private lateinit var autoNextSwitch: SwitchView
     private lateinit var skipIntroSwitch: SwitchView
+    private lateinit var upstreamAutoCheckSwitch: SwitchView
     private lateinit var qualityValueTv: TextView
     private lateinit var speedValueTv: TextView
     private lateinit var liveRenderModeValueTv: TextView
@@ -180,6 +185,16 @@ class SettingsScreen(ctx: Context, nav: Navigator) : Screen(ctx, nav) {
         val verName = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
             .getOrNull()?.takeIf { it.isNotBlank() }
         col.addView(sectionLabel(Copy.SettingsCopy.ABOUT))
+        upstreamAutoCheckSwitch = SwitchView(ctx, s.upstreamUpdateAutoCheck)
+        upstreamAutoCheckSwitch.contentDescription = getString(R.string.upstream_auto_check)
+        col.addView(rowShell(getString(R.string.upstream_auto_check), trailing = upstreamAutoCheckSwitch) {
+            nav.saveUser({ StateAction.UpdateSettings(upstreamUpdateAutoCheck = !it.settings.upstreamUpdateAutoCheck) }) { syncValues() }
+        })
+        val upstreamLabel = Theme.label(ctx, getString(R.string.upstream_default_hint), sp = 13f, color = Theme.PAPER_70)
+        col.addView(rowShell(getString(R.string.upstream_check), trailing = upstreamLabel) {
+            checkUpstream(upstreamLabel)
+        })
+        if (s.upstreamUpdateAutoCheck) checkUpstream(upstreamLabel)
         val versionLabel = verName?.let { Copy.fmt(Copy.App.VERSION, "v" to it) } ?: Copy.App.NAME
         val updateLabel = Theme.label(ctx, Copy.SettingsCopy.CHECK_UPDATE, sp = 14f, color = Theme.PAPER_70, bold = true)
         col.addView(rowShell(versionLabel, trailing = updateLabel) {
@@ -218,6 +233,38 @@ class SettingsScreen(ctx: Context, nav: Navigator) : Screen(ctx, nav) {
     }
 
     private fun documentAction() = Theme.label(ctx, Copy.SettingsCopy.VIEW_DOCUMENT, sp = 14f, color = Theme.PAPER_70)
+
+    private fun getString(id: Int) = ctx.getString(id)
+
+    private fun checkUpstream(label: TextView) {
+        if (upstreamJob?.isActive == true) return
+        label.setText(R.string.upstream_checking)
+        upstreamJob = scope.launch {
+            try {
+                val comparison = awaitScreenRequest(scope, 20_000L) {
+                    val baseline = ctx.assets.open("upstream-baseline.json").bufferedReader(Charsets.UTF_8).use {
+                        TvUpstreamUpdates.parseBaseline(it.readText())
+                    }
+                    TvUpstreamUpdates.check(baseline)
+                }
+                when (comparison.status) {
+                    TvUpstreamStatus.CURRENT -> label.setText(R.string.upstream_current)
+                    TvUpstreamStatus.AVAILABLE -> label.text = ctx.getString(R.string.upstream_available, comparison.aheadBy)
+                    TvUpstreamStatus.HISTORY_CHANGED -> label.setText(R.string.upstream_history_changed)
+                }
+                if (scroll.isShown && comparison.status != TvUpstreamStatus.CURRENT) {
+                    nav.confirm(label.text.toString(), getString(R.string.upstream_compare)) {
+                        try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(comparison.baseline.compareUrl))) }
+                        catch (_: ActivityNotFoundException) { nav.toast(getString(R.string.upstream_no_browser)) }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                label.setText(R.string.upstream_failed)
+            }
+        }
+    }
 
     private fun openRelease(release: TvRelease) {
         try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.page))) }
@@ -263,6 +310,7 @@ class SettingsScreen(ctx: Context, nav: Navigator) : Screen(ctx, nav) {
         val s = nav.app.userStore.get().settings
         autoNextSwitch.setChecked(s.autoNext)
         skipIntroSwitch.setChecked(s.skipIntro)
+        upstreamAutoCheckSwitch.setChecked(s.upstreamUpdateAutoCheck)
         qualityValueTv.text = s.quality.label
         speedValueTv.text = Rules.speedLabel(s.speed)
         liveRenderModeValueTv.text = s.liveRenderMode.label

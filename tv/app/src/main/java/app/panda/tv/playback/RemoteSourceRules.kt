@@ -48,7 +48,7 @@ internal class RemoteManifest<Manifest : Any>(
 ) {
     private val lock = Any()
     private val network = Semaphore(1)
-    private val url = "https://cdn.jsdelivr.net/gh/7788dev/PandaTv@master/resources/$path"
+    private val url = "https://cdn.jsdelivr.net/gh/worlt/MuFlow@muflow/resources/$path"
     private var flight: Deferred<Manifest>? = null
     private var retryAt: Long? = null
     private var current: Manifest? = null

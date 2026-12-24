@@ -21,7 +21,7 @@ import app.panda.tv.model.Copy
 internal class LaunchIntro(ctx: Context, private val dismiss: () -> Unit) : FrameLayout(ctx) {
     private val unit = Theme.unit(ctx)
     private val minimal = TvMotion.isConstrained(ctx)
-    private val logo = PandaLogoView(ctx)
+    private val logo = MuFlowLogoView(ctx)
     private val wordClip = Rect()
     private val wordmark = Theme.label(ctx, Copy.App.NAME, color = Theme.PAPER_50, bold = true).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, 49f * unit)

@@ -7,7 +7,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
 
-class PandaLogoView(context: Context) : View(context) {
+class MuFlowLogoView(context: Context) : View(context) {
     private val earPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.BAMBOO_400; style = Paint.Style.FILL }
     private val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.PAPER_100; style = Paint.Style.FILL }
     private val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Theme.INK_900; style = Paint.Style.FILL }

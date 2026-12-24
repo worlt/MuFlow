@@ -83,7 +83,7 @@ object Theme {
     /**
      * Canonical 960x540 TV viewport scale factor.
      * At 1920x1080 this equals 2.0 regardless of whether a domestic TV ROM reports 160, 240, 320, or 480 dpi
-     * or an oversized system fontScale. Panda's font preference is applied separately to text.
+     * or an oversized system fontScale. MuFlow's font preference is applied separately to text.
      */
     fun unit(ctx: Context): Float {
         val dm = ctx.resources.displayMetrics

@@ -24,7 +24,7 @@ on:
         type: string
         default: 'arm64'
       ios-test-mode:
-        description: "iOS test scope: 'unit' (fast native PandaCoreTests, default), 'simulator' (iOS Simulator PandaTests), or 'none'"
+        description: "iOS test scope: 'unit' (fast native MuFlowCoreTests, default), 'simulator' (iOS Simulator MuFlowTests), or 'none'"
         type: string
         default: 'unit'
       test-profile:
@@ -338,7 +338,7 @@ jobs:
       - name: Generate the project for packaging without tests
         if: inputs.ios-test-mode == 'none'
         run: xcodegen generate --spec ios/project.yml
-      - name: Run native proxy unit tests (PandaCoreTests)
+      - name: Run native proxy unit tests (MuFlowCoreTests)
         if: format('{0}', inputs.ios-test-mode) == 'unit'
         timeout-minutes: 9
         run: bash ios/ci/test.sh "$RUNNER_TEMP/ios-results" "$RUNNER_TEMP/ios-core-tests" unit
@@ -372,7 +372,7 @@ jobs:
         if: matrix.target != 'tablet'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Panda-iOS-unsigned
+          name: MuFlow-iOS-unsigned
           path: ${{ runner.temp }}/ios-dist/
           if-no-files-found: error
           compression-level: 0
@@ -431,9 +431,9 @@ jobs:
       - name: '[macOS] Verify ad-hoc code signatures'
         if: inputs.run-desktop
         run: |
-          apps=(release/mac-arm64/Panda.app)
+          apps=(release/mac-arm64/MuFlow.app)
           if [[ "${{ inputs.mac-arch }}" == "all" || "${{ inputs.test-profile }}" == "release" ]]; then
-            apps+=(release/mac/Panda.app)
+            apps+=(release/mac/MuFlow.app)
           fi
           for app in "${apps[@]}"; do
             test -f "$app/Contents/_CodeSignature/CodeResources"
@@ -443,9 +443,9 @@ jobs:
       - name: '[macOS] Inspect packaged applications'
         if: inputs.run-desktop
         run: |
-          node scripts/asar-check.cjs release/mac-arm64/Panda.app/Contents/Resources/app.asar
+          node scripts/asar-check.cjs release/mac-arm64/MuFlow.app/Contents/Resources/app.asar
           if [[ "${{ inputs.mac-arch }}" == "all" || "${{ inputs.test-profile }}" == "release" ]]; then
-            node scripts/asar-check.cjs release/mac/Panda.app/Contents/Resources/app.asar
+            node scripts/asar-check.cjs release/mac/MuFlow.app/Contents/Resources/app.asar
           fi
       - name: '[macOS] Cache offline playback media'
         if: inputs.run-desktop

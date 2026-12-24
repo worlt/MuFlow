@@ -245,27 +245,27 @@ class HomeAndUpdatesTest {
     }
 
     @Test fun updateUsesTheSignedTvAssetFromPublishedStableReleases() {
-        val origin = "https://github.com/7788dev/PandaTv/releases/download/v3.0.1/"
+        val origin = "https://github.com/worlt/MuFlow/releases/download/v3.0.1/"
         val digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         fun release(name: String, draft: Boolean = false, pre: Boolean = false, url: String = origin + name) = mapOf("draft" to draft,
-            "prerelease" to pre, "html_url" to "https://github.com/7788dev/PandaTv/releases/tag/v3.0.1",
+            "prerelease" to pre, "html_url" to "https://github.com/worlt/MuFlow/releases/tag/v3.0.1",
             "tag_name" to "v3.0.1", "assets" to listOf(mapOf("state" to "uploaded", "name" to name, "size" to 5000,
                 "browser_download_url" to url, "digest" to "sha256:$digest")))
-        val rows = listOf(release("Panda-3.0.1-Setup.exe"), release("Panda-TV-5.0.0.apk", draft = true),
-            release("Panda-TV-3.0.0.apk", pre = true), release("Panda-TV-2.0.0-unsigned.apk"),
-            release("Panda-TV-1.0.9.apk"), release("Panda-TV-1.0.15.apk"))
+        val rows = listOf(release("MuFlow-3.0.1-Setup.exe"), release("MuFlow-TV-5.0.0.apk", draft = true),
+            release("MuFlow-TV-3.0.0.apk", pre = true), release("MuFlow-TV-2.0.0-unsigned.apk"),
+            release("MuFlow-TV-1.0.9.apk"), release("MuFlow-TV-1.0.15.apk"))
         val latest = requireNotNull(TvUpdates.latest { Json.stringify(rows) })
         assertEquals("1.0.15", latest.version)
-        assertEquals(TvUpdateAsset("Panda-TV-1.0.15.apk", origin + "Panda-TV-1.0.15.apk", 5000, digest), latest.asset)
+        assertEquals(TvUpdateAsset("MuFlow-TV-1.0.15.apk", origin + "MuFlow-TV-1.0.15.apk", 5000, digest), latest.asset)
         assertTrue(TvUpdates.compareVersions(latest.version, "1.0.9") > 0)
-        assertNull(TvUpdates.latest { Json.stringify(listOf(release("Panda-TV-1.0.15.apk", url = "https://example.org/apk"))) }?.asset)
+        assertNull(TvUpdates.latest { Json.stringify(listOf(release("MuFlow-TV-1.0.15.apk", url = "https://example.org/apk"))) }?.asset)
         assertNull(TvUpdates.latest { "[]" })
         assertTrue(runCatching { TvUpdates.latest { "{}" } }.isFailure)
     }
 
     @Test fun updateFallsBackFromUnavailableMirrorToTheOfficialApk() = runBlocking {
-        val name = "Panda-TV-1.0.15.apk"
-        val origin = "https://github.com/7788dev/PandaTv/releases/download/v1.1.5/$name"
+        val name = "MuFlow-TV-1.0.15.apk"
+        val origin = "https://github.com/worlt/MuFlow/releases/download/v1.1.5/$name"
         val digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         val directory = temporaryFolder.newFolder()
         val calls = mutableListOf<String>()

@@ -212,7 +212,7 @@ def main():
                     shot, tree = capture(name + "-failure")
                     process = tv.run_adb("shell", "pidof", PACKAGE).strip()
                     if process.isdecimal():
-                        raw = tv.run_adb("logcat", "-d", "--pid", process, "-s", "PandaTV")
+                        raw = tv.run_adb("logcat", "-d", "--pid", process, "-s", "MuFlow")
                         diagnostics = "\n".join(line for line in raw.splitlines() if "[channel]" in line or "[person]" in line)
                         (args.output / f"{name}-failure-network.log").write_text(re.sub(r"https?://\S+", "<redacted-url>", diagnostics), encoding="utf-8")
                     report["failures"].append({"name": name, "error": str(error), "texts": tv.texts(tree)})
