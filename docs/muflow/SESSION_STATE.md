@@ -215,8 +215,22 @@ Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo
   - Downloaded `.tmp/ios-unsigned/run-51743062866/MuFlow-iOS-1.2.16-unsigned.ipa` (7,381,934 bytes) and verified SHA-256 `149489e5fd05cb59ef0859570e08aec56868d786a820e60197650f8113595e3f`.
   - No signing, Release publication, or upstream update check was performed.
 
+## Mobile and tablet crystal-clear Liquid Glass refinement, 2026-12-25
+
+- Tuned `src/renderer/styles/liquid-glass.css` from frosted-looking blur toward crystal-clear liquid glass:
+  - Lowered backdrop blur radius (`blur(7px)` on floating dock/topbar/rail, `blur(5px)` on circular glass orbs and hero dot capsule, `blur(14px)` on sheets) with higher saturation (`2.35` / `2.2` / `2.1`) and slight contrast lift (`1.06`) so underlying posters and artwork remain visibly translucent through the glass instead of turning into milky frost.
+  - Dropped chrome tint opacity (`--lg-chrome` to `0.10`, `--lg-topbar` to `0.14`, `--lg-orb` to `0.05`, `--lg-sheet` to `0.42`, tablet rail to `0.20`, phone search sheet to `0.48`), restricted specular sheen to top/bottom edges so the glass center stays clear, and strengthened multi-layer 3D Fresnel edge highlights (`--lg-rim-*`) plus subtle text/icon contrast shadows on the bottom dock.
+- Verification, install, and packaging:
+  - Visually audited updated headless Chrome high-DPI screenshots (`02-phone-home-scrolled.png`, `03-phone-channel.png`, `04-phone-settings.png`, `05-phone-search.png`, `06-ipad-home.png`).
+  - `npm.cmd run build:mobile`, `npm.cmd run typecheck`, `npm.cmd run check:rules`, `npx.cmd vitest run tests/liquid-glass.test.ts` (4/4), `npm.cmd run sync:mobile:android` (276 assets), `npm.cmd run sync:mobile:ios` (276 assets), and Android Gradle `assembleDebug` passed.
+  - Installed and launched the Android debug APK (`app.muflow.mobile`) on the user-authorized connected Android phone (`ZXDMIBT4D66D9DGI`, model `22041216C`).
+  - Committed as `7ae547c` (`style(mobile): make Liquid Glass crystal clear with low-haze optics`) on `codex/package-ios-unsigned-20261224` and pushed to `worlt/MuFlow`.
+  - Triggered GitHub Actions `ios-unsigned.yml` on `codex/package-ios-unsigned-20261224` (run `51745458867`, succeeded in 1m46s on `macos-26`).
+  - Downloaded `.tmp/ios-unsigned/run-51745458867/MuFlow-iOS-1.2.16-unsigned.ipa` (7,382,126 bytes) and verified SHA-256 `7170b6c0585eca0205bbdb8f0d2b87d41c841c14ef9238343634191dc8394e82`.
+  - No signing, Release publication, or upstream update check was performed.
+
 ## Latest continuation prompt
 
 ```text
-Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md, then inspect Git status. The Liquid Glass UI polish pass (higher translucency, removal of Continue Watching card overlays on mobile/tablet, GPU-composited lag fix removing SVG backdrop displacement readbacks, and instant restart-free Settings -> 外观 -> 液态玻璃 UI toggle) is committed on codex/package-ios-unsigned-20261224 (0de90c9), installed on the user's connected Android phone (ZXDMIBT4D66D9DGI), and packaged as an unsigned universal IPA via GitHub Actions run 51743062866 (.tmp/ios-unsigned/run-51743062866/MuFlow-iOS-1.2.16-unsigned.ipa). Preserve existing working-tree changes. Do not modify ReelNest, connect a real device, sign, publish a Release, or check upstream updates unless explicitly requested. Resume the next requested MuFlow task.
+Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md, then inspect Git status. The crystal-clear Liquid Glass CSS refinement in src/renderer/styles/liquid-glass.css (lower blur radius, higher vibrancy, ultra-low haze tints, edge-only specular sheen, and stronger 3D Fresnel rims) is committed on codex/package-ios-unsigned-20261224 (7ae547c), installed on the user's connected Android phone (ZXDMIBT4D66D9DGI), and packaged as an unsigned universal IPA via GitHub Actions run 51745458867 (.tmp/ios-unsigned/run-51745458867/MuFlow-iOS-1.2.16-unsigned.ipa). Preserve existing working-tree changes. Do not modify ReelNest, connect a real device, sign, publish a Release, or check upstream updates unless explicitly requested. Resume the next requested MuFlow task.
 ```
