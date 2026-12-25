@@ -288,7 +288,7 @@ export class PlaybackService {
         const url = new URL(source.api)
         url.searchParams.set('ac', 'list')
         url.searchParams.set('pg', '1')
-        const { text } = await getText(url.href, 5_000, controller.signal, undefined, 256 * 1024)
+        const { text } = await getText(url.href, { timeoutMs: 5_000, signal: controller.signal }, 256 * 1024)
         const ms = Math.max(1, Math.round(performance.now() - started))
         const ok = text.trim().length > 0
         return { id: source.key, ok, ms, status: ok ? 'ok' as const : 'error' as const }

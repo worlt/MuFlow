@@ -129,7 +129,7 @@ async function mobileFixture(page: Page, platform: 'android' | 'ios' | 'ipados',
       if (manifest !== undefined) return route.fulfill({ body: manifest })
       if (upstream.pathname === '/b.m3u8') {
         await playlist.beforeRead()
-        return route.fulfill({ body: '#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\nsegment.ts\n#EXT-X-ENDLIST\n' })
+        return route.fulfill({ body: '#EXTM3U\r\n#EXT-X-TARGETDURATION:10\r\n#EXTINF:10,\r\nsegment.ts\r\n#EXT-X-ENDLIST\r\n' })
       }
       if (upstream.hostname === 'portal.example.org') {
         const link = upstream.pathname === '/index.php/help.html'
@@ -145,7 +145,7 @@ async function mobileFixture(page: Page, platform: 'android' | 'ios' | 'ipados',
             <dl><dd flag="stream"><![CDATA[正片$https://xml.example.org/stream.m3u8$player]]></dd></dl></video></list></rss>` })
         }
         if (path === '/stream.m3u8') {
-          return route.fulfill({ body: '#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\nvideo.ts\n#EXT-X-ENDLIST\n' })
+          return route.fulfill({ body: '#EXTM3U\r\n#EXT-X-TARGETDURATION:10\r\n#EXTINF:10,\r\nvideo.ts\r\n#EXT-X-ENDLIST\r\n' })
         }
       }
       if (upstream.hostname === 'custom.catalog.example.org') {
@@ -165,10 +165,10 @@ async function mobileFixture(page: Page, platform: 'android' | 'ios' | 'ipados',
         if (upstream.pathname.startsWith('/stream/')) {
           if (payload.headers?.referer !== 'https://player.example.org/' || payload.headers['user-agent'] !== 'PandaFixture/2.0' ||
               payload.headers.accept !== 'video/*') return route.fulfill({ status: 403 })
-          const media = (segment: string) => ['#EXTM3U', '#EXT-X-TARGETDURATION:10', '#EXTINF:10,', segment, '#EXT-X-ENDLIST'].join('\n')
+          const media = (segment: string) => ['#EXTM3U', '#EXT-X-TARGETDURATION:10', '#EXTINF:10,', segment, '#EXT-X-ENDLIST'].join('\r\n')
           switch (upstream.pathname) {
             case '/stream/index.m3u8':
-              return route.fulfill({ body: '#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-KEY:METHOD=AES-128,URI="key"\n#EXTINF:10,\nvideo.ts\n#EXT-X-ENDLIST\n' })
+              return route.fulfill({ body: '#EXTM3U\r\n#EXT-X-TARGETDURATION:10\r\n#EXT-X-KEY:METHOD=AES-128,URI="key"\r\n#EXTINF:10,\r\nvideo.ts\r\n#EXT-X-ENDLIST\r\n' })
             case '/stream/master.m3u8':
               return route.fulfill({ body: [
                 '#EXTM3U',
@@ -177,7 +177,7 @@ async function mobileFixture(page: Page, platform: 'android' | 'ios' | 'ipados',
                 '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="other",NAME="其他",URI="other.m3u8"',
                 '#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1920x1080,AUDIO="a",SUBTITLES="s"',
                 'video/list.m3u8',
-              ].join('\n') })
+              ].join('\r\n') })
             case '/stream/video/list.m3u8': return route.fulfill({ body: media('video.m4s') })
             case '/stream/audio/list.m3u8': return route.fulfill({ body: media('audio.aac') })
             case '/stream/subtitles.m3u8': return route.fulfill({ body: media('captions.vtt') })
@@ -687,7 +687,7 @@ for (const legacy of [false, true]) test(`long mobile series keep the current ep
   await expect(page.locator('.mobile-watch')).toHaveAttribute('data-fullscreen', '')
 })
 
-test('mobile video gestures only operate in fullscreen and restore the chosen rate on exit', async ({ page, browserName }) => {
+test('mobile video accepts inline double taps but reserves seeking and hold speed for fullscreen', async ({ page, browserName }) => {
   test.setTimeout(45_000)
   const host = await videoHost()
   page.once('close', host.close)
@@ -747,10 +747,9 @@ test('mobile video gestures only operate in fullscreen and restore the chosen ra
   await expect(video).toHaveJSProperty('playbackRate', 1.25)
   await release()
   await doubleTap()
-  await expect(video).toHaveJSProperty('paused', false)
-  await reveal()
-  await controls.locator('.player__play').tap()
-  await expect(video).toHaveJSProperty('paused', true)
+  await expect(video).toHaveJSProperty('paused', true, { timeout: 1500 })
+  await expect(controls).not.toHaveAttribute('inert', '')
+  await expect(watch).not.toHaveAttribute('data-fullscreen')
   const inlinePosition = await currentTime()
   if (session) await touchSwipe(page, { x: 64, y: 104 }, { x: 220, y: 104 })
   else {
@@ -760,9 +759,9 @@ test('mobile video gestures only operate in fullscreen and restore the chosen ra
     await release()
   }
   expect(await currentTime()).toBeCloseTo(inlinePosition, 1)
-  await reveal()
-  await controls.locator('.player__play').tap()
+  await doubleTap()
   await expect(video).toHaveJSProperty('paused', false)
+  await expect(controls).not.toHaveAttribute('inert', '')
   await controls.getByRole('button', { name: '全屏', exact: true }).tap()
   await expect(watch).toHaveAttribute('data-fullscreen', '')
   await page.setViewportSize({ width: 780, height: 390 })
@@ -820,7 +819,9 @@ test('mobile video gestures only operate in fullscreen and restore the chosen ra
   await assertOverlay()
   await video.tap({ position: { x: 66, y: 90 } })
   await expect(controls).toHaveCSS('opacity', '0')
-  await reveal()
+  await doubleTap()
+  await expect(video).toHaveJSProperty('paused', true)
+  await expect(controls).toHaveCSS('opacity', '1')
   await doubleTap()
   await expect(video).toHaveJSProperty('paused', false)
   await session?.detach()
@@ -960,8 +961,14 @@ async function firstRotationLayout(page: Page, viewport: { width: number; height
     const target = window as Window & { __pandaFirstRotation?: RotationSample }
     delete target.__pandaFirstRotation
     window.addEventListener('resize', () => {
-      const { x, y, width, height } = document.querySelector('.mobile-watch__player')!.getBoundingClientRect()
-      target.__pandaFirstRotation = { x, y, width, height }
+      const element = document.querySelector<HTMLElement>('.mobile-watch__player')!
+      const bounds = element.getBoundingClientRect()
+      target.__pandaFirstRotation = {
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+      }
     }, { once: true, capture: true })
   })
   await page.setViewportSize(viewport)
@@ -973,27 +980,13 @@ async function firstRotationLayout(page: Page, viewport: { width: number; height
   })
 }
 
-async function logicalBox(page: Page, selector: string) {
+async function playerBox(page: Page, selector: string) {
   return page.evaluate(selector => {
     const element = document.querySelector<HTMLElement>(selector)!
     const app = element.closest<HTMLElement>('.app')!
-    const transform = getComputedStyle(app).transform
-    const matrix = transform === 'none' ? new DOMMatrixReadOnly() : new DOMMatrixReadOnly(transform)
-    const inverse = matrix.inverse()
-    const box = element.getBoundingClientRect()
-    const corners = [
-      new DOMPoint(box.left, box.top).matrixTransform(inverse),
-      new DOMPoint(box.right, box.top).matrixTransform(inverse),
-      new DOMPoint(box.right, box.bottom).matrixTransform(inverse),
-      new DOMPoint(box.left, box.bottom).matrixTransform(inverse),
-    ]
-    const xs = corners.map(point => point.x)
-    const ys = corners.map(point => point.y)
+    const { left, right, top, bottom } = element.getBoundingClientRect()
     return {
-      left: Math.min(...xs),
-      right: Math.max(...xs),
-      top: Math.min(...ys),
-      bottom: Math.max(...ys),
+      left, right, top, bottom,
       appWidth: app.clientWidth,
       appHeight: app.clientHeight,
     }
@@ -1004,33 +997,13 @@ async function selectFullscreenSpeed(page: Page) {
   await page.getByRole('button', { name: '倍速', exact: true }).tap()
   const speedMenu = page.getByRole('menu', { name: '倍速' })
   await expect(speedMenu).toBeVisible()
-  const bounds = await logicalBox(page, '[role="menu"][aria-label="倍速"]')
+  const bounds = await playerBox(page, '[role="menu"][aria-label="倍速"]')
   expect(bounds.left).toBeGreaterThan(bounds.appWidth / 2)
   expect(bounds.right).toBeCloseTo(bounds.appWidth, 0)
   await expect(speedMenu.getByRole('menuitemradio', { name: '1.0×' })).toHaveAttribute('aria-checked', 'true')
   await speedMenu.getByRole('menuitemradio', { name: '1.25×' }).tap()
   await expect(speedMenu).toBeHidden()
   await expect(page.locator('video.player__video')).toHaveJSProperty('playbackRate', 1.25)
-}
-
-async function lineSheetScroll(page: Page) {
-  return page.evaluate(() => {
-    const list = document.querySelector<HTMLElement>('.line-sheet__body')!
-    const track = document.querySelector<HTMLElement>('.line-sheet__track')!
-    const style = getComputedStyle(list)
-    const paddingTop = parseFloat(style.paddingTop) || 0
-    const paddingBottom = parseFloat(style.paddingBottom) || 0
-    const viewport = Math.max(0, list.clientHeight - paddingTop - paddingBottom)
-    const transform = getComputedStyle(track).transform
-    const matrix = transform === 'none' ? new DOMMatrixReadOnly() : new DOMMatrixReadOnly(transform)
-    return {
-      offset: -matrix.m42,
-      scrollTop: list.scrollTop,
-      max: Math.max(0, track.offsetHeight - viewport),
-      viewport,
-      trackHeight: track.offsetHeight,
-    }
-  })
 }
 
 test('a rejected native fullscreen request rolls back state and allows the next request', async ({ page, browserName }) => {
@@ -1095,9 +1068,16 @@ for (const device of fullscreenDevices) {
       const back = watch.locator('.player__top').getByRole('button', { name: '退出全屏', exact: true })
       await enter.tap()
       await expect(watch).toHaveAttribute('data-fullscreen', '')
-      await expect(watch.locator('.mobile-watch__info')).toBeHidden()
+      await expect(watch).toHaveAttribute('data-fullscreen-transition', '')
+      // Keep the inline page in place while Android accepts the native rotation
+      // request. Hide it as soon as the landscape viewport arrives.
+      await expect(watch.locator('.mobile-watch__info')).toBeVisible()
       const path = '/__panda/native/fullscreen'
       await expect.poll(() => requests).toEqual([{ path, payload: { enabled: true } }])
+      // The native window owns rotate-and-scale. The live video must not shrink
+      // and wait for orientation, or fade independently of that transition.
+      await expect(watch.locator('.mobile-watch__player')).toHaveCSS('transform', 'none')
+      await expect(watch.locator('.mobile-watch__player')).toHaveCSS('opacity', '1')
 
       const landscape = { width: device.portrait.height, height: device.portrait.width }
       if (device.formFactor === 'phone') {
@@ -1109,6 +1089,9 @@ for (const device of fullscreenDevices) {
       } else await page.setViewportSize(landscape)
       await expect(app).toHaveAttribute('data-form-factor', device.formFactor)
       await expect(watch).toHaveAttribute('data-fullscreen-view', '')
+      await expect(watch).not.toHaveAttribute('data-fullscreen-transition', '')
+      await expect(watch.locator('.mobile-watch__info')).toBeHidden()
+      await expect(watch.locator('.mobile-watch__player')).toHaveCSS('transform', 'none')
       expect(await video.evaluate((element, previous) => element === previous, original)).toBe(true)
       await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(startTime)
 
@@ -1122,14 +1105,17 @@ for (const device of fullscreenDevices) {
       const exit = controls.getByRole('button', { name: '退出全屏', exact: true })
       await expect(exit).toBeInViewport({ ratio: 1 })
       await expect(exit.locator('use')).toHaveAttribute('href', /#fullscreen-exit$/)
-      const button = await logicalBox(page, '.player__fullscreen')
-      expect(button.right).toBeCloseTo((await logicalBox(page, '.player__bar')).right, 0)
+      const button = await playerBox(page, '.player__fullscreen')
+      expect(button.right).toBeCloseTo((await playerBox(page, '.player__bar')).right, 0)
       await expect(back).toBeVisible()
       if (device.formFactor === 'tablet') await exit.tap()
       else if (device.platform === 'android') {
         expect(await page.evaluate(() => window.__pandaHandleBack?.())).toBe('handled')
       } else await back.tap()
       await expect(watch).not.toHaveAttribute('data-fullscreen', '')
+      await expect(watch).toHaveAttribute('data-fullscreen-transition', '')
+      await expect(watch.locator('.mobile-watch__player')).toHaveCSS('transform', 'none')
+      await expect(watch.locator('.mobile-watch__player')).toHaveCSS('opacity', '1')
       expect(requests).toEqual([{ path, payload: { enabled: true } }])
       enterResponse.open()
       await expect.poll(() => requests).toEqual([{ path, payload: { enabled: true } }, { path, payload: { enabled: false } }])
@@ -1138,6 +1124,8 @@ for (const device of fullscreenDevices) {
         expect(first.width).toBeCloseTo(device.portrait.width)
         expect(first.height).toBeCloseTo(device.portrait.width * 9 / 16)
       } else await page.setViewportSize(device.portrait)
+      await expect(watch).not.toHaveAttribute('data-fullscreen-transition', '')
+      await expect(watch.locator('.mobile-watch__player')).toHaveCSS('transform', 'none')
       await expect(watch.locator('.mobile-watch__info')).toBeVisible()
       await expect(watch.locator('.player')).toHaveAttribute('data-mini', '')
       await expect(enter).toBeInViewport()
@@ -1178,7 +1166,7 @@ test('mobile route picker opens from the right and scrolls through every line', 
   await expect(sheet).toBeVisible()
   expect(await sheet.evaluate(element => Boolean(element.closest('.app')))).toBe(true)
 
-  const geometry = await logicalBox(page, '.line-sheet')
+  const geometry = await playerBox(page, '.line-sheet')
   expect(geometry.right).toBeCloseTo(geometry.appWidth, 0)
   expect((geometry.left + geometry.right) / 2).toBeGreaterThan(geometry.appWidth / 2)
   expect(geometry.top).toBeCloseTo(0, 0)
@@ -1238,62 +1226,40 @@ test('Android fullscreen route picker stays on the right and scrolls by touch af
     await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState), { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
     await watch.getByRole('button', { name: '全屏', exact: true }).tap()
     await expect(watch).toHaveAttribute('data-fullscreen', '')
+    await page.setViewportSize({ width: portrait.height, height: portrait.width })
     await expect(watch).toHaveAttribute('data-fullscreen-view', '')
-    await expect.poll(() => page.locator('.app').evaluate(element => getComputedStyle(element).transform))
-      .not.toBe('none')
+    await expect(page.locator('.app')).toHaveCSS('transform', 'none')
 
     await watch.getByRole('button', { name: extra.line, exact: true }).tap()
     const sheet = page.locator('.line-sheet')
     await expect(sheet).toBeVisible()
     expect(await sheet.evaluate(element => Boolean(element.closest('.app')))).toBe(true)
-    const geometry = await logicalBox(page, '.line-sheet')
+    const geometry = await playerBox(page, '.line-sheet')
     expect(geometry.right).toBeCloseTo(geometry.appWidth, 0)
     expect(geometry.left).toBeGreaterThan(geometry.appWidth / 2)
     expect(geometry.top).toBeCloseTo(0, 0)
     expect(geometry.bottom).toBeCloseTo(geometry.appHeight, 0)
 
     const list = sheet.locator('.line-sheet__body')
-    await expect(list).toHaveCSS('overflow-y', 'hidden')
-    await expect(sheet.locator('.line-sheet__track')).toHaveCSS('will-change', 'transform')
-    const initial = await lineSheetScroll(page)
-    expect(initial.trackHeight).toBeGreaterThan(initial.viewport)
+    await expect(list).toHaveCSS('overflow-y', 'auto')
     const box = (await list.boundingBox())!
-    // `.app` is rotated clockwise in the portrait window; moving a finger
-    // right in the window scrolls the drawer downwards in its upright frame.
-    for (let step = 0; step < 12; step++) {
+    const scroll = async (up: boolean) => {
+      const x = box.x + box.width / 2
       await touchSwipe(page,
-        { x: box.x + box.width * 0.85, y: box.y + box.height / 2 },
-        { x: box.x + box.width * 0.15, y: box.y + box.height / 2 },
+        { x, y: box.y + box.height * (up ? 0.15 : 0.85) },
+        { x, y: box.y + box.height * (up ? 0.85 : 0.15) },
       )
-      if ((await lineSheetScroll(page)).offset <= 1) break
     }
-    const top = await lineSheetScroll(page)
-    expect(top.offset).toBeLessThanOrEqual(1)
-    expect(top.scrollTop).toBe(0)
-    for (let step = 0; step < 20; step++) {
-      await touchSwipe(page,
-        { x: box.x + box.width * 0.15, y: box.y + box.height / 2 },
-        { x: box.x + box.width * 0.85, y: box.y + box.height / 2 },
-      )
-      const state = await lineSheetScroll(page)
-      if (state.offset >= state.max - 1) break
-    }
-    const bottom = await lineSheetScroll(page)
-    expect(bottom.offset).toBeGreaterThan(top.max - 2)
-    expect(bottom.scrollTop).toBe(0)
-    await touchSwipe(page,
-      { x: box.x + box.width * 0.85, y: box.y + box.height / 2 },
-      { x: box.x + box.width * 0.15, y: box.y + box.height / 2 },
-    )
-    await expect.poll(async () => (await lineSheetScroll(page)).offset).toBeLessThan(bottom.offset)
-    for (let step = 0; step < 20; step++) {
-      await touchSwipe(page,
-        { x: box.x + box.width * 0.15, y: box.y + box.height / 2 },
-        { x: box.x + box.width * 0.85, y: box.y + box.height / 2 },
-      )
-      const state = await lineSheetScroll(page)
-      if (state.offset >= state.max - 1) break
-    }
+    const offset = () => list.evaluate(el => el.scrollTop)
+    const max = await list.evaluate(el => el.scrollHeight - el.clientHeight)
+    expect(max).toBeGreaterThan(0)
+    for (let step = 0; step < 12 && await offset() > 1; step++) await scroll(true)
+    expect(await offset()).toBeLessThanOrEqual(1)
+    for (let step = 0; step < 20 && await offset() < max - 1; step++) await scroll(false)
+    expect(await offset()).toBeGreaterThan(max - 2)
+    await scroll(true)
+    await expect.poll(offset).toBeLessThan(max - 2)
+    for (let step = 0; step < 3 && await offset() < max - 1; step++) await scroll(false)
     const last = page.getByRole('menuitemradio').last()
     await expect(last).toHaveAccessibleName('自定义片源 18')
     await expect(last).toBeInViewport({ ratio: 1 })
@@ -1337,7 +1303,9 @@ test('Android fullscreen danmu spans the upright player bounds after rotation', 
 
     await watch.getByRole('button', { name: '全屏', exact: true }).tap()
     await expect(watch).toHaveAttribute('data-fullscreen', '')
-    await expect.poll(() => page.locator('.app').evaluate(element => getComputedStyle(element).transform)).not.toBe('none')
+    await page.setViewportSize({ width: portrait.height, height: portrait.width })
+    await expect(watch).toHaveAttribute('data-fullscreen-view', '')
+    await expect(page.locator('.app')).toHaveCSS('transform', 'none')
     const expected = await page.evaluate(() => {
       const app = document.querySelector<HTMLElement>('.app')!
       const video = document.querySelector<HTMLVideoElement>('.player__video')!
@@ -1354,10 +1322,9 @@ test('Android fullscreen danmu spans the upright player bounds after rotation', 
     const bullets = layer.locator('.player__danmu-stage > div')
     const scrolling = bullets.filter({ hasText: '全屏弹幕' }).first()
     await expect(scrolling).toBeVisible({ timeout: 5_000 })
-    // In the rotated Android window the physical right edge is the top.
     const topLane = () => bullets.evaluateAll(elements => Math.min(...elements
       .filter(element => getComputedStyle(element).opacity !== '0')
-      .map(element => innerWidth - Element.prototype.getBoundingClientRect.call(element).right)))
+      .map(element => element.getBoundingClientRect().top)))
     await expect.poll(topLane).toBeLessThanOrEqual(3)
     expect(await topLane()).toBeGreaterThanOrEqual(0)
     await expect(layer).toHaveCSS('mask-image', /linear-gradient.*linear-gradient/)
@@ -1369,17 +1336,17 @@ test('Android fullscreen danmu spans the upright player bounds after rotation', 
     const after = (await handle!.boundingBox())!
     expect(before.width).toBeGreaterThan(0)
     expect(before.height).toBeGreaterThan(0)
-    expect(after.x).toBeCloseTo(before.x, 0)
-    expect(after.y).toBeLessThan(before.y - 3)
+    expect(after.y).toBeCloseTo(before.y, 0)
+    expect(after.x).toBeLessThan(before.x - 3)
     await watch.locator('.player').evaluate(element => { element.removeAttribute('data-idle') })
     await expect(layer).toHaveCSS('mask-image', /linear-gradient.*linear-gradient/)
-    expect((await handle!.boundingBox())!.x).toBeCloseTo(before.x, 0)
+    expect((await handle!.boundingBox())!.y).toBeCloseTo(before.y, 0)
   } finally {
     await page.setViewportSize(portrait)
   }
 })
 
-test('mobile danmu scrolls from the first row above fixed comments in rotated fullscreen', async ({ page, browserName }) => {
+test('mobile danmu scrolls from the first row above fixed comments in landscape fullscreen', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Android phone rotation runtime')
   const portrait = { width: 390, height: 844 }
   await page.setViewportSize(portrait)
@@ -1410,9 +1377,11 @@ test('mobile danmu scrolls from the first row above fixed comments in rotated fu
     await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0.4)
     await watch.getByRole('button', { name: '全屏', exact: true }).tap()
     await expect(watch).toHaveAttribute('data-fullscreen', '')
-    await expect.poll(() => page.locator('.app').evaluate(element => getComputedStyle(element).transform)).not.toBe('none')
+    await page.setViewportSize({ width: portrait.height, height: portrait.width })
+    await expect(watch).toHaveAttribute('data-fullscreen-view', '')
+    await expect(page.locator('.app')).toHaveCSS('transform', 'none')
     // The built-in source notice reserves the upper band for 13s; remove it so the
-    // rotated fullscreen player keeps its normal multi-lane danmu area.
+    // landscape fullscreen player keeps its normal multi-lane danmu area.
     await page.evaluate(() => {
       document.querySelector('.player__source-notice')?.remove()
       window.dispatchEvent(new Event('resize'))
@@ -1577,7 +1546,7 @@ test('mobile danmu runs through danmu.js and follows playback, pause, and seek',
   }
 })
 
-test('Android phone turns the app in place so fullscreen does not wait for a window rotation', async ({ page, browserName }) => {
+test('Android phone follows native fullscreen rotation for gestures, timeline and keyboard', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Android WebView runtime')
   const portrait = { width: 390, height: 844 }
   await page.setViewportSize(portrait)
@@ -1604,31 +1573,17 @@ test('Android phone turns the app in place so fullscreen does not wait for a win
     })
     await watch.getByRole('button', { name: '全屏', exact: true }).tap()
     await expect(watch).toHaveAttribute('data-fullscreen', '')
+    await expect(watch.locator('.mobile-watch__info')).toBeVisible()
+    await expect.poll(() => requests).toEqual(['/__panda/native/fullscreen'])
+    expect(await page.locator('.app').evaluate(element => getComputedStyle(element).transform)).toBe('none')
+    await expect(watch).not.toHaveAttribute('data-fullscreen-view', '')
+    await page.setViewportSize({ width: portrait.height, height: portrait.width })
     await expect(watch).toHaveAttribute('data-fullscreen-view', '')
-    await expect(watch.locator('.mobile-watch__info')).toBeHidden()
-    expect(requests).toEqual(['/__panda/native/fullscreen'])
     const enteredAt = await video.evaluate((element: HTMLVideoElement) => element.currentTime)
-    const geometry = await page.evaluate(() => {
-      const app = document.querySelector<HTMLElement>('.app')!
-      const matrix = new DOMMatrixReadOnly(getComputedStyle(app).transform)
-      const rect = (selector: string) => {
-        const box = document.querySelector(selector)!.getBoundingClientRect()
-        return [box.x, box.y, box.width, box.height]
-      }
-      return {
-        viewport: [innerWidth, innerHeight],
-        matrix: [matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f],
-        app: rect('.app'),
-        player: rect('.mobile-watch__player'),
-      }
+    await expect(page.locator('.app')).toHaveCSS('transform', 'none')
+    expect(await watch.locator('.mobile-watch__player').boundingBox()).toEqual({
+      x: 0, y: 0, width: portrait.height, height: portrait.width,
     })
-    expect(geometry.viewport).toEqual([portrait.width, portrait.height])
-    expect(geometry.matrix).toEqual([0, 1, -1, 0, portrait.width, 0])
-    expect(geometry.app).toEqual([0, 0, portrait.width, portrait.height])
-    expect(geometry.player[0]).toBeCloseTo(0)
-    expect(geometry.player[1]).toBeCloseTo(0)
-    expect(geometry.player[2]).toBeCloseTo(portrait.width)
-    expect(geometry.player[3]).toBeCloseTo(portrait.height)
     await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(enteredAt)
     expect(await video.evaluate((element, previous) => element === previous, original)).toBe(true)
 
@@ -1636,15 +1591,15 @@ test('Android phone turns the app in place so fullscreen does not wait for a win
     await expect(video).toHaveJSProperty('paused', true)
     const beforeSwipe = await video.evaluate((element: HTMLVideoElement) => element.currentTime)
     const picture = (await video.boundingBox())!
-    const swipeX = picture.x + picture.width / 2
+    const swipeY = picture.y + picture.height / 2
     await touchSwipe(page,
-      { x: swipeX, y: picture.y + picture.height * 0.25 },
-      { x: swipeX, y: picture.y + picture.height * 0.45 },
+      { x: picture.x + 4, y: swipeY },
+      { x: picture.x + 4 + picture.width * 0.2, y: swipeY },
     )
     await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeCloseTo(beforeSwipe + 6, 1)
     const timeline = watch.getByRole('slider', { name: '播放进度', exact: true })
     const track = (await timeline.boundingBox())!
-    await timeline.tap({ position: { x: track.width / 2, y: track.height * 0.75 } })
+    await timeline.tap({ position: { x: track.width * 0.75, y: track.height / 2 } })
     await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeCloseTo(22.5, 1)
     await watch.locator('.player__play').tap()
     await expect(video).toHaveJSProperty('paused', false)
@@ -1655,18 +1610,19 @@ test('Android phone turns the app in place so fullscreen does not wait for a win
     await expect(danmuPanel).toBeVisible()
     expect(await danmuPanel.evaluate(element => Boolean(element.closest('.app')))).toBe(true)
     await danmuPanel.locator('input[type="text"]').first().focus()
-    await expect.poll(() => requests).toContain('/__panda/native/fullscreen-orientation')
+    await expect(page.locator('.app')).toHaveCSS('transform', 'none')
     await danmuPanel.locator('.danmu-pop__close').tap()
     await expect(danmuPanel).toBeHidden()
 
     const exitAt = await video.evaluate((element: HTMLVideoElement) => element.currentTime)
     await watch.locator('.player__bar').getByRole('button', { name: '退出全屏', exact: true }).tap()
     await expect(watch).not.toHaveAttribute('data-fullscreen', '')
+    await page.setViewportSize(portrait)
     await expect(watch).not.toHaveAttribute('data-fullscreen-view', '')
     await expect(watch.locator('.mobile-watch__info')).toBeVisible()
     await expect(watch.locator('.player')).toHaveAttribute('data-mini', '')
     expect(await page.locator('.app').evaluate(element => getComputedStyle(element).transform)).toBe('none')
-    expect(requests).toEqual(['/__panda/native/fullscreen', '/__panda/native/fullscreen-orientation', '/__panda/native/fullscreen'])
+    await expect.poll(() => requests).toEqual(['/__panda/native/fullscreen', '/__panda/native/fullscreen'])
     expect(await video.evaluate((element, previous) => element === previous, original)).toBe(true)
     expect(await watch.locator('.mobile-watch__body').evaluate(element => element.scrollTop)).toBeCloseTo(scrolled)
     await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(exitAt)
@@ -2015,8 +1971,8 @@ test('mobile keeps imported HLS filtering independent of the default manifest', 
   const customApi = 'https://custom-hls.catalog.example.org/vod'
   const media = 'https://media.example.org/episode.m3u8'
   playlist.manifests.set(media, ['#EXTM3U', '#EXT-X-TARGETDURATION:10',
-    ...Array.from({ length: 10 }, (_, i) => `#EXTINF:10,\ncore/${i}.ts`),
-    '#EXT-X-DISCONTINUITY', '#EXTINF:10,', 'other/end.ts', '#EXT-X-ENDLIST'].join('\n'))
+    ...Array.from({ length: 10 }, (_, i) => `#EXTINF:10,\r\ncore/${i}.ts`),
+    '#EXT-X-DISCONTINUITY', '#EXTINF:10,', 'other/end.ts', '#EXT-X-ENDLIST'].join('\r\n'))
   await page.route(origin + '/__panda/fetch', route => {
     const upstream = new URL(route.request().postDataJSON().url)
     if (upstream.hostname === 'cdn.jsdelivr.net' && upstream.pathname.endsWith('/play-sources.json')) {
@@ -2109,7 +2065,7 @@ test('tablets import the 厂长资源 DRPY script from the file picker', async (
 
 test('mobile imports a TVBox repository together with a CMS portal and opens the XML source', async ({ page, browserName }) => {
   const { files, playlist } = await mobileFixture(page, 'android')
-  const input = 'https://custom.catalog.example.org/repo.json\nportal.example.org'
+  const input = 'https://custom.catalog.example.org/repo.json\r\nportal.example.org'
   await openSettings(page)
   await page.getByRole('button', { name: extra.routeManage, exact: true }).click()
   const settings = page.getByRole('dialog', { name: extra.routeManageTitle })
@@ -2134,7 +2090,7 @@ test('mobile imports a TVBox repository together with a CMS portal and opens the
   const source = list.find(row => row.name === 'xml.example.org')!
   const playback = await page.evaluate(({ id, key }) => window.panda.data.playbackFrom(id, 1, key), { id: work, key: source.key })
   expect(playback).toMatchObject({ sourceKey: source.key, format: 'hls' })
-  const segment = new URL(playlist.contents.split('\n').find(line => line.startsWith(origin))!)
+  const segment = new URL(playlist.contents.split('\r\n').find(line => line.startsWith(origin))!)
   expect(Buffer.from(segment.searchParams.get('u')!, 'base64url').toString('utf8')).toBe('https://xml.example.org/video.ts')
   expect(segment.searchParams.get('public')).toBe('1')
   expect(JSON.parse(files.get('custom-routes')!)).toMatchObject({ routes: [{ configText: input, enabled: true }] })
@@ -2489,7 +2445,7 @@ test('iOS shows readonly built-in DRPY, uploads self-authored JS from Add and pl
     "  二级: async function(input, ctx) { return { vod_id: '1', vod_name: '回归影片', vod_year: '2023', type_name: '电影', vod_play_from: 'DRPY 官方', vod_play_url: '正片$entry' }; },",
     "  lazy: async function(input, ctx) { return { parse: 0, url: 'https://media.fixture.example.org/a.mp4' }; },",
     '};',
-  ].join('\n')
+  ].join('\r\n')
   const builtInLine = '内置 DRPY 线路'
   await page.goto(base + '/#/settings')
   await expect(page.locator('.settings__body')).toBeVisible()
@@ -2734,8 +2690,8 @@ test('mobile startup gives a playable higher quality source time to match the re
   const media = 'https://media.fixture.example.org'
   playlist.manifests.set(media + '/b.m3u8', [
     '#EXTM3U', '#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1920x1080', 'b-hd.m3u8',
-  ].join('\n'))
-  playlist.manifests.set(media + '/b-hd.m3u8', '#EXTM3U\n#EXT-X-TARGETDURATION:30\n#EXTINF:30,\nb-hd.mp4\n#EXT-X-ENDLIST\n')
+  ].join('\r\n'))
+  playlist.manifests.set(media + '/b-hd.m3u8', '#EXTM3U\r\n#EXT-X-TARGETDURATION:30\r\n#EXTINF:30,\r\nb-hd.mp4\r\n#EXT-X-ENDLIST\r\n')
   await page.route(origin + '/__panda/seg/test-token?*', async route => {
     const url = new URL(route.request().url())
     const upstream = new URL(Buffer.from(url.searchParams.get('u')!, 'base64url').toString())
@@ -2756,8 +2712,8 @@ test('mobile startup falls back when a successful HLS video probe has no audio p
     '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Stereo",DEFAULT=YES,AUTOSELECT=YES,URI="missing-audio.m3u8"',
     '#EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1920x1080,AUDIO="a"',
     'video/list.m3u8',
-  ].join('\n'))
-  playlist.manifests.set(media + '/video/list.m3u8', '#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10,\nfast.ts\n#EXT-X-ENDLIST\n')
+  ].join('\r\n'))
+  playlist.manifests.set(media + '/video/list.m3u8', '#EXTM3U\r\n#EXT-X-TARGETDURATION:10\r\n#EXTINF:10,\r\nfast.ts\r\n#EXT-X-ENDLIST\r\n')
   page.on('request', request => {
     if (request.url() !== origin + '/__panda/fetch') return
     const { url } = request.postDataJSON() as { url: string }
@@ -2829,8 +2785,8 @@ test('built-in HLS preserves the chosen variant with its separate audio playlist
     '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Stereo",DEFAULT=YES,AUTOSELECT=YES,URI="audio/list.m3u8"',
     '#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=1280x720,AUDIO="a"',
     'video/list.m3u8',
-  ].join('\n'))
-  const mediaPlaylist = (segment: string) => ['#EXTM3U', '#EXT-X-TARGETDURATION:10', '#EXTINF:10,', segment, '#EXT-X-ENDLIST'].join('\n')
+  ].join('\r\n'))
+  const mediaPlaylist = (segment: string) => ['#EXTM3U', '#EXT-X-TARGETDURATION:10', '#EXTINF:10,', segment, '#EXT-X-ENDLIST'].join('\r\n')
   playlist.manifests.set(source + '/audio/list.m3u8', mediaPlaylist('segment.aac'))
   playlist.manifests.set(source + '/video/list.m3u8', mediaPlaylist('segment.ts'))
 
@@ -2844,7 +2800,7 @@ test('built-in HLS preserves the chosen variant with its separate audio playlist
   }, work)
   expect(resolved.master).toContain('AUDIO="a"')
   const upstream = resolved.children.map(body => {
-    const mediaUrl = new URL(body.split('\n').find(line => line.startsWith(origin))!)
+    const mediaUrl = new URL(body.split('\r\n').find(line => line.startsWith(origin))!)
     expect(mediaUrl.searchParams.get('public')).toBe('1')
     expect(Buffer.from(mediaUrl.searchParams.get('r')!, 'base64url').toString()).toBe('https://b.fixture.example.org/')
     return Buffer.from(mediaUrl.searchParams.get('u')!, 'base64url').toString()
@@ -2870,7 +2826,7 @@ test('custom HLS preserves the chosen variant with its audio and subtitle playli
   expect(playlists.master).toContain('NAME="普通话, 立体声"')
   expect(playlists.master).not.toContain('GROUP-ID="other"')
   const upstream = playlists.children.map(body => {
-    const mediaUrl = new URL(body.split('\n').find(line => line.startsWith(origin))!)
+    const mediaUrl = new URL(body.split('\r\n').find(line => line.startsWith(origin))!)
     expect(mediaUrl.searchParams.get('public')).toBe('1')
     expect(Buffer.from(mediaUrl.searchParams.get('r')!, 'base64url').toString()).toBe('https://player.example.org/')
     return Buffer.from(mediaUrl.searchParams.get('u')!, 'base64url').toString()

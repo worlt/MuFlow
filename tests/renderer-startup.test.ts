@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { StartupWatchdog } from '../src/renderer/startup-watchdog'
-import { needsStartupSeek, playbackHistory, playbackProgress } from '../src/renderer/player-model'
+import { needsStartupSeek, playbackHistory, playbackProgress, shouldRefreshPlayerClock } from '../src/renderer/player-model'
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }))
 afterEach(() => vi.useRealTimers())
@@ -69,4 +69,11 @@ it('keeps the current episode and resume position when playback exits before the
   expect(playbackProgress(50, 50, false)).toBeUndefined()
   expect(playbackProgress(50, 51, true)).toBeUndefined()
   expect(playbackProgress(50, 51, false)).toBe(51)
+})
+
+it('limits playback-clock React refreshes to once per second while allowing immediate state sync', () => {
+  expect(shouldRefreshPlayerClock(100, 1099)).toBe(false)
+  expect(shouldRefreshPlayerClock(100, 1100)).toBe(true)
+  expect(shouldRefreshPlayerClock(100, 1250)).toBe(true)
+  expect(shouldRefreshPlayerClock(0, 10)).toBe(false)
 })

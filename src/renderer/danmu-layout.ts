@@ -1,7 +1,6 @@
 import type { RefObject } from 'react'
 import type { DanmuTuple } from '../shared/api'
 import type { DanmuAvoidBand, DanmuRenderOptions } from './danmu-engine'
-import { isPlayerRotated } from './player-coordinates'
 
 export interface DanmuOverlayProps {
   videoRef: RefObject<HTMLVideoElement | null>
@@ -59,22 +58,9 @@ export function renderOptions(options: DanmuRenderOptions, viewport: DanmuViewpo
   }
 }
 
-export function nativeRect(element: Element): DOMRect {
-  return Element.prototype.getBoundingClientRect.call(element) as DOMRect
-}
-
-/**
- * Measures the mobile player surface in the player's logical coordinate space.
- * The comment layer spans the whole player width so comments cross pillarbox
- * bars instead of being clipped at the picture edge. CSS-rotated Android
- * fullscreen swaps the axis-aligned client rect, so width and height are
- * unswapped before laying out the danmu layer.
- */
+// Span the full player so comments can cross the pillarbox bars.
 export function measureMobileDanmuViewport(video: HTMLVideoElement, mini: boolean): DanmuViewport {
-  const rect = nativeRect(video)
-  const rotated = isPlayerRotated(video)
-  const surfaceWidth = rotated ? rect.height : rect.width
-  const surfaceHeight = rotated ? rect.width : rect.height
+  const { width: surfaceWidth, height: surfaceHeight } = video.getBoundingClientRect()
   const ready = Boolean(video.videoWidth && video.videoHeight)
   const scale = ready ? Math.min(surfaceWidth / video.videoWidth, surfaceHeight / video.videoHeight) : 0
   const pictureWidth = ready ? Math.floor(video.videoWidth * scale) : 0
@@ -109,18 +95,8 @@ export function measureDanmuAvoidBand(layer: HTMLElement, video: HTMLVideoElemen
   const notice = video.parentElement?.querySelector<HTMLElement>('.player__source-notice')
   if (!notice) return undefined
 
-  const rotated = isPlayerRotated(layer)
-  const noticeRect = nativeRect(notice)
-  const layerRect = nativeRect(layer)
-  const logical = (box: DOMRect, element: Element) => {
-    if (!rotated) return { top: box.top, bottom: box.bottom }
-    const app = element.closest<HTMLElement>('.app')
-    if (!app) return { top: box.top, bottom: box.bottom }
-    const appRect = nativeRect(app)
-    return { top: appRect.right - box.right, bottom: appRect.right - box.left }
-  }
-  const noticeBounds = logical(noticeRect, notice)
-  const layerBounds = logical(layerRect, layer)
+  const noticeBounds = notice.getBoundingClientRect()
+  const layerBounds = layer.getBoundingClientRect()
   if (noticeBounds.bottom <= noticeBounds.top || layerBounds.bottom <= layerBounds.top) return undefined
 
   const top = Math.max(0, noticeBounds.top - layerBounds.top - 4)

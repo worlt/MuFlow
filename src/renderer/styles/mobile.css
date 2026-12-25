@@ -181,6 +181,45 @@
     -webkit-overflow-scrolling: touch;
   }
 
+  .app[data-mobile] .mobile-tab-page {
+    position: absolute;
+    inset: 0;
+  }
+
+  .app[data-mobile] .mobile-tab-page[data-active] {
+    z-index: 1;
+  }
+
+  .app[data-mobile] .mobile-tab-page[data-entering] {
+    z-index: 1;
+    will-change: opacity, transform;
+    animation: mobile-tab-enter 190ms cubic-bezier(0.2, 0.72, 0.22, 1) both;
+  }
+
+  .app[data-mobile] .mobile-tab-page[data-exiting] {
+    z-index: 2;
+    pointer-events: none;
+    will-change: opacity, transform;
+    animation: mobile-tab-exit 190ms cubic-bezier(0.2, 0.72, 0.22, 1) both;
+  }
+
+  @keyframes mobile-tab-enter {
+    from { opacity: 0; transform: translate3d(0, 7px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+
+  @keyframes mobile-tab-exit {
+    from { opacity: 1; transform: translate3d(0, 0, 0); }
+    to { opacity: 0; transform: translate3d(0, -4px, 0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app[data-mobile] .mobile-tab-page[data-entering],
+    .app[data-mobile] .mobile-tab-page[data-exiting] {
+      animation-duration: 1ms;
+    }
+  }
+
   .app[data-mobile] .topbar,
   .app[data-mobile] .player__top {
     -webkit-app-region: no-drag;
@@ -2675,7 +2714,6 @@
 
   /* Keep the mounted details and their scroll position without laying out the
      covered page during either half of the native fullscreen rotation. */
-  .app[data-mobile] .mobile-watch[data-fullscreen] .mobile-watch__info,
   .app[data-mobile] .mobile-watch[data-fullscreen-view] .mobile-watch__info {
     display: none;
   }
@@ -3173,6 +3211,10 @@
      Go straight to the target player bounds instead of painting the landscape
      split view on entry or a portrait fullscreen player on exit. */
   @media (orientation: landscape) {
+    .app[data-mobile][data-form-factor='phone'] .mobile-watch[data-fullscreen] .mobile-watch__info {
+      display: none;
+    }
+
     .app[data-mobile][data-form-factor='phone'] .mobile-watch[data-fullscreen] .mobile-watch__stage {
       position: fixed;
       top: 0;
@@ -3192,141 +3234,6 @@
   }
 
   @media (orientation: portrait) {
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100vh;
-      height: 100vw;
-      overflow: hidden;
-      /* The window stays portrait while the app turns 90 degrees. Map the
-         physical top/bottom safe insets onto the rotated left/right edges. */
-      --sat: 0px;
-      --sab: 0px;
-      --sal: max(env(safe-area-inset-top, 0px), var(--native-top));
-      --sar: max(env(safe-area-inset-bottom, 0px), var(--native-bottom));
-      transform: translateX(100vw) rotate(90deg);
-      transform-origin: top left;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .mobile-watch {
-      position: absolute;
-      inset: 0;
-      width: auto;
-      height: auto;
-      padding: 0;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .mobile-watch__stage {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      padding: 0;
-      border-radius: 0;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .mobile-watch__player {
-      width: 100%;
-      height: 100%;
-      max-height: none;
-      aspect-ratio: auto;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .player__video {
-      /* The visible horizontal swipe follows physical clientY after rotation. */
-      touch-action: none;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .line-sheet__body {
-      /* Chromium cannot pan a vertical scroller inside a CSS-rotated ancestor;
-         MobilePlayerPicker maps the drag to a composited track transform. */
-      overflow-y: hidden;
-      touch-action: none;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .line-sheet__track {
-      contain: layout paint;
-      will-change: transform;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .line-sheet__scrollbar {
-      display: block;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .player[data-embedded]:not([data-mini]) .player__panel--dialog {
-      width: min(calc(clamp(296px, 42vh, 370px) + var(--sar)), 60vh);
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .player[data-embedded]:not([data-mini]) .player__bottom {
-      --play-width: 44px;
-      --controls-start: max(var(--sp-4), var(--sal));
-      --controls-end: max(var(--sp-4), var(--sar));
-      padding-inline: var(--controls-start) var(--controls-end);
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .player[data-embedded]:not([data-mini]) .player__bottom[data-has-next] {
-      --play-width: 88px;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .player[data-embedded]:not([data-mini]) .seek {
-      height: 44px;
-      margin-inline: calc(var(--play-width) + 68px) 68px;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .player[data-embedded]:not([data-mini]) .seek__track {
-      top: 20px;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .player[data-embedded]:not([data-mini]) .seek__thumb {
-      top: 15px;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .player:not([data-mini]) .player__group:first-child {
-      position: absolute;
-      inset: 0 var(--controls-end) auto var(--controls-start);
-      height: 44px;
-      gap: 0;
-      pointer-events: none;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .player[data-embedded]:not([data-mini]) .player__bar .icon-btn {
-      width: 44px;
-      height: 44px;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .player:not([data-idle]):not([data-choosing-episode]) .player__group:first-child .icon-btn {
-      pointer-events: auto;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .player[data-embedded]:not([data-mini]) .player__time {
-      display: flex;
-      flex: 1;
-      justify-content: space-between;
-      margin-inline: 6px;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .player:not([data-mini]) .player__time-divider {
-      display: none;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .player:not([data-mini]) .player__group:last-child {
-      flex: 1;
-      gap: 8px;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .player:not([data-mini]) .player__danmu-wrap {
-      margin-right: auto;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .player__episodes {
-      order: 1;
-    }
-
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-fullscreen] .danmu-pop[data-embedded][data-fullscreen] {
-      width: min(360px, 54vh);
-    }
-
     .app[data-mobile][data-form-factor='phone'] .mobile-watch[data-fullscreen-view]:not([data-fullscreen]) .mobile-watch__info {
       display: block;
     }
@@ -4119,9 +4026,7 @@
     background: rgb(0 0 0 / 0.3);
   }
 
-  /* Mobile player picker: a right drawer inside the app host. Keeping the
-     height chain intact gives the list its own viewport and native scrolling,
-     including when Android fullscreen rotates .app in place. */
+  /* The player drawer scrolls independently of the underlying page. */
   .app[data-mobile] .line-sheet__scrim {
     position: fixed;
     top: 0;
@@ -4186,13 +4091,6 @@
     margin-left: 8px;
   }
 
-  .app[data-mobile] .line-sheet__viewport {
-    position: relative;
-    display: flex;
-    flex: 1 1 auto;
-    min-height: 0;
-  }
-
   .app[data-mobile] .line-sheet__body {
     position: relative;
     flex: 1 1 auto;
@@ -4204,30 +4102,6 @@
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
     scrollbar-width: thin;
-  }
-
-  .app[data-mobile] .line-sheet__track {
-    position: relative;
-    min-width: 0;
-  }
-
-  .app[data-mobile] .line-sheet__scrollbar {
-    display: none;
-    position: absolute;
-    top: 6px;
-    right: 1px;
-    bottom: max(12px, var(--sab));
-    width: 3px;
-    pointer-events: none;
-  }
-
-  .app[data-mobile] .line-sheet__scrollbar > span {
-    display: block;
-    width: 100%;
-    min-height: 24px;
-    background: var(--c-fill-3);
-    border-radius: 999px;
-    will-change: transform;
   }
 
   .app[data-mobile] .line-sheet__body::-webkit-scrollbar {

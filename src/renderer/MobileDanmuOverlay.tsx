@@ -5,7 +5,6 @@ import {
   emptyViewport,
   measureDanmuAvoidBand,
   measureMobileDanmuViewport,
-  nativeRect,
   renderOptions,
 } from './danmu-layout'
 import {
@@ -15,7 +14,6 @@ import {
   type MobileDanmuPlacement,
 } from './danmu-mobile'
 import { installDanmuLaneGuard, mobileDanmuTimeline } from './danmu-lanes'
-import { isPlayerRotated } from './player-coordinates'
 
 const emptyComments: NonNullable<DanmuOverlayProps['comments']> = []
 
@@ -56,46 +54,10 @@ export const MobileDanmuOverlay = memo(function MobileDanmuOverlay({
     }
 
     let disposed = false
-    let rotated = isPlayerRotated(video)
-
-    // danmu.js measures containers and bullets with getBoundingClientRect().
-    // Android fullscreen is a CSS 90-degree rotation of .app, so those rects
-    // swap axes. Translate measurements back into the player's logical space
-    // while the rotated ancestor is active.
-    const logicalRect = function (this: Element): DOMRect {
-      const rect = nativeRect(this)
-      if (!rotated) return rect
-      const app = host.closest<HTMLElement>('.app')
-      if (!app) return rect
-      const appRect = nativeRect(app)
-      const left = rect.top - appRect.top
-      const top = appRect.right - rect.right
-      const right = rect.bottom - appRect.top
-      const bottom = appRect.right - rect.left
-      const width = rect.height
-      const height = rect.width
-      return {
-        x: left, y: top, left, top, right, bottom, width, height,
-        toJSON() { return { x: left, y: top, left, top, right, bottom, width, height } },
-      } as DOMRect
-    }
-
-    const ownRect = Object.getOwnPropertyDescriptor(stage, 'getBoundingClientRect')
-    const ownAppend = Object.getOwnPropertyDescriptor(stage, 'appendChild')
-    const originalAppend = stage.appendChild
-    ;(stage as unknown as { getBoundingClientRect: typeof logicalRect }).getBoundingClientRect = logicalRect
-    stage.appendChild = function <T extends Node>(node: T): T {
-      if (node instanceof HTMLElement) {
-        (node as unknown as { getBoundingClientRect: typeof logicalRect }).getBoundingClientRect = logicalRect
-      }
-      return originalAppend.call(stage, node) as T
-    }
-
     const player = video.parentElement
     const topControls = player?.querySelector<HTMLElement>('.player__top') ?? null
     const heading = topControls?.querySelector<HTMLElement>('.player__heading')
     const measure = (): { viewport: DanmuViewport; placement: MobileDanmuPlacement } => {
-      rotated = isPlayerRotated(video)
       const base = measureMobileDanmuViewport(video, miniRef.current)
       host.style.width = `${base.width}px`
       host.style.height = `${base.height}px`
@@ -110,8 +72,7 @@ export const MobileDanmuOverlay = memo(function MobileDanmuOverlay({
       stage.style.top = `${placement.area.start * base.height}px`
       stage.style.height = `${placement.area.lines * placement.channelSize}px`
       if (!miniRef.current && topControls && heading && base.width) {
-        // The picture may be narrower than the player. Measure both edges in
-        // unrotated coordinates, without including control fade transforms.
+        // Measure both edges without including control fade transforms.
         const cast = topControls.querySelector<HTMLElement>('.player__cast')
         const left = heading.offsetLeft + heading.offsetWidth + 8 - host.offsetLeft
         const right = cast ? cast.offsetLeft - host.offsetLeft : base.width
@@ -242,7 +203,6 @@ export const MobileDanmuOverlay = memo(function MobileDanmuOverlay({
 
     let layoutFrame = 0
     const scheduleLayout = () => {
-      rotated = isPlayerRotated(video)
       if (layoutFrame || disposed) return
       layoutFrame = requestAnimationFrame(() => {
         layoutFrame = 0
@@ -309,10 +269,6 @@ export const MobileDanmuOverlay = memo(function MobileDanmuOverlay({
       stage.style.fontSize = ''
       stage.style.top = ''
       stage.style.height = ''
-      if (ownRect) Object.defineProperty(stage, 'getBoundingClientRect', ownRect)
-      else delete (stage as unknown as { getBoundingClientRect?: unknown }).getBoundingClientRect
-      if (ownAppend) Object.defineProperty(stage, 'appendChild', ownAppend)
-      else delete (stage as unknown as { appendChild?: unknown }).appendChild
     }
   }, [blockKey, comments, enabled, options.colorMode, videoRef])
 

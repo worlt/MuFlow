@@ -96,4 +96,33 @@ describe('mobile back navigation handler', () => {
     expect(mainActivity).toMatch(/override fun onBackPressed\(\)\s*\{\s*handleBackNavigation\(\)\s*\}/)
     expect(mainActivity).toContain('再按一次返回退出')
   })
+
+  it('uses one native landscape session for Android playback and restores browsing on exit', () => {
+    const activity = readFileSync(resolve('android/app/src/main/java/app/panda/mobile/MainActivity.kt'), 'utf8')
+    expect(activity).not.toContain('"fullscreen-orientation"')
+    expect(activity).toContain('SCREEN_ORIENTATION_SENSOR_LANDSCAPE')
+    expect(activity).toContain('requestedOrientation = previousOrientation')
+    expect(activity).toContain('BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE')
+    expect(activity).toContain('controller.hide(systemBars)')
+    expect(activity).toContain('show(WindowInsetsCompat.Type.systemBars())')
+    expect(activity).toContain('rootLayout.systemGestureExclusionRects = emptyList()')
+    expect(activity).toContain('insets.isVisible(WindowInsetsCompat.Type.statusBars())')
+    expect(activity).toContain('insets.isVisible(WindowInsetsCompat.Type.navigationBars())')
+    expect(activity).toContain('val anySystemBarVisible = insets == null ||')
+    expect(activity).toContain('if (nextRects != gestureExclusionRects)')
+  })
+
+  it('keeps native rotation visible without a separate shrink-and-wait animation', () => {
+    const activity = readFileSync(resolve('android/app/src/main/java/app/panda/mobile/MainActivity.kt'), 'utf8')
+    const css = readFileSync(resolve('src/renderer/styles/mobile.css'), 'utf8')
+    const layout = readFileSync(resolve('src/renderer/fullscreen-layout.ts'), 'utf8')
+
+    expect(activity).toContain('rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_ROTATE')
+    expect(activity).toContain('addJavascriptInterface(NativeWebBridge(server.sessionKey), "MuFlowNative")')
+    expect(activity).toContain('token != sessionKey')
+    expect(activity).not.toContain('ROTATION_ANIMATION_JUMPCUT')
+    expect(activity).not.toContain('ROTATION_ANIMATION_CROSSFADE')
+    expect(css).not.toMatch(/\[data-fullscreen-transition\][^{]*\{[^}]*transform:/)
+    expect(layout).not.toContain('TRANSITION_MS')
+  })
 })

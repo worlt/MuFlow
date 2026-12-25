@@ -1,6 +1,12 @@
 import type { HistoryEntry, Playback, Quality } from '../contract/types'
 import { historyRecord } from '../contract/rules'
 
+export const PLAYER_CLOCK_RENDER_INTERVAL_MS = 1000
+
+export function shouldRefreshPlayerClock(lastRefreshAt: number, now: number): boolean {
+  return now - lastRefreshAt >= PLAYER_CLOCK_RENDER_INTERVAL_MS
+}
+
 export function playbackHistory(id: string, episode: number, position: number, duration: number, next: number | boolean | undefined, at = Date.now(), keys?: readonly string[]): HistoryEntry | null {
   if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position) || position < 0) return null
   return { ...historyRecord(id, episode, Math.min(position, duration), duration, next, keys), at }

@@ -367,7 +367,7 @@ function DrpyView({ snapshot, loading, error, retry, busy, feedback, onSiteEnabl
   return <div className="route-settings__form drpy-list">
     <div className="route-settings__toolbar">
       <span className="setrow__value">{snapshot.enabled ? extra.drpyBuiltInEnabled : extra.drpyBuiltInDisabled}</span>
-      {window.panda.drpy.probeBuiltIn && groups.length > 0 && <button type="button" className="btn btn--sm btn--ghost"
+      {window.panda.drpy.probeBuiltIn && groups.length > 0 && <button type="button" className="btn btn--sm"
         disabled={busy || probing} onClick={() => void probe()}>
         {probing ? extra.customRouteTestingLatency : extra.customRouteTestLatency}
       </button>}
@@ -381,7 +381,6 @@ function DrpyView({ snapshot, loading, error, retry, busy, feedback, onSiteEnabl
             <span className="setrow__label route-settings__name">
               {group.name}
               <LatencyBadge result={latencies[single.id]} />
-              {single.host && <span className="setrow__value cloud-drives__status">{single.host}</span>}
               {!active && <span className="setrow__value cloud-drives__status">{extra.drpySiteDisabled}</span>}
             </span>
             <button type="button" className="btn btn--sm" disabled={busy}
@@ -402,7 +401,6 @@ function DrpyView({ snapshot, loading, error, retry, busy, feedback, onSiteEnabl
             <span className="setrow__label route-settings__name">
               {site.name}
               <LatencyBadge result={latencies[site.id]} />
-              {site.host && <span className="setrow__value cloud-drives__status">{site.host}</span>}
               {!active && <span className="setrow__value cloud-drives__status">{extra.drpySiteDisabled}</span>}
             </span>
             <button type="button" className="btn btn--sm" disabled={busy}
@@ -623,11 +621,25 @@ function BuiltInSources({ snapshot, busy, feedback, onToggleSource, onDisableMan
   const [probing, setProbing] = useState(false)
   const [latencies, setLatencies] = useState<Record<string, RouteLatencyResult>>({})
   const [probeError, setProbeError] = useState('')
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set())
   if (sources.loading) return <Spinner />
   if (sources.error) return <ErrorState error={sources.error} retry={sources.reload} />
   if (!sources.data?.length) return <p className="setrow__value">{extra.customRouteBuiltInEmpty}</p>
   const disabledSet = new Set(snapshot?.disabledBuiltInKeys ?? [])
   const canToggle = Boolean(routes.setBuiltInSourceEnabled && routes.builtInSourceList)
+  const toggleSelect = (key: string) => {
+    setSelectedKeys(prev => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+  const allSelected = sources.data.length > 0 && selectedKeys.size === sources.data.length
+  const toggleSelectAll = () => {
+    if (allSelected) setSelectedKeys(new Set())
+    else setSelectedKeys(new Set(sources.data!.map(s => s.key)))
+  }
   const probe = async () => {
     if (probing || !routes.probeBuiltInSources) return
     setProbeError('')
@@ -654,27 +666,29 @@ function BuiltInSources({ snapshot, busy, feedback, onToggleSource, onDisableMan
         return 0
       })
     : sources.data
-  return <div className="route-settings__form">
-    {(routes.probeBuiltInSources || failedEnabledKeys.length > 0) && <div className="route-settings__toolbar">
-      {routes.probeBuiltInSources && <button type="button" className="btn btn--sm btn--ghost"
+  const anySelectedEnabled = Array.from(selectedKeys).some(key => !disabledSet.has(key))
+  return <div className="route-settings__form route-settings__form--split">
+    {(routes.probeBuiltInSources || canToggle) && <div className="route-settings__toolbar">
+      {routes.probeBuiltInSources && <button type="button" className="btn btn--sm"
         disabled={busy || probing} onClick={() => void probe()}>
         {probing ? extra.customRouteTestingLatency : extra.customRouteTestLatency}
       </button>}
-      {canToggle && failedEnabledKeys.length > 0 && <button type="button" className="btn btn--sm"
-        disabled={busy || probing} onClick={() => onDisableMany(failedEnabledKeys)}>
+      {canToggle && <button type="button" className="btn btn--sm"
+        disabled={busy || probing || failedEnabledKeys.length === 0} onClick={() => onDisableMany(failedEnabledKeys)}>
         {fmt(extra.customRouteDisableFailed, { count: String(failedEnabledKeys.length) })}
       </button>}
     </div>}
     <ul className="route-settings__sources">
       {items.map(source => {
         const enabled = !disabledSet.has(source.key)
+        const checked = selectedKeys.has(source.key)
         return <li className="setrow drpy-site" key={source.key} data-enabled={enabled && snapshot?.builtInEnabled !== false ? '' : undefined}>
-          <span className="setrow__label route-settings__name">
-            {source.name}
+          <label className="setrow__label route-settings__name route-settings__check-label" style={{ display: 'inline-flex', alignItems: 'center', width: 'auto', flex: 1 }}>
+            <input type="checkbox" className="route-settings__checkbox" checked={checked} onChange={() => toggleSelect(source.key)} />
+            <span>{source.name}</span>
             <LatencyBadge result={latencies[source.key]} />
-            {source.host && <span className="setrow__value cloud-drives__status">{source.host}</span>}
             {!enabled && <span className="setrow__value cloud-drives__status">{extra.drpySiteDisabled}</span>}
-          </span>
+          </label>
           {canToggle && <button type="button" className="btn btn--sm" disabled={busy}
             aria-label={fmt(enabled ? extra.customRouteDisableNamed : extra.customRouteEnableNamed, { name: source.name })}
             onClick={() => onToggleSource(source.key, !enabled)}>
@@ -684,11 +698,23 @@ function BuiltInSources({ snapshot, busy, feedback, onToggleSource, onDisableMan
       })}
     </ul>
     {probeError && <p className="route-settings__feedback route-settings__feedback--error" role="alert">{probeError}</p>}
-    {feedback}
-    {onRemoveBuiltIn && <div className="dialog__actions route-settings__detail-actions">
-      <button type="button" className="btn btn--ghost route-settings__delete" disabled={busy}
-        aria-label={fmt(extra.drpyRemoveNamed, { name: extra.customRouteBuiltIn })}
-        onClick={onRemoveBuiltIn}>{extra.customRouteRemoveShort}</button>
+    {(onRemoveBuiltIn || canToggle) && <div className="route-settings__bottom-bar">
+      <button type="button" className="btn btn--sm btn--ghost" disabled={busy} onClick={toggleSelectAll}>
+        {allSelected ? extra.customRouteUnselectAll : extra.customRouteSelectAll}
+      </button>
+      <div className="route-settings__bottom-status">{feedback}</div>
+      <button type="button" className="btn btn--sm btn--ghost route-settings__delete"
+        disabled={busy || selectedKeys.size === 0}
+        onClick={() => {
+          const keys = Array.from(selectedKeys)
+          if (anySelectedEnabled) onDisableMany(keys)
+          else keys.forEach(k => onToggleSource(k, true))
+          setSelectedKeys(new Set())
+        }}>
+        {selectedKeys.size > 0
+          ? fmt(anySelectedEnabled ? extra.customRouteDisableSelected : extra.customRouteEnableSelected, { count: String(selectedKeys.size) })
+          : extra.customRouteDisable}
+      </button>
     </div>}
   </div>
 }
@@ -698,7 +724,7 @@ function PluginApprovals({ id, manageCloud }: { id: string; manageCloud(): void 
   const [pending, setPending] = useState('')
   const [problem, setProblem] = useState('')
   if (result.loading) return <Spinner />
-  return <div className="route-settings__form">
+  return <div className="route-settings__form route-settings__form--split">
     {Boolean(result.error) && <ErrorState error={result.error} retry={result.reload} />}
     {result.data?.length === 0 && <p className="setrow__value">{extra.tvBoxNoPlugins}</p>}
     {result.data?.map(review => <div className="route-settings__form" key={JSON.stringify([review.scope, review.spec])}>

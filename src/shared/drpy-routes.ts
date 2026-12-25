@@ -323,7 +323,8 @@ export class DrpyRoutes implements DrpyRoutesApi {
       try {
         const res = await this.readUrl(routeUrl(target), { signal: controller.signal })
         const ms = Math.max(1, Math.round(performance.now() - started))
-        const ok = res.status >= 200 && res.status < 400
+        const status = res.status ?? 0
+        const ok = status >= 200 && status < 400
         return { id: site.id, ok, ms, status: ok ? 'ok' as const : 'error' as const }
       } catch (error) {
         const ms = Math.max(1, Math.round(performance.now() - started))

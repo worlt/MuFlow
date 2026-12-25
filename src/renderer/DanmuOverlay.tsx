@@ -1,7 +1,6 @@
 import { lazy, memo, Suspense, useEffect, useRef } from 'react'
 import { DanmuEngine } from './danmu-engine'
 import { emptyViewport, renderOptions, type DanmuOverlayProps } from './danmu-layout'
-import { isPlayerRotated } from './player-coordinates'
 
 const MobileDanmuOverlay = lazy(() => import('./MobileDanmuOverlay').then(module => ({ default: module.MobileDanmuOverlay })))
 
@@ -68,11 +67,7 @@ const DesktopDanmuOverlay = memo(function DesktopDanmuOverlay({ videoRef, commen
     const bottomControls = player?.querySelector<HTMLElement>('.player__bottom')
     const resize = () => {
       const rect = surface.getBoundingClientRect()
-      const rotated = mobile && isPlayerRotated(surface)
-      // CSS rotation swaps the axis-aligned client rect. Use the logical
-      // picture bounds so the canvas and lanes match the upright player.
-      const surfaceWidth = rotated ? rect.height : rect.width
-      const surfaceHeight = rotated ? rect.width : rect.height
+      const { width: surfaceWidth, height: surfaceHeight } = rect
       let viewport = { ...emptyViewport, width: Math.floor(surfaceWidth), height: Math.floor(surfaceHeight) }
       if (mobile) {
         // Keep the picture width and use the vertical black bars for comments.
@@ -101,15 +96,8 @@ const DesktopDanmuOverlay = memo(function DesktopDanmuOverlay({ videoRef, commen
       if (avoidNoticeRef.current && viewport.height > 0) {
         const notice = video.parentElement?.querySelector<HTMLElement>('.player__source-notice')
         if (notice) {
-          const noticeRect = notice.getBoundingClientRect()
-          const canvasRect = mobile ? canvas.getBoundingClientRect() : rect
-          const logical = (box: DOMRect, element: Element) => {
-            if (!rotated) return { top: box.top, bottom: box.bottom }
-            const appRect = element.closest<HTMLElement>('.app')?.getBoundingClientRect()
-            return appRect ? { top: appRect.right - box.right, bottom: appRect.right - box.left } : { top: box.top, bottom: box.bottom }
-          }
-          const noticeBounds = logical(noticeRect, notice)
-          const canvasBounds = logical(canvasRect, canvas)
+          const noticeBounds = notice.getBoundingClientRect()
+          const canvasBounds = mobile ? canvas.getBoundingClientRect() : rect
           if (noticeBounds.bottom > noticeBounds.top && canvasBounds.bottom > canvasBounds.top) {
             const top = Math.max(0, noticeBounds.top - canvasBounds.top - 4)
             const bottom = Math.min(viewport.height, noticeBounds.bottom - canvasBounds.top + 4)

@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
+import android.graphics.Rect
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -16,6 +17,7 @@ import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
 import android.webkit.WebChromeClient
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -46,9 +48,8 @@ class MainActivity : Activity() {
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var webFullscreen = false
-    private var phoneWebFullscreen = false
-    private var phoneNativeFullscreen = false
     private var orientationBeforeFullscreen: Int? = null
+    private var gestureExclusionRects: List<Rect> = emptyList()
     private var lastInsetsCss: String = ""
     private var backInvokedCallback: Any? = null
     private var backInFlight: Boolean = false
@@ -100,7 +101,15 @@ class MainActivity : Activity() {
             ),
         )
 
+        rootLayout.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            // Rotation changes the physical edges after the fullscreen request.
+            applyImmersivePlayback()
+        }
+        var keyboardVisible = false
         ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { _, insets ->
+            val showingKeyboard = insets.isVisible(WindowInsetsCompat.Type.ime())
+            if (keyboardVisible && !showingKeyboard) rootLayout.post { applyImmersivePlayback() }
+            keyboardVisible = showingKeyboard
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
@@ -278,10 +287,10 @@ class MainActivity : Activity() {
 
     private fun configureEdgeToEdge() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        if (isPhone()) {
-            window.attributes = window.attributes.apply {
-                rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT
-            }
+        // Let Android rotate and scale the playback window as one transition.
+        // Jump-cut rotation plus a CSS scale produced two disconnected steps.
+        window.attributes = window.attributes.apply {
+            rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_ROTATE
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
@@ -309,6 +318,9 @@ class MainActivity : Activity() {
             loadWithOverviewMode = true
             textZoom = 100
         }
+        // Fullscreen is a latency-sensitive local action. Keep the session token
+        // check in the bridge so the WebView can skip its own loopback HTTP hop.
+        addJavascriptInterface(NativeWebBridge(server.sessionKey), "MuFlowNative")
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
@@ -374,6 +386,20 @@ class MainActivity : Activity() {
         }
     }
 
+    private inner class NativeWebBridge(private val sessionKey: String) {
+        @JavascriptInterface
+        fun setFullscreen(enabled: Boolean, token: String): Boolean {
+            if (token != sessionKey || isFinishing || isDestroyed) return false
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    webFullscreen = enabled
+                    updateFullscreenMode()
+                }
+            }
+            return true
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -408,7 +434,6 @@ class MainActivity : Activity() {
                 webFullscreen = action.payload.get("enabled")?.asBoolean ?: false
                 updateFullscreenMode()
             }
-            "fullscreen-orientation" -> requestNativeFullscreenOrientation()
             "open-url" -> {
                 val url = action.payload.get("url")?.asString ?: return
                 if (LocalProxyServer.isHttpUrl(url)) {
@@ -418,57 +443,74 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyImmersivePlayback()
+    }
+
     private fun updateFullscreenMode() {
-        if (webFullscreen && customView == null && isPhone()) {
-            if (!phoneWebFullscreen) {
-                phoneWebFullscreen = true
-                phoneNativeFullscreen = false
-                orientationBeforeFullscreen?.let {
-                    requestedOrientation = it
-                    orientationBeforeFullscreen = null
-                }
-                val controller = WindowInsetsControllerCompat(window, window.decorView)
-                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                controller.hide(WindowInsetsCompat.Type.systemBars())
+        // Web playback and a WebChromeClient custom view can overlap. Only the
+        // first entry saves the browsing orientation, and the last exit restores it.
+        val previousOrientation = orientationBeforeFullscreen
+        if (webFullscreen || customView != null) {
+            if (previousOrientation == null) {
+                orientationBeforeFullscreen = requestedOrientation
+                WindowInsetsControllerCompat(window, window.decorView).systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
-            return
-        }
-        if (phoneWebFullscreen) {
-            phoneWebFullscreen = false
-            phoneNativeFullscreen = false
-            orientationBeforeFullscreen?.let {
-                requestedOrientation = it
-                orientationBeforeFullscreen = null
-            }
-            val controller = WindowInsetsControllerCompat(window, window.decorView)
-            controller.show(WindowInsetsCompat.Type.systemBars())
-            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-        val enabled = webFullscreen || customView != null
-        val previousOrientation = orientationBeforeFullscreen
-        if (enabled == (previousOrientation != null)) return
-
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        if (enabled) {
-            orientationBeforeFullscreen = requestedOrientation
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
-            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            applyImmersivePlayback()
         } else if (previousOrientation != null) {
             orientationBeforeFullscreen = null
-            requestedOrientation = previousOrientation
+            if (gestureExclusionRects.isNotEmpty()) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    rootLayout.systemGestureExclusionRects = emptyList()
+                }
+                gestureExclusionRects = emptyList()
+            }
+            val controller = WindowInsetsControllerCompat(window, window.decorView)
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
             controller.show(WindowInsetsCompat.Type.systemBars())
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            requestedOrientation = previousOrientation
         }
     }
 
-    private fun requestNativeFullscreenOrientation() {
-        if (!phoneWebFullscreen || phoneNativeFullscreen || !webFullscreen || customView != null) return
-        phoneNativeFullscreen = true
-        orientationBeforeFullscreen = requestedOrientation
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
+    private fun applyImmersivePlayback() {
+        if (orientationBeforeFullscreen == null || isFinishing || isDestroyed) return
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        val systemBars = WindowInsetsCompat.Type.systemBars()
+        val insets = ViewCompat.getRootWindowInsets(rootLayout)
+        // isVisible(mask) is true only when every included bar is visible. If
+        // navigation is already hidden while the status bar remains visible,
+        // querying systemBars() alone would incorrectly skip the hide request.
+        val anySystemBarVisible = insets == null ||
+            insets.isVisible(WindowInsetsCompat.Type.statusBars()) ||
+            insets.isVisible(WindowInsetsCompat.Type.navigationBars())
+        if (anySystemBarVisible) {
+            controller.hide(systemBars)
+        }
+
+        // Give horizontal seeking priority over Back at the two side edges.
+        // Android retains mandatory navigation gestures and the hardware Back key.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val width = rootLayout.width
+            val height = rootLayout.height
+            if (width <= 0 || height <= 0) return
+            val density = resources.displayMetrics.density
+            val edge = (32 * density).toInt().coerceAtMost(width / 2)
+            val exclusionHeight = (200 * density).toInt().coerceAtMost(height)
+            val top = (height - exclusionHeight) / 2
+            val nextRects = listOf(
+                Rect(0, top, edge, top + exclusionHeight),
+                Rect(width - edge, top, width, top + exclusionHeight),
+            )
+            if (nextRects != gestureExclusionRects) {
+                rootLayout.systemGestureExclusionRects = nextRects
+                gestureExclusionRects = nextRects
+            }
+        }
     }
 
     private fun openExternalUrl(url: String) {

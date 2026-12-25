@@ -218,13 +218,6 @@ export async function installMobileBridge(): Promise<PandaBridge> {
         emitWindowState()
         return fullscreenRequest
       },
-      ...(cfg.platform === 'android' ? {
-        requestNativeFullscreenOrientation: async () => {
-          await fullscreenRequest.catch(() => {})
-          if (!windowState.fullscreen || !appliedFullscreen) return
-          await nativeAction('fullscreen-orientation', {})
-        },
-      } : {}),
       getState: async () => ({ ...windowState }),
       subscribe: listener => {
         windowListeners.add(listener)

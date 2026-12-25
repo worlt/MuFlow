@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { SPEEDS } from '../contract/constants'
-import { isPlayerRotated } from './player-coordinates'
 
 const HOLD_MS = 400
 const BOOST_HINT_MS = 500
@@ -12,7 +11,6 @@ type Contact = {
   pointer: number
   element: HTMLVideoElement
   bounds: DOMRect
-  rotated: boolean
   startedPaused: boolean
   x: number
   y: number
@@ -26,6 +24,7 @@ type Contact = {
 type Options = {
   video: RefObject<HTMLVideoElement | null>
   enabled: boolean
+  fullscreen: boolean
   idle: boolean
   onReveal(): void
   onHide(): void
@@ -33,7 +32,7 @@ type Options = {
   onSeek(position: number): void
 }
 
-export function usePlayerGestures({ video, enabled, idle, onReveal, onHide, onToggle, onSeek }: Options) {
+export function usePlayerGestures({ video, enabled, fullscreen, idle, onReveal, onHide, onToggle, onSeek }: Options) {
   const contact = useRef<Contact>(undefined)
   const lastTap = useRef<{ time: number; x: number; y: number; timer?: ReturnType<typeof setTimeout> }>(undefined)
   const [boostPhase, setBoostPhase] = useState<'idle' | 'hint' | 'sustained'>('idle')
@@ -44,8 +43,7 @@ export function usePlayerGestures({ video, enabled, idle, onReveal, onHide, onTo
     lastTap.current = undefined
   }
 
-  const cancel = () => {
-    clearTap()
+  const endContact = () => {
     const current = contact.current
     if (!current) return
     contact.current = undefined
@@ -55,6 +53,11 @@ export function usePlayerGestures({ video, enabled, idle, onReveal, onHide, onTo
       setBoostPhase('idle')
     }
     if (current.target !== undefined) setPreview(undefined)
+  }
+
+  const cancel = () => {
+    clearTap()
+    endContact()
   }
 
   useEffect(() => {
@@ -84,7 +87,7 @@ export function usePlayerGestures({ video, enabled, idle, onReveal, onHide, onTo
       element.removeEventListener('pause', onPause)
       element.removeEventListener('emptied', cancel)
     }
-  }, [enabled, video])
+  }, [enabled, fullscreen, video])
 
   const onPointerDown = (event: PointerEvent<HTMLVideoElement>) => {
     if (!enabled || !event.isPrimary || event.button !== 0) return
@@ -92,12 +95,12 @@ export function usePlayerGestures({ video, enabled, idle, onReveal, onHide, onTo
     clearTimeout(lastTap.current?.timer)
     const current: Contact = {
       element, pointer: event.pointerId, bounds: element.getBoundingClientRect(),
-      rotated: isPlayerRotated(element), startedPaused: element.paused,
+      startedPaused: element.paused,
       x: event.clientX, y: event.clientY, start: element.currentTime, time: Date.now(),
     }
     contact.current = current
     element.setPointerCapture(event.pointerId)
-    if (element.paused || element.playbackRate >= HOLD_RATE) return
+    if (!fullscreen || element.paused || element.playbackRate >= HOLD_RATE) return
     current.hold = setTimeout(() => {
       if (element.paused || element.ended || element.seeking || element.readyState < 2) return
       clearTap()
@@ -116,49 +119,54 @@ export function usePlayerGestures({ video, enabled, idle, onReveal, onHide, onTo
     const { clientX: x, clientY: y } = event
     if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return cancel()
     if (current.restoreRate !== undefined) return
-    const dx = current.rotated ? y - current.y : x - current.x
-    const dy = current.rotated ? current.x - x : y - current.y
+    const dx = x - current.x
+    const dy = y - current.y
     if (current.target === undefined) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < MOVE_THRESHOLD) return
-      if (Math.abs(dx) < Math.abs(dy) * 1.4 || !Number.isFinite(element.duration) || element.duration <= 0) return cancel()
+      if (!fullscreen || Math.abs(dx) < Math.abs(dy) * 1.4 || !Number.isFinite(element.duration) || element.duration <= 0) return cancel()
       clearTimeout(current.hold)
       clearTap()
     }
     // A full swipe covers at most two minutes, and never more than the clip itself.
-    const width = current.rotated ? bounds.height : bounds.width
-    const offset = Math.round(dx / width * Math.min(120, element.duration))
+    const offset = Math.round(dx / bounds.width * Math.min(120, element.duration))
     const position = Math.max(0, Math.min(current.start + offset, element.duration - 0.1))
     if (position === current.target) return
     current.target = position
     setPreview({ position, delta: Math.round(position - current.start) })
   }
 
-  const onPointerUp = (event: PointerEvent<HTMLVideoElement>) => {
-    const current = contact.current
-    if (!current || current.pointer !== event.pointerId) return
+  const onTap = (x: number, y: number, startedAt = Date.now()) => {
+    if (!enabled) return
     const previous = lastTap.current
-    cancel()
-    if (!enabled || current.restoreRate !== undefined) return
-    if (current.target !== undefined) {
-      if (current.target !== current.start) onSeek(current.target)
-      return
-    }
-    const now = Date.now()
-    if (now - current.time >= HOLD_MS) return
-    if (previous && now - previous.time < DOUBLE_TAP_MS && Math.hypot(previous.x - current.x, previous.y - current.y) < 44) {
+    clearTap()
+    if (previous && startedAt - previous.time < DOUBLE_TAP_MS && Math.hypot(previous.x - x, previous.y - y) < 44) {
       onToggle()
       return
     }
     if (idle) onReveal()
     lastTap.current = {
-      time: now, x: current.x, y: current.y,
+      time: Date.now(), x, y,
       timer: idle ? undefined : setTimeout(onHide, DOUBLE_TAP_MS),
     }
   }
 
+  const onPointerUp = (event: PointerEvent<HTMLVideoElement>) => {
+    const current = contact.current
+    if (!current || current.pointer !== event.pointerId) return
+    endContact()
+    if (!enabled || current.restoreRate !== undefined) return clearTap()
+    if (current.target !== undefined) {
+      if (current.target !== current.start) onSeek(current.target)
+      return
+    }
+    if (Date.now() - current.time >= HOLD_MS ||
+      Math.max(Math.abs(event.clientX - current.x), Math.abs(event.clientY - current.y)) >= MOVE_THRESHOLD) return clearTap()
+    onTap(current.x, current.y, current.time)
+  }
+
   return {
     boosting: boostPhase !== 'idle', showBoostHint: boostPhase === 'hint',
-    preview, holdRate: HOLD_RATE,
+    preview, holdRate: HOLD_RATE, onTap,
     handlers: {
       onPointerDown, onPointerMove, onPointerUp, onPointerCancel: cancel,
       onLostPointerCapture: () => { if (contact.current) cancel() },

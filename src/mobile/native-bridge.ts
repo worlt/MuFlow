@@ -17,6 +17,9 @@ export interface NativeHostConfig {
 declare global {
   interface Window {
     __PANDA_NATIVE__?: Partial<NativeHostConfig>
+    MuFlowNative?: {
+      setFullscreen(enabled: boolean, token: string): boolean
+    }
   }
 }
 
@@ -269,11 +272,18 @@ export async function storageWrite(key: string, value: string): Promise<void> {
   if (!res.ok) throw new Error(`Storage write failed (${res.status})`)
 }
 
-export async function nativeAction(name: 'fullscreen' | 'fullscreen-orientation' | 'open-url', payload: Record<string, unknown>): Promise<void> {
+export async function nativeAction(name: 'fullscreen' | 'open-url', payload: Record<string, unknown>): Promise<void> {
   const cfg = getNativeConfigSync()
   if (!cfg.token) {
     if (name === 'open-url' && typeof payload.url === 'string') window.open(payload.url, '_blank', 'noopener,noreferrer')
     return
+  }
+  if (name === 'fullscreen' && cfg.platform === 'android' && typeof window !== 'undefined') {
+    try {
+      if (window.MuFlowNative?.setFullscreen(Boolean(payload.enabled), cfg.token)) return
+    } catch {
+      // Older WebViews or a torn-down bridge continue through the authenticated proxy.
+    }
   }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 5000)
@@ -289,7 +299,7 @@ export async function nativeAction(name: 'fullscreen' | 'fullscreen-orientation'
     })
     if (!response.ok && name === 'fullscreen') throw new Error(extra.fullscreenFailed)
   } catch (error) {
-    if (name === 'fullscreen' || name === 'fullscreen-orientation') throw error
+    if (name === 'fullscreen') throw error
   } finally {
     clearTimeout(timer)
   }

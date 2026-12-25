@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type DependencyList, type ReactNode } from 'react'
+import { createContext, startTransition, useCallback, useContext, useEffect, useRef, useState, type DependencyList, type ReactNode } from 'react'
 import { Toast } from '@base-ui/react/toast'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import type { UserState } from '../contract/types'
@@ -33,7 +33,13 @@ export function UserProvider({ children }: { children: ReactNode }) {
     }
     const unsubscribe = window.panda.user.subscribe(next => {
       changed = true
-      if (active) { setState(next); setReady(true); setError(null) }
+      if (active) {
+        startTransition(() => {
+          setState(next)
+          setReady(true)
+          setError(null)
+        })
+      }
     })
     window.panda.user.get().then(next => {
       if (active) { if (!changed) setState(next); setReady(true); setError(null) }
@@ -43,7 +49,6 @@ export function UserProvider({ children }: { children: ReactNode }) {
   const dispatch = useCallback(async (action: StateAction) => {
     const next = await window.panda.user.dispatch(action)
     if (action.type === 'settings') playbackPreferences.defaultsSaved(action.patch)
-    setState(next)
     return next
   }, [])
   const reload = useCallback(() => { setError(null); setRevision(value => value + 1) }, [])

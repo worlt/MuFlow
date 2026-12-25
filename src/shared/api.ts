@@ -139,8 +139,6 @@ export interface PandaBridge {
     maximize(): Promise<void>
     close(): Promise<void>
     fullscreen(value: boolean): Promise<void>
-    /** Android phones hand layout back to the native rotation when a text field needs the system IME. */
-    requestNativeFullscreenOrientation?(): Promise<void>
     getState(): Promise<WindowState>
     subscribe(listener: (state: WindowState) => void): () => void
   }

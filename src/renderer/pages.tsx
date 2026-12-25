@@ -565,7 +565,7 @@ function channelQuerySearch(query: ChannelQuery) {
   return new URLSearchParams(Object.entries(query).filter(([key, value]) => Boolean(value) && !(key === 'sort' && value === 'hot')) as [string, string][]).toString()
 }
 
-export function ChannelPage({ type, params }: { type: MediaType; params: URLSearchParams }) {
+export const ChannelPage = memo(function ChannelPage({ type, params }: { type: MediaType; params: URLSearchParams }) {
   const result = useRemote(() => window.panda.data.filters(type), [type])
   const formFactor = useDeviceLayout(window.panda?.app.platform ?? 'win32')
   const paramsKey = params.toString()
@@ -587,7 +587,7 @@ export function ChannelPage({ type, params }: { type: MediaType; params: URLSear
     </header>}
     {result.error ? <ErrorState error={result.error} retry={result.reload} /> : result.data ? <><FilterRows filters={result.data} query={query} onChange={change} formFactor={formFactor} /><ChannelResults type={type} query={query} cacheKey={cacheKey} /></> : <SkeletonGrid />}
   </main>
-}
+})
 
 function Synopsis({ text, mobileItem }: { text: string; mobileItem?: Detail }) {
   const ref = useRef<HTMLParagraphElement>(null)
@@ -666,7 +666,8 @@ function EpisodeSection({ item, current }: { item: MediaItem; current?: number }
 
 export function MobileWatchPage({ id, initialEpisode, initialKey, startFullscreen }: { id: string; initialEpisode: number; initialKey?: string; startFullscreen: boolean }) {
   const [fullscreen, setFullscreen] = useState(startFullscreen)
-  const fullscreenView = useFullscreenLayout(fullscreen)
+  const fullscreenLayout = useFullscreenLayout(fullscreen)
+  const fullscreenView = fullscreenLayout.view
   const [episodesOpen, setEpisodesOpen] = useState(false)
   const episodesButton = useRef<HTMLButtonElement>(null)
   const formFactor = useDeviceLayout(window.panda.app.platform)
@@ -730,7 +731,7 @@ export function MobileWatchPage({ id, initialEpisode, initialKey, startFullscree
     else back('/')
   }
 
-  return <main className="mobile-watch" data-fullscreen={dataAttr(fullscreen)} data-fullscreen-view={dataAttr(fullscreenView)}>
+  return <main className="mobile-watch" data-fullscreen={dataAttr(fullscreen)} data-fullscreen-view={dataAttr(fullscreenView)} data-fullscreen-transition={dataAttr(fullscreenLayout.transitioning)}>
     <div className="mobile-watch__stage">
       <MediaImage src={item?.backdrop ?? item?.poster} className="mobile-watch__ambient" />
       <div className="mobile-watch__player">

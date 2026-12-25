@@ -20,12 +20,11 @@ import { MobilePlayerPicker } from './MobilePlayerPicker'
 import { DanmuOverlay } from './DanmuOverlay'
 import { AirPlayCasting, DlnaCasting } from './PlayerCasting'
 import { usePlayerGestures } from './player-gestures'
-import { playerPointerRatio } from './player-coordinates'
 import { useFullscreenLayout } from './fullscreen-layout'
 import { countBlockedDanmu } from './danmu-engine'
 import { errorText, useCatalogueRevision, useNotify, useRemote, useUser } from './state'
 import { back, dismissBackLayer, episodePath, go, useBackHandler } from './router'
-import { bufferedRanges, needsStartupSeek, playbackBuffer, playbackHistory, playbackProgress, qualityLevelIndex, resolutionQuality } from './player-model'
+import { bufferedRanges, needsStartupSeek, playbackBuffer, playbackHistory, playbackProgress, qualityLevelIndex, resolutionQuality, shouldRefreshPlayerClock } from './player-model'
 import { createFrameRateState, sampleFrameRate } from './playback-adaptation'
 import { playbackPreferences as sessionPreferences } from './playback-preferences'
 import { StartupWatchdog } from './startup-watchdog'
@@ -235,7 +234,6 @@ function PlayerMedia({
   const seekDragging = useRef(false)
   const seekDragFrame = useRef(0)
   const seekDragPending = useRef<{ ratio: number; position: number } | null>(null)
-  const inlinePress = useRef(false)
   const handoff = useRef<HTMLImageElement>(null)
   const handoffPending = useRef(false)
   const bridgeActive = useRef(false)
@@ -277,6 +275,7 @@ function PlayerMedia({
   const [airPlayFailed, setAirPlayFailed] = useState(false)
   const changeAirPlayAddress = useRef<(source: string, url?: string) => boolean>(undefined)
   const seekRevision = useRef(0)
+  const clockRenderAt = useRef(0)
   const pendingSwitch = useRef<AbortController | undefined>(undefined)
   const bufferScene = useRef<BufferScene>('playing')
   const playbackRules = useRef<PlaybackRuntimeRules | undefined>(undefined)
@@ -355,7 +354,8 @@ function PlayerMedia({
   const [danmuQuery, setDanmuQuery] = useState<{ keyword?: string; candidateId?: string; revision: number }>({ revision: 0 })
   const [cancelled, setCancelled] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
-  const fullscreenView = useFullscreenLayout(fullscreen, fullscreenLayout)
+  const fullscreenLayoutState = useFullscreenLayout(fullscreen, fullscreenLayout)
+  const fullscreenView = fullscreenLayoutState.view
   const [idle, setIdle] = useState(false)
   const [osd, setOsd] = useState<{ name: IconName; text: string } | null>(null)
   const [levels, setLevels] = useState<{ quality: Quality; index: number; bitrate: number }[]>([])
@@ -461,7 +461,6 @@ function PlayerMedia({
   const mobileWatch = embedded && mobile
   const mobileFullscreen = Boolean(mobileWatch && fullscreenView)
   const showExitFullscreen = fullscreen || mobileFullscreen
-  const activeFullscreenGestures = mobileFullscreen && fullscreen
   const appleMobile = isAppleMobile(platform)
   const danmuOptions = useMemo(() => ({
     opacity: danmuOpacity,
@@ -1061,8 +1060,11 @@ function PlayerMedia({
         return true
       }
       if (appleMobile && !Hls) changeAirPlayAddress.current = changeAddress
-      const refresh = () => {
+      const refresh = (skipIfRecent = false) => {
         if (!active || reattaching) return
+        const now = performance.now()
+        if (skipIfRecent && !shouldRefreshPlayerClock(clockRenderAt.current, now)) return
+        clockRenderAt.current = now
         const duration = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0
         if (handoffPending.current && !sourceStarted) return
         setTime({ position: v.currentTime || 0, duration, buffered: bufferedRanges(v.buffered, duration) })
@@ -1232,7 +1234,7 @@ function PlayerMedia({
         // Confirm forward progress on the decoded source before hiding the spinner.
         if (waitingAt !== undefined && sourceStarted && !v.paused && !v.seeking &&
           v.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && v.currentTime > waitingAt + 0.05) finishBuffering()
-        refresh()
+        refresh(true)
         const current = latest.current
         // The next episode's source is chosen before this one ends, so it starts without a wait.
         const following = nextEpisode(current.item, current.episode)
@@ -1457,32 +1459,19 @@ function PlayerMedia({
     clearTimeout(idleTimer.current)
     setIdle(true)
   }
+  const legacyTouch = mobile && typeof window.PointerEvent === 'undefined'
   const gestures = usePlayerGestures({
-    video, idle: hideControls, enabled: activeFullscreenGestures && ready && !casting && !danmuOpen && !panelOpen && !error,
+    video, idle: hideControls, fullscreen: mobileFullscreen,
+    // Ignore touches spanning a native rotation, including release after Back.
+    enabled: Boolean(mobileWatch && fullscreen === fullscreenView && ready && !casting && !danmuOpen && !panelOpen && !error),
     onToggle: play, onSeek: seekTo, onReveal: wake, onHide: hide,
   })
-  useEffect(() => {
-    if (!mobileFullscreen) return
-    const onFocus = (event: FocusEvent) => {
-      const target = event.target
-      if (!(target instanceof HTMLElement)) return
-      const inputType = target instanceof HTMLInputElement ? target.type : ''
-      const needsKeyboard = target.tagName === 'TEXTAREA' || target.isContentEditable ||
-        (target.tagName === 'INPUT' && ['text', 'search', 'email', 'url', 'tel', 'password'].includes(inputType))
-      if (needsKeyboard) void window.panda.window.requestNativeFullscreenOrientation?.().catch(() => {})
-    }
-    document.addEventListener('focusin', onFocus)
-    return () => document.removeEventListener('focusin', onFocus)
-  }, [mobileFullscreen])
-  const legacyTouch = mobile && typeof window.PointerEvent === 'undefined'
   const onVideoClick = (event: React.MouseEvent<HTMLVideoElement>) => {
-    // Releasing a fullscreen hold after Back can still synthesize a click on
-    // the same video element, now inline. Only accept a tap begun inline.
-    const inlineTap = inlinePress.current || event.detail === 0
-    inlinePress.current = false
     if (danmuOpen) setDanmuOpen(false)
     else if (!mobile) play()
-    else if ((legacyTouch || (inlineTap && mini)) && !casting && !busy && !error) {
+    // Pointer-enabled WebViews already handled the tap on pointerup.
+    else if (legacyTouch && !busy) gestures.onTap(event.clientX, event.clientY)
+    else if (event.detail === 0 && !casting && !busy && !error) {
       if (hideControls) wake()
       else hide()
     }
@@ -1490,7 +1479,8 @@ function PlayerMedia({
   const position = gestures.preview?.position ?? dragPosition ?? time.position
 
   const ratio = (event: React.MouseEvent<HTMLElement>) => {
-    return clamp(playerPointerRatio(event.currentTarget, event.clientX, event.clientY))
+    const bounds = event.currentTarget.getBoundingClientRect()
+    return bounds.width ? clamp((event.clientX - bounds.left) / bounds.width) : 0
   }
   const Shell = embedded ? 'div' : 'main'
   const danmuPanel = danmuOpen ? <div className="danmu-pop" role="region" aria-label={extra.danmuSettings} data-embedded={dataAttr(embedded)} data-fullscreen={dataAttr(fullscreenView)}>
@@ -1604,8 +1594,7 @@ function PlayerMedia({
     data-choosing-episode={dataAttr(mobile && panelOpen)} data-gesturing={dataAttr(mobile && (gestures.boosting || gestures.preview || dragPosition !== null))}
     onPointerDown={mobile ? undefined : wake} onFocus={wake} onKeyDown={wake}>
     <video className="player__video" ref={video} playsInline preload="auto" crossOrigin="anonymous" poster={embedded ? undefined : (item.backdrop ?? undefined)}
-      onPointerDownCapture={() => { inlinePress.current = mini }}
-      {...(activeFullscreenGestures ? gestures.handlers : {})} onContextMenu={mobile ? event => event.preventDefault() : undefined}
+      {...(mobileWatch && !legacyTouch ? gestures.handlers : {})} onContextMenu={mobile ? event => event.preventDefault() : undefined}
       onClick={onVideoClick} onDoubleClick={mobile ? undefined : toggleFullscreen} />
     <img className="player__handoff" ref={handoff} alt="" aria-hidden="true" />
     {mobileError && <MediaImage className="player__error-art" src={item.backdrop ?? item.poster} />}
