@@ -156,18 +156,25 @@ Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo
 - Release APK and debug test APK are in `.tmp/packages/`. The release APK remains unsigned because no release keystore is present. The debug APK is the installed test build. Android version remains `1.2.16` / code `16` because this task did not request a release-version change.
 - The iOS/iPadOS and TV devices were not operated. The shared iOS/iPadOS UI compiled through the mobile bundle, and TV code passed its Android build checks.
 
-## Mobile and tablet UI visual polish, 2026-12-25
+## Mobile and tablet UI visual polish and hero carousel, 2026-12-25
 
 - Audited all 17 phone and tablet screens (Home, Channel, Search sheet/results, Watch/Detail, Episode sheet, Library Favorites/History, Settings, Route management dialog) and refined `src/renderer/styles/mobile.css` while keeping desktop CSS untouched (all rules scoped under `.app[data-mobile]` / `:root[data-mobile]`).
-- Key refinements:
+- Key UI refinements:
   - Optically centered the play triangle inside circular play badges (`.m-hero__play`, `.card__play--center`, `.player__bigplay`) and refined frosted-glass play badge + discreet corner remove button proportions on Continue Watching and History cards.
   - Balanced the Tablet Settings two-column layout (`播放` + `数据` in column 1, `关于` spanning column 2) to eliminate the empty bottom-left void, and fixed phone `上游项目（PandaTV）更新检查` single-character orphan wrapping.
   - Improved top search pill surface contrast on dark pages, aligned poster bottom status/score baselines, centered phone cast strip items, added subtle hairline section separation in search discovery, refined Route Settings dialog spacing/buttons, aligned episode sheet header controls, tightened tablet watch episode range tabs, highlighted active tablet channel sort tab, and kept 44px touch targets on search Best Match buttons.
-- Verified with `npm.cmd run typecheck`, `git diff --check`, `npm.cmd run build:mobile`, `npm.cmd run sync:mobile:android` (276 assets), `npm.cmd run sync:mobile:ios` (276 assets), Android `testDebugUnitTest lintRelease assembleDebug`, Playwright mobile E2E in installed Chrome (82 passed including phone search layout check; 5 WebKit-only skipped; 2 pre-existing unrelated tests failed for iOS `routes.add` and startup `api.github.com` requests), and real-device verification on the user-authorized connected Android phone (`app.muflow.mobile` installed and verified across Home, Channel, Me, and Settings).
-- No signing, GitHub push, Release publication, or upstream update check was performed.
+- Home banner dots and swipe carousel redesign (`src/renderer/pages.tsx`, `src/renderer/styles/mobile.css`):
+  - Replaced the horizontal progress-pill active dot with pure round dots (`.m-hero__dot::before`: `5px` translucent inactive, `7px` bright white active with subtle glow) while preserving the reduced-motion / `.hero__timer` autoplay animation contract.
+  - Replaced the stiff 14px drag jitter + opacity cross-fade with `MobileHero`, a seamless infinite horizontal slide track (`[cloneLast, ...items, cloneFirst]`) with 1:1 finger-following `translate3d` drag, vertical-scroll yield, velocity/distance commit, smooth deceleration (`380ms cubic-bezier(0.22, 1, 0.36, 1)`), and directional caption glide. Desktop `Hero` remains untouched.
+- Verification and builds:
+  - `npm.cmd run typecheck`, `git diff --check`, `npm.cmd run build:mobile`, `npm.cmd run sync:mobile:android` (276 assets), `npm.cmd run sync:mobile:ios` (276 assets), and focused Playwright mobile E2E in installed Chrome passed (including `mobile carousel respects reduced motion`, `phone search keeps recent terms`, and `tablet home`).
+  - Built and installed the Android debug APK (`app.muflow.mobile`) on the user-authorized connected Android phone (`ZXDMIBT4D66D9DGI`), and verified round banner dots and smooth horizontal swipe switching via real-device screenshots.
+  - Committed as `cbf8173` on `codex/package-ios-unsigned-20261224`, pushed to `muflow` (`worlt/MuFlow`), and ran GitHub Actions `ios-unsigned.yml` (run `51731189023`, succeeded in 2m0s on `macos-26`).
+  - Downloaded `.tmp/ios-unsigned/run-51731189023/MuFlow-iOS-1.2.16-unsigned.ipa` (7,373,918 bytes) and verified SHA-256 `8a5aab4813c6a6a7ec63d1087ac29dcea2603e23bb19a569682fde392c0fc10f`.
+- No signing, Release publication, or upstream update check was performed.
 
 ## Latest continuation prompt
 
 ```text
-Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md, then inspect Git status. Mobile and tablet UI polish is applied in src/renderer/styles/mobile.css, synced to Android and iOS web assets, and installed as a debug build on the user's connected Android phone. Preserve existing working-tree changes. Do not modify ReelNest, sign, publish a Release, or check upstream updates unless explicitly requested. Resume the next requested MuFlow task.
+Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md, then inspect Git status. Mobile/tablet UI polish and the smooth swipe hero carousel with round pagination dots are committed on codex/package-ios-unsigned-20261224 (cbf8173), installed on the user's connected Android phone, and packaged as an unsigned universal IPA via GitHub Actions run 51731189023 (.tmp/ios-unsigned/run-51731189023/MuFlow-iOS-1.2.16-unsigned.ipa). Preserve existing working-tree changes. Do not modify ReelNest, connect a real device, sign, publish a Release, or check upstream updates unless explicitly requested. Resume the next requested MuFlow task.
 ```
