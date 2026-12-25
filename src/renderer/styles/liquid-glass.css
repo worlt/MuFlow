@@ -25,79 +25,87 @@
     --c-fill-2: rgb(255 255 255 / 0.14);
     --c-fill-3: rgb(255 255 255 / 0.22);
 
-    /* Crystal-clear Liquid Glass optical tints */
-    --lg-chrome: rgb(20 25 36 / 0.28);
+    /* Crystal-clear Liquid Glass optical tints (ultra-low haze, water-like clarity) */
+    --lg-chrome: rgb(10 14 22 / 0.1);
     --lg-chrome-solid: rgb(20 23 30 / 0.95);
-    --lg-topbar: rgb(16 20 30 / 0.36);
-    --lg-surface: rgb(255 255 255 / 0.055);
-    --lg-sheet: rgb(18 22 32 / 0.6);
+    --lg-topbar: rgb(10 14 22 / 0.14);
+    --lg-surface: rgb(255 255 255 / 0.045);
+    --lg-sheet: rgb(14 18 28 / 0.42);
     --lg-sheet-solid: rgb(22 25 33 / 0.96);
-    --lg-orb: rgb(255 255 255 / 0.16);
+    --lg-orb: rgb(255 255 255 / 0.05);
     --lg-orb-solid: rgb(20 24 32 / 0.78);
     --lg-lens-bg: linear-gradient(
-      170deg,
-      rgb(255 255 255 / 0.32) 0%,
-      rgb(148 242 200 / 0.2) 52%,
-      rgb(255 255 255 / 0.08) 100%
+      180deg,
+      rgb(255 255 255 / 0.2) 0%,
+      rgb(255 255 255 / 0.03) 26%,
+      rgb(122 225 177 / 0.05) 68%,
+      rgb(255 255 255 / 0.12) 100%
     );
 
-    /* Single-pass GPU optical blur presets (high saturation + luminous lift) */
-    --lg-blur-chrome: blur(18px) saturate(2.15) brightness(1.16);
-    --lg-blur-sheet: blur(24px) saturate(1.9) brightness(1.08);
-    --lg-blur-orb: blur(14px) saturate(1.9) brightness(1.14);
+    /* Low-radius, high-vibrancy optical glass presets (crystal lens, not milky frost) */
+    --lg-blur-chrome: blur(7px) saturate(2.35) contrast(1.06) brightness(1.12);
+    --lg-blur-sheet: blur(14px) saturate(2.1) contrast(1.04) brightness(1.06);
+    --lg-blur-orb: blur(5px) saturate(2.2) contrast(1.06) brightness(1.14);
 
-    /* Crystal liquid sheen gradients */
+    /* Edge-only liquid specular sheen (center stays 100% crystal clear) */
     --lg-sheen: linear-gradient(
-      175deg,
-      rgb(255 255 255 / 0.24) 0%,
-      rgb(255 255 255 / 0.06) 34%,
-      rgb(255 255 255 / 0.01) 68%,
+      180deg,
+      rgb(255 255 255 / 0.22) 0%,
+      rgb(255 255 255 / 0.035) 18%,
+      rgb(255 255 255 / 0) 48%,
+      rgb(255 255 255 / 0) 82%,
       rgb(255 255 255 / 0.09) 100%
     );
     --lg-sheen-soft: linear-gradient(
-      165deg,
-      rgb(255 255 255 / 0.12) 0%,
-      rgb(255 255 255 / 0.03) 42%,
-      rgb(255 255 255 / 0) 100%
+      180deg,
+      rgb(255 255 255 / 0.11) 0%,
+      rgb(255 255 255 / 0.02) 24%,
+      rgb(255 255 255 / 0) 65%,
+      rgb(255 255 255 / 0.04) 100%
     );
     --lg-sheen-orb: linear-gradient(
-      148deg,
-      rgb(255 255 255 / 0.44) 0%,
-      rgb(255 255 255 / 0.1) 44%,
-      rgb(255 255 255 / 0) 68%,
-      rgb(255 255 255 / 0.14) 100%
+      152deg,
+      rgb(255 255 255 / 0.34) 0%,
+      rgb(255 255 255 / 0.05) 26%,
+      rgb(255 255 255 / 0) 56%,
+      rgb(255 255 255 / 0) 78%,
+      rgb(255 255 255 / 0.16) 100%
     );
 
-    /* Crisp Fresnel specular catch-light rims */
+    /* Multi-layer 3D Fresnel glass thickness & specular catch-light rims */
     --lg-rim-chrome:
-      inset 0 1px 0.5px rgb(255 255 255 / 0.52),
-      inset 0 -0.75px 0.5px rgb(255 255 255 / 0.18),
-      inset 0 0 0 0.75px rgb(255 255 255 / 0.24);
+      inset 0 1.25px 0.5px rgb(255 255 255 / 0.72),
+      inset 0 3px 8px -4px rgb(255 255 255 / 0.24),
+      inset 0 -1px 1px rgb(255 255 255 / 0.28),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.34);
     --lg-rim-surface:
-      inset 0 1px 0 rgb(255 255 255 / 0.2),
-      inset 0 0 0 1px rgb(255 255 255 / 0.1);
+      inset 0 1px 0 rgb(255 255 255 / 0.26),
+      inset 0 -0.5px 0 rgb(255 255 255 / 0.08),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.13);
     --lg-rim-pill:
-      inset 0 1px 0 rgb(255 255 255 / 0.3),
-      inset 0 0 0 0.75px rgb(255 255 255 / 0.16);
+      inset 0 1px 0 rgb(255 255 255 / 0.42),
+      inset 0 -0.75px 0 rgb(255 255 255 / 0.14),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.22);
     --lg-rim-orb:
-      inset 0 1.25px 0.5px rgb(255 255 255 / 0.58),
-      inset 0 -1px 1px rgb(0 0 0 / 0.2),
-      inset 0 0 0 0.75px rgb(255 255 255 / 0.32);
+      inset 0 1.5px 0.75px rgb(255 255 255 / 0.78),
+      inset 0 -1.25px 1.25px rgb(255 255 255 / 0.26),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.44);
     --lg-rim-accent:
-      inset 0 1px 0.5px rgb(255 255 255 / 0.58),
-      inset 0 -0.5px 0.5px rgb(122 225 177 / 0.24),
-      inset 0 0 0 0.75px rgb(255 255 255 / 0.26);
+      inset 0 1.25px 0.75px rgb(255 255 255 / 0.74),
+      inset 0 -1px 1px rgb(138 248 200 / 0.34),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.38),
+      inset 0 0 10px rgb(255 255 255 / 0.06);
 
     /* Grounding float shadows */
     --lg-shadow-float:
-      0 14px 34px -10px rgb(0 0 0 / 0.56),
-      0 3px 10px rgb(0 0 0 / 0.28);
+      0 14px 34px -10px rgb(0 0 0 / 0.5),
+      0 2px 10px rgb(0 0 0 / 0.22);
     --lg-shadow-card:
-      0 10px 26px -14px rgb(0 0 0 / 0.48),
-      0 2px 6px rgb(0 0 0 / 0.2);
+      0 10px 26px -14px rgb(0 0 0 / 0.46),
+      0 2px 6px rgb(0 0 0 / 0.18);
     --lg-shadow-orb:
-      0 8px 22px rgb(0 0 0 / 0.4),
-      0 2px 6px rgb(0 0 0 / 0.22);
+      0 8px 22px rgb(0 0 0 / 0.34),
+      0 2px 6px rgb(0 0 0 / 0.18);
   }
 
   /* Restore hardware-accelerated optical blur tokens on modern Android WebView
@@ -126,13 +134,9 @@
   }
 
   /* Let full-color posters shine directly through the floating crystal dock
-     instead of dimming them with an opaque black bottom gradient. */
+     with zero dark scrim dimming them. */
   :root[data-mobile][data-liquid-glass][data-bottom-nav] .app[data-mobile] .scroll--page::after {
-    background: linear-gradient(
-      transparent 0%,
-      rgb(var(--ink-rgb) / 0.06) 65%,
-      rgb(var(--ink-rgb) / 0.18) 100%
-    );
+    background: transparent;
   }
 }
 
@@ -173,24 +177,24 @@
     box-shadow: 0 0 10px rgb(var(--bamboo-rgb) / 0.55);
   }
 
-  /* Crystal Search Capsule (no nested backdrop-filter inside scrolled topbar
-     so scrolling stays single-pass 60/120fps) */
+  /* Crystal Search Capsule (clear sculpted glass rim, no nested backdrop-filter
+     while topbar is scrolled so scrolling stays single-pass 60/120fps) */
   :root[data-mobile][data-liquid-glass] .app[data-mobile] .topbar .field {
-    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.11);
+    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.045);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.3),
-      inset 0 -1px 0 rgb(0 0 0 / 0.14),
-      inset 0 0 0 0.75px rgb(255 255 255 / 0.18),
-      0 4px 14px -6px rgb(0 0 0 / 0.32);
+      inset 0 1px 0 rgb(255 255 255 / 0.44),
+      inset 0 -0.75px 0 rgb(255 255 255 / 0.14),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.22),
+      0 4px 14px -6px rgb(0 0 0 / 0.28);
   }
 
   :root[data-mobile][data-liquid-glass] .app[data-mobile] .topbar .field:focus-within {
-    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.15);
+    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.08);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.38),
-      inset 0 0 0 1px rgb(var(--bamboo-rgb) / 0.62),
+      inset 0 1px 0 rgb(255 255 255 / 0.5),
+      inset 0 0 0 1px rgb(var(--bamboo-rgb) / 0.68),
       0 0 0 3px rgb(var(--bamboo-rgb) / 0.14),
-      0 6px 18px -6px rgb(0 0 0 / 0.36);
+      0 6px 18px -6px rgb(0 0 0 / 0.32);
   }
 
   /* ── Floating Crystal Liquid Glass Bottom Dock + Fast GPU Gliding Lens ── */
@@ -240,22 +244,28 @@
   :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav__item {
     position: relative;
     z-index: 1;
-    color: rgb(246 248 252 / 0.78);
+    color: rgb(250 252 255 / 0.88);
     background: transparent;
     box-shadow: none;
-    text-shadow: 0 1px 3px rgb(0 0 0 / 0.55);
+    text-shadow:
+      0 1px 3px rgb(0 0 0 / 0.78),
+      0 0 8px rgb(0 0 0 / 0.35);
     transition:
       color 140ms var(--ease-out),
       transform 110ms var(--ease-out);
   }
 
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav__item .icon {
+    filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.65));
+  }
+
   :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav__item[aria-current='page'] {
-    color: #b4f7d8;
+    color: #bdfae0;
     background: transparent;
     box-shadow: none;
     text-shadow:
-      0 1px 4px rgb(0 0 0 / 0.6),
-      0 0 12px rgb(var(--bamboo-rgb) / 0.42);
+      0 1px 4px rgb(0 0 0 / 0.75),
+      0 0 12px rgb(var(--bamboo-rgb) / 0.5);
   }
 
   :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav__item:active {
@@ -277,8 +287,8 @@
 
   :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile][data-form-factor='tablet'] .tablet-rail {
     background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.12) 0%, rgb(255 255 255 / 0.03) 45%, transparent 100%),
-      rgb(18 23 34 / 0.44);
+      linear-gradient(180deg, rgb(255 255 255 / 0.14) 0%, rgb(255 255 255 / 0.02) 22%, transparent 100%),
+      rgb(12 16 24 / 0.2);
     -webkit-backdrop-filter: var(--lg-blur-chrome);
     backdrop-filter: var(--lg-blur-chrome);
   }
@@ -322,7 +332,7 @@
     backdrop-filter: var(--lg-blur-orb);
   }
 
-  /* Subtle frosted glass capsule behind the round hero dots (preserves full touch hit height) */
+  /* Crystal-clear glass capsule behind the round hero dots (preserves full touch hit height) */
   :root[data-mobile][data-liquid-glass] .app[data-mobile] .m-hero__dots {
     padding-inline: 6px;
   }
@@ -334,18 +344,19 @@
     height: 16px;
     pointer-events: none;
     content: '';
-    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.12);
+    background: var(--lg-sheen-soft), rgb(10 14 22 / 0.1);
     border-radius: var(--r-full);
     box-shadow:
-      inset 0 0.75px 0 rgb(255 255 255 / 0.38),
-      inset 0 0 0 0.5px rgb(255 255 255 / 0.2),
-      0 2px 10px rgb(0 0 0 / 0.28);
+      inset 0 1px 0 rgb(255 255 255 / 0.56),
+      inset 0 -0.75px 0 rgb(255 255 255 / 0.2),
+      inset 0 0 0 0.65px rgb(255 255 255 / 0.28),
+      0 2px 10px rgb(0 0 0 / 0.22);
     transform: translateY(-50%);
   }
 
   :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .m-hero__dots::before {
-    -webkit-backdrop-filter: blur(12px) saturate(1.7);
-    backdrop-filter: blur(12px) saturate(1.7);
+    -webkit-backdrop-filter: blur(5px) saturate(2.1) brightness(1.1);
+    backdrop-filter: blur(5px) saturate(2.1) brightness(1.1);
   }
 
   /* ── Media Cards & Play Orbs (No per-card backdrop-filter for locked 120fps scroll) ── */
@@ -543,9 +554,9 @@
 
   /* Phone full-screen search sheet: translucent crystal backdrop over the page */
   :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile][data-form-factor='phone'] .topbar .search__panel {
-    background: var(--lg-sheen-soft), rgb(11 15 24 / 0.66);
-    border-top-color: rgb(255 255 255 / 0.2);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18);
+    background: var(--lg-sheen-soft), rgb(10 14 22 / 0.48);
+    border-top-color: rgb(255 255 255 / 0.24);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.24);
     -webkit-backdrop-filter: var(--lg-blur-sheet);
     backdrop-filter: var(--lg-blur-sheet);
   }
