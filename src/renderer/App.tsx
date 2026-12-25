@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ErrorInfo, type MouseEvent, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { MediaItem, MediaType } from '../contract/types'
 import { SCROLLED_PX, SEARCH_QUERY_MAX } from '../contract/constants'
@@ -12,6 +12,7 @@ import { back, go, handleBack, onRouteLeave, searchPath, searchTerm, submitSearc
 import { pageMemory, pageMemoryKey } from './page-memory'
 import { ChannelPage, DetailPage, HomePage, LibraryPage, mediaTypes, PersonPage, MobileWatchPage, RecoveryPage, SearchPage, SettingsPage } from './pages'
 import { isMobilePlatform, useDeviceLayout, type FormFactor } from './device'
+import { LiquidGlassDefs } from './liquid-glass'
 const Player = lazy(() => import('./Player'))
 
 function WindowControls({ state }: { state: WindowState }) {
@@ -256,7 +257,14 @@ function BottomNav({ path }: { path: string }) {
     { href: '#/me', label: t.nav.me, icon: 'user', active: path.startsWith('/me') },
     { href: '#/settings', label: t.nav.settings, icon: 'settings', active: path === '/settings' },
   ]
-  return <nav className="bottom-nav" aria-label={extra.bottomNav}>
+  const activeIndex = tabs.findIndex(tab => tab.active)
+  return <nav
+    className="bottom-nav"
+    aria-label={extra.bottomNav}
+    data-has-active={activeIndex >= 0 ? 'true' : 'false'}
+    style={{ '--active-index': Math.max(0, activeIndex) } as CSSProperties}
+  >
+    <span className="bottom-nav__lens" aria-hidden="true" />
     {tabs.map(tab => <a className="bottom-nav__item" key={tab.href} href={tab.href} aria-current={tab.active ? 'page' : undefined}>
       <Icon name={tab.icon} />
       <span className="bottom-nav__label">{tab.label}</span>
@@ -498,6 +506,7 @@ function AppContent() {
   else page = <main className="page"><EmptyState text={extra.pageNotFound}><a className="btn" href="#/">{t.nav.home}</a></EmptyState></main>
   const fullStage = (Boolean(playing) || mobileWatch) && user.ready && !user.error
   return <div className="app" data-platform={platform} data-mobile={dataAttr(mobile)} data-form-factor={formFactor} data-fullscreen={dataAttr(windowState.fullscreen)} data-topbar={hidePhoneTopbar ? 'none' : showTabs ? 'tabs' : undefined}>
+    <LiquidGlassDefs active={mobile} platform={platform} />
     {formFactor === 'tablet' && !mobileWatch && <TabletRail path={route.path} />}
     {!playing && !mobileWatch && !hidePhoneTopbar && <Topbar path={route.path} query={searchQuery} routeKey={route.key} scrolled={scrolled} hidden={showTabs && !phoneSearchActive && topbarHidden} formFactor={formFactor} onSearchOpenChange={setPhoneSearchOpen} />}
     {fullStage ? page : <PageScroll pageKey={scrollKey} onScroll={handlePageScroll}>{page}</PageScroll>}
