@@ -338,7 +338,8 @@ function ContinueShelf({ history }: { history: HistoryEntry[] }) {
   const byId = new Map(result.data?.map(item => [item.id, item]))
   const visible = entries.filter(entry => byId.has(entry.id))
   if (!visible.length) return null
-  return <Shelf title={t.home.continue} wide more="/me/history">{visible.map(entry => <ContinueCard item={byId.get(entry.id)!} history={entry} key={entry.id} />)}</Shelf>
+  const mobile = isMobilePlatform(window.panda?.app.platform)
+  return <Shelf title={t.home.continue} wide more="/me/history">{visible.map(entry => <ContinueCard item={byId.get(entry.id)!} history={entry} key={entry.id} showOverlay={!mobile} />)}</Shelf>
 }
 
 export const HomePage = memo(function HomePage() {
@@ -1119,7 +1120,21 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
     {!tablet && <header className="page__head"><h1 className="page__title">{t.settings.title}</h1></header>}
     <div className="settings__body">
     <PlaybackSettings mobile={mobile} />
-    <section className="setgroup">
+    {mobile && <section className="setgroup setgroup--appearance">
+      <h2 className="setgroup__label"><Icon name="eye" size="sm" />{extra.appearance}</h2>
+      <div className="setrow">
+        <div className="setrow__info">
+          <span className="setrow__label">{extra.liquidGlass}</span>
+          <span className="setrow__hint">{extra.liquidGlassHint}</span>
+        </div>
+        <button type="button" role="switch" className="switch" aria-label={extra.liquidGlass}
+          aria-checked={state.settings.liquidGlass !== false} data-checked={dataAttr(state.settings.liquidGlass !== false)}
+          onClick={() => void dispatch({ type: 'settings', patch: { liquidGlass: !(state.settings.liquidGlass !== false) } }).catch(error => notify(errorText(error)))}>
+          <span className="switch__thumb" />
+        </button>
+      </div>
+    </section>}
+    <section className="setgroup setgroup--data">
       <h2 className="setgroup__label">{mobile && <Icon name="history" size="sm" />}{t.settings.data}</h2>
       <div className="setrow">
         <span className="setrow__label">{mobile ? extra.watchHistory : t.settings.clearHistory}</span>
@@ -1130,7 +1145,7 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
         <button className="btn btn--sm" aria-label={mobile ? t.settings.clearSearches : undefined} onClick={() => void clear('search')}>{t.action.clear}</button>
       </div>
     </section>
-    <section className="setgroup"><h2 className="setgroup__label">{mobile && <Icon name="info" size="sm" />}{t.settings.about}</h2><div className="about"><img className="about__mark" src={muflowLogo} alt="" /><div><div className="about__name">{mobile ? 'MuFlow' : t.app.name}</div>{info.data && <div className="about__version">{fmt(t.app.version, { v: info.data.version })}</div>}</div><button className="btn btn--sm" disabled={checking || downloading || installing} onClick={() => void check()}>{checking ? extra.updateChecking : t.settings.checkUpdate}</button></div>
+    <section className="setgroup setgroup--about"><h2 className="setgroup__label">{mobile && <Icon name="info" size="sm" />}{t.settings.about}</h2><div className="about"><img className="about__mark" src={muflowLogo} alt="" /><div><div className="about__name">{mobile ? 'MuFlow' : t.app.name}</div>{info.data && <div className="about__version">{fmt(t.app.version, { v: info.data.version })}</div>}</div><button className="btn btn--sm" disabled={checking || downloading || installing} onClick={() => void check()}>{checking ? extra.updateChecking : t.settings.checkUpdate}</button></div>
       <div role="status">{update && <div className="setrow setrow--update">
         <div className="setrow__info">
           <span className="setrow__label">{update.message}</span>

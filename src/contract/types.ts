@@ -242,6 +242,8 @@ export interface Settings {
   appUpdateAutoCheck: boolean
   /** Check the adopted upstream baseline when the app starts. */
   upstreamUpdateAutoCheck: boolean
+  /** Enable Liquid Glass UI material on mobile and tablet. */
+  liquidGlass?: boolean
 }
 
 export interface UserState {

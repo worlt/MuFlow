@@ -283,6 +283,9 @@ export const extra = {
   reviewsUnavailable: '当前没有可直接使用的免配置评论服务',
   reviewsFailed: '普通评论暂时不可用，播放和弹幕不受影响',
   reviewsEmpty: '暂时没有可显示的普通评论',
+  appearance: '外观',
+  liquidGlass: '液态玻璃 UI',
+  liquidGlassHint: '通透玻璃与光泽质感，开启或关闭实时生效',
 } as const
 
 export const dataCopy = {

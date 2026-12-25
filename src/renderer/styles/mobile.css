@@ -2497,14 +2497,19 @@
       grid-row: 1;
     }
 
-    .app[data-mobile][data-form-factor='tablet'] .settings__body .setgroup:nth-child(2) {
+    .app[data-mobile][data-form-factor='tablet'] .settings__body .setgroup--appearance {
       grid-column: 1;
       grid-row: 2;
     }
 
-    .app[data-mobile][data-form-factor='tablet'] .settings__body .setgroup:nth-child(3) {
+    .app[data-mobile][data-form-factor='tablet'] .settings__body .setgroup--data {
+      grid-column: 1;
+      grid-row: 3;
+    }
+
+    .app[data-mobile][data-form-factor='tablet'] .settings__body .setgroup--about {
       grid-column: 2;
-      grid-row: 1 / span 2;
+      grid-row: 1 / span 3;
     }
   }
 

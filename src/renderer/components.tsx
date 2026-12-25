@@ -126,7 +126,7 @@ export function HistoryRemoveButton({ history, label, compact = false }: { histo
   return compact ? <Tip label={t.action.remove}>{button}</Tip> : button
 }
 
-export function ContinueCard({ item, history }: { item: MediaItem; history: HistoryEntry }) {
+export function ContinueCard({ item, history, showOverlay = true }: { item: MediaItem; history: HistoryEntry; showOverlay?: boolean }) {
   const progress = progressText(item, history)
   const mobile = isMobilePlatform(window.panda?.app.platform)
   return <div className="card card--wide" data-id={item.id}>
@@ -136,7 +136,7 @@ export function ContinueCard({ item, history }: { item: MediaItem; history: Hist
       </div>
       <div className="card__title" title={item.title}>{item.title}</div>{progress && <div className="card__sub">{mobile ? progress.replace(' · ', ' ') : progress}</div>}
     </a>
-    <div className="card__over"><span className="card__play card__play--center" aria-hidden="true"><Icon name="play" /></span><HistoryRemoveButton history={history} compact label={`${t.action.remove} ${item.title}`} /></div>
+    {showOverlay && <div className="card__over"><span className="card__play card__play--center" aria-hidden="true"><Icon name="play" /></span><HistoryRemoveButton history={history} compact label={`${t.action.remove} ${item.title}`} /></div>}
   </div>
 }
 

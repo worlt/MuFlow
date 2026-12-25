@@ -1,16 +1,17 @@
 /* ════════════════════════════════════════════════════════════════════
    MuFlow · Liquid Glass Material System (Android Phone/Tablet & iPad/iPhone)
-   Strictly scoped under :root[data-mobile] / .app[data-mobile] so desktop
-   styling remains completely untouched.
+   Strictly scoped under :root[data-mobile][data-liquid-glass] so:
+     1. Desktop styling remains completely untouched.
+     2. Toggling "液态玻璃 UI" off in Settings reverts 100% cleanly in 1 frame
+        with zero layout shift, zero restart, and zero residual overrides.
 
-   Three-tier progressive enhancement driven by :root[data-glass]:
-     - solid   : Legacy WebView (< Chrome 90) or reduced-transparency / contrast
-     - blur    : Universal optical frosted glass (iOS/iPadOS WKWebView, Android 90+)
-     - refract : Chromium >= 110 live SVG feDisplacementMap edge refraction
+   Two hardware-friendly tiers driven by :root[data-glass]:
+     - solid : Legacy WebView (< Chrome 90) or reduced-transparency / contrast
+     - blur  : Single-pass GPU optical glass (iOS/iPadOS WKWebView 15+, Android 90+)
    ════════════════════════════════════════════════════════════════════ */
 
 @layer tokens {
-  :root[data-mobile] {
+  :root[data-mobile][data-liquid-glass] {
     --ink-950: #090b10;
     --ink-900: #131720;
     --ink-850: #1b202b;
@@ -18,128 +19,130 @@
     --ink-700: #343b4c;
     --ink-rgb: 9 11 16;
 
-    --c-line: rgb(255 255 255 / 0.1);
-    --c-line-2: rgb(255 255 255 / 0.18);
-    --c-fill: rgb(255 255 255 / 0.075);
-    --c-fill-2: rgb(255 255 255 / 0.13);
-    --c-fill-3: rgb(255 255 255 / 0.21);
+    --c-line: rgb(255 255 255 / 0.11);
+    --c-line-2: rgb(255 255 255 / 0.2);
+    --c-fill: rgb(255 255 255 / 0.08);
+    --c-fill-2: rgb(255 255 255 / 0.14);
+    --c-fill-3: rgb(255 255 255 / 0.22);
 
-    /* Liquid Glass optical surface tints */
-    --lg-chrome: rgb(20 25 35 / 0.52);
+    /* Crystal-clear Liquid Glass optical tints */
+    --lg-chrome: rgb(20 25 36 / 0.28);
     --lg-chrome-solid: rgb(20 23 30 / 0.95);
-    --lg-surface: rgb(22 26 35 / 0.72);
-    --lg-sheet: rgb(20 24 32 / 0.76);
+    --lg-topbar: rgb(16 20 30 / 0.36);
+    --lg-surface: rgb(255 255 255 / 0.055);
+    --lg-sheet: rgb(18 22 32 / 0.6);
     --lg-sheet-solid: rgb(22 25 33 / 0.96);
-    --lg-orb: rgb(24 29 40 / 0.42);
-    --lg-orb-solid: rgb(20 24 32 / 0.8);
+    --lg-orb: rgb(255 255 255 / 0.16);
+    --lg-orb-solid: rgb(20 24 32 / 0.78);
     --lg-lens-bg: linear-gradient(
-      165deg,
-      rgb(255 255 255 / 0.25) 0%,
-      rgb(122 225 177 / 0.2) 48%,
-      rgb(122 225 177 / 0.11) 100%
+      170deg,
+      rgb(255 255 255 / 0.32) 0%,
+      rgb(148 242 200 / 0.2) 52%,
+      rgb(255 255 255 / 0.08) 100%
     );
 
-    /* Optical blur presets */
-    --lg-blur-chrome: blur(26px) saturate(2) brightness(1.1);
-    --lg-blur-sheet: blur(28px) saturate(1.85) brightness(1.06);
-    --lg-blur-orb: blur(16px) saturate(1.85) brightness(1.1);
-    --lg-blur-pill: blur(18px) saturate(1.75) brightness(1.06);
+    /* Single-pass GPU optical blur presets (high saturation + luminous lift) */
+    --lg-blur-chrome: blur(18px) saturate(2.15) brightness(1.16);
+    --lg-blur-sheet: blur(24px) saturate(1.9) brightness(1.08);
+    --lg-blur-orb: blur(14px) saturate(1.9) brightness(1.14);
 
-    /* Diagonal liquid sheen gradients */
+    /* Crystal liquid sheen gradients */
     --lg-sheen: linear-gradient(
-      155deg,
-      rgb(255 255 255 / 0.15) 0%,
-      rgb(255 255 255 / 0.04) 36%,
-      rgb(255 255 255 / 0) 64%,
-      rgb(154 234 198 / 0.05) 100%
+      175deg,
+      rgb(255 255 255 / 0.24) 0%,
+      rgb(255 255 255 / 0.06) 34%,
+      rgb(255 255 255 / 0.01) 68%,
+      rgb(255 255 255 / 0.09) 100%
     );
     --lg-sheen-soft: linear-gradient(
-      160deg,
-      rgb(255 255 255 / 0.085) 0%,
-      rgb(255 255 255 / 0.02) 40%,
+      165deg,
+      rgb(255 255 255 / 0.12) 0%,
+      rgb(255 255 255 / 0.03) 42%,
       rgb(255 255 255 / 0) 100%
     );
     --lg-sheen-orb: linear-gradient(
       148deg,
-      rgb(255 255 255 / 0.34) 0%,
-      rgb(255 255 255 / 0.07) 44%,
+      rgb(255 255 255 / 0.44) 0%,
+      rgb(255 255 255 / 0.1) 44%,
       rgb(255 255 255 / 0) 68%,
-      rgb(122 225 177 / 0.12) 100%
+      rgb(255 255 255 / 0.14) 100%
     );
 
-    /* Fresnel specular catch-light rims */
+    /* Crisp Fresnel specular catch-light rims */
     --lg-rim-chrome:
-      inset 0 1px 0.5px rgb(255 255 255 / 0.34),
-      inset 0 -1px 0.5px rgb(255 255 255 / 0.09),
-      inset 0 0 0 0.75px rgb(255 255 255 / 0.16);
+      inset 0 1px 0.5px rgb(255 255 255 / 0.52),
+      inset 0 -0.75px 0.5px rgb(255 255 255 / 0.18),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.24);
     --lg-rim-surface:
-      inset 0 1px 0 rgb(255 255 255 / 0.16),
-      inset 0 0 0 1px rgb(255 255 255 / 0.08);
+      inset 0 1px 0 rgb(255 255 255 / 0.2),
+      inset 0 0 0 1px rgb(255 255 255 / 0.1);
     --lg-rim-pill:
-      inset 0 1px 0 rgb(255 255 255 / 0.24),
-      inset 0 0 0 0.75px rgb(255 255 255 / 0.13);
+      inset 0 1px 0 rgb(255 255 255 / 0.3),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.16);
     --lg-rim-orb:
-      inset 0 1.25px 0.5px rgb(255 255 255 / 0.48),
-      inset 0 -1px 1px rgb(0 0 0 / 0.24),
-      inset 0 0 0 0.75px rgb(255 255 255 / 0.26);
+      inset 0 1.25px 0.5px rgb(255 255 255 / 0.58),
+      inset 0 -1px 1px rgb(0 0 0 / 0.2),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.32);
     --lg-rim-accent:
-      inset 0 1px 0.5px rgb(255 255 255 / 0.4),
-      inset 0 -0.5px 0.5px rgb(122 225 177 / 0.2),
-      inset 0 0 0 0.75px rgb(122 225 177 / 0.4);
+      inset 0 1px 0.5px rgb(255 255 255 / 0.58),
+      inset 0 -0.5px 0.5px rgb(122 225 177 / 0.24),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.26);
 
     /* Grounding float shadows */
     --lg-shadow-float:
-      0 18px 42px -12px rgb(0 0 0 / 0.66),
-      0 4px 14px rgb(0 0 0 / 0.34);
+      0 14px 34px -10px rgb(0 0 0 / 0.56),
+      0 3px 10px rgb(0 0 0 / 0.28);
     --lg-shadow-card:
-      0 12px 30px -16px rgb(0 0 0 / 0.56),
-      0 2px 6px rgb(0 0 0 / 0.24);
+      0 10px 26px -14px rgb(0 0 0 / 0.48),
+      0 2px 6px rgb(0 0 0 / 0.2);
     --lg-shadow-orb:
-      0 8px 24px rgb(0 0 0 / 0.46),
-      0 2px 6px rgb(0 0 0 / 0.26);
-
-    /* Spring curve for liquid pill morphing */
-    --lg-ease-spring: cubic-bezier(0.22, 1.12, 0.36, 1);
+      0 8px 22px rgb(0 0 0 / 0.4),
+      0 2px 6px rgb(0 0 0 / 0.22);
   }
 
   /* Restore hardware-accelerated optical blur tokens on modern Android WebView
-     when capability detection enables blur/refract. */
-  :root[data-mobile][data-glass='blur'] .app[data-mobile][data-platform='android'],
-  :root[data-mobile][data-glass='refract'] .app[data-mobile][data-platform='android'] {
-    --blur-soft: var(--lg-blur-pill);
+     when Liquid Glass is enabled and capability detection selects blur. */
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile][data-platform='android'] {
+    --blur-soft: var(--lg-blur-orb);
     --blur-glass: var(--lg-blur-chrome);
   }
 }
 
 @layer layout {
-  /* Subtle studio light field behind the obsidian canvas so floating glass
+  /* Hide the gliding dock lens completely when Liquid Glass is turned off so
+     standard mobile.css active pill styling renders cleanly. */
+  .app[data-mobile] .bottom-nav__lens {
+    display: none;
+  }
+
+  /* Subtle studio light field behind the obsidian canvas so floating crystal
      chrome and translucent panels catch natural tonal depth. */
-  .app[data-mobile] {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] {
     background:
-      radial-gradient(125% 52% at 50% -14%, rgb(122 225 177 / 0.115) 0%, transparent 58%),
-      radial-gradient(80% 42% at 92% 10%, rgb(126 172 240 / 0.085) 0%, transparent 62%),
-      radial-gradient(70% 34% at 10% 96%, rgb(122 225 177 / 0.05) 0%, transparent 64%),
+      radial-gradient(125% 52% at 50% -14%, rgb(122 225 177 / 0.13) 0%, transparent 58%),
+      radial-gradient(80% 42% at 92% 10%, rgb(126 172 240 / 0.095) 0%, transparent 62%),
+      radial-gradient(70% 34% at 10% 96%, rgb(122 225 177 / 0.055) 0%, transparent 64%),
       var(--c-bg);
   }
 
-  /* Keep the bottom fade gentle so scrolling posters visibly shimmer and
-     refract through the floating Liquid Glass navigation dock. */
-  :root[data-bottom-nav] .app[data-mobile] .scroll--page::after {
+  /* Let full-color posters shine directly through the floating crystal dock
+     instead of dimming them with an opaque black bottom gradient. */
+  :root[data-mobile][data-liquid-glass][data-bottom-nav] .app[data-mobile] .scroll--page::after {
     background: linear-gradient(
       transparent 0%,
-      rgb(var(--ink-rgb) / 0.22) 55%,
-      rgb(var(--ink-rgb) / 0.5) 100%
+      rgb(var(--ink-rgb) / 0.06) 65%,
+      rgb(var(--ink-rgb) / 0.18) 100%
     );
   }
 }
 
 @layer components {
-  /* ── Topbar: Transparent at rest, Liquid Glass strip while scrolled ── */
-  .app[data-mobile] .topbar::before {
+  /* ── Topbar: Transparent at rest, crystal Liquid Glass strip while scrolled ── */
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .topbar::before {
     background: linear-gradient(
       to bottom,
-      rgb(var(--ink-rgb) / 0.72) 0%,
-      rgb(var(--ink-rgb) / 0.24) 68%,
+      rgb(var(--ink-rgb) / 0.62) 0%,
+      rgb(var(--ink-rgb) / 0.18) 68%,
       transparent 100%
     );
     border-bottom: 1px solid transparent;
@@ -149,77 +152,68 @@
       box-shadow var(--dur-2) var(--ease-out);
   }
 
-  .app[data-mobile] .topbar[data-scrolled]::before {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .topbar[data-scrolled]::before {
     background: var(--lg-sheen-soft), var(--lg-chrome-solid);
-    border-bottom-color: rgb(255 255 255 / 0.13);
+    border-bottom-color: rgb(255 255 255 / 0.2);
     box-shadow:
-      inset 0 -1px 0 rgb(255 255 255 / 0.06),
-      0 10px 28px -12px rgb(0 0 0 / 0.54);
+      inset 0 -1px 0 rgb(255 255 255 / 0.08),
+      0 8px 24px -10px rgb(0 0 0 / 0.46);
   }
 
-  :root[data-mobile][data-glass='blur'] .app[data-mobile] .topbar[data-scrolled]::before,
-  :root[data-mobile][data-glass='refract'] .app[data-mobile] .topbar[data-scrolled]::before {
-    background: var(--lg-sheen-soft), var(--lg-chrome);
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .topbar[data-scrolled]::before {
+    background: var(--lg-sheen-soft), var(--lg-topbar);
     -webkit-backdrop-filter: var(--lg-blur-chrome);
     backdrop-filter: var(--lg-blur-chrome);
   }
 
   /* Luminous active channel indicator under top tabs */
-  .app[data-mobile] .nav__indicator {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .nav__indicator {
     height: 3px;
     background: linear-gradient(90deg, #98f0c8, var(--c-accent));
     box-shadow: 0 0 10px rgb(var(--bamboo-rgb) / 0.55);
   }
 
-  /* Recessed Liquid Glass Search Capsule */
-  .app[data-mobile] .topbar .field {
-    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.085);
+  /* Crystal Search Capsule (no nested backdrop-filter inside scrolled topbar
+     so scrolling stays single-pass 60/120fps) */
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .topbar .field {
+    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.11);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.19),
-      inset 0 -1px 0 rgb(0 0 0 / 0.18),
-      inset 0 0 0 0.75px rgb(255 255 255 / 0.13),
-      0 4px 14px -6px rgb(0 0 0 / 0.36);
+      inset 0 1px 0 rgb(255 255 255 / 0.3),
+      inset 0 -1px 0 rgb(0 0 0 / 0.14),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.18),
+      0 4px 14px -6px rgb(0 0 0 / 0.32);
   }
 
-  :root[data-mobile][data-glass='blur'] .app[data-mobile] .topbar .field,
-  :root[data-mobile][data-glass='refract'] .app[data-mobile] .topbar .field {
-    -webkit-backdrop-filter: var(--lg-blur-pill);
-    backdrop-filter: var(--lg-blur-pill);
-  }
-
-  .app[data-mobile] .topbar .field:focus-within {
-    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.125);
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .topbar .field:focus-within {
+    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.15);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.26),
-      inset 0 0 0 1px rgb(var(--bamboo-rgb) / 0.58),
-      0 0 0 3px rgb(var(--bamboo-rgb) / 0.12),
-      0 6px 18px -6px rgb(0 0 0 / 0.42);
+      inset 0 1px 0 rgb(255 255 255 / 0.38),
+      inset 0 0 0 1px rgb(var(--bamboo-rgb) / 0.62),
+      0 0 0 3px rgb(var(--bamboo-rgb) / 0.14),
+      0 6px 18px -6px rgb(0 0 0 / 0.36);
   }
 
-  /* ── Floating Liquid Glass Bottom Dock + Gliding Active Lens ── */
-  .app[data-mobile] .bottom-nav {
+  /* ── Floating Crystal Liquid Glass Bottom Dock + Fast GPU Gliding Lens ── */
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav {
     gap: 0;
     padding: 4px 5px;
     isolation: isolate;
     overflow: hidden;
+    contain: layout style;
+    transform: translateZ(0);
     background: var(--lg-sheen), var(--lg-chrome-solid);
     box-shadow: var(--lg-rim-chrome), var(--lg-shadow-float);
   }
 
-  :root[data-mobile][data-glass='blur'] .app[data-mobile] .bottom-nav {
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .bottom-nav {
     background: var(--lg-sheen), var(--lg-chrome);
     -webkit-backdrop-filter: var(--lg-blur-chrome);
     backdrop-filter: var(--lg-blur-chrome);
   }
 
-  :root[data-mobile][data-glass='refract'] .app[data-mobile] .bottom-nav {
-    background: var(--lg-sheen), var(--lg-chrome);
-    -webkit-backdrop-filter: var(--lg-blur-chrome);
-    backdrop-filter: blur(22px) saturate(2) brightness(1.1) url(#muflow-lg-dock);
-  }
-
-  /* Gliding specular glass capsule tracking the active tab */
-  .app[data-mobile] .bottom-nav__lens {
+  /* Gliding translucent crystal capsule tracking the active tab on compositor thread */
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav__lens {
+    display: block;
     position: absolute;
     top: 4px;
     bottom: 4px;
@@ -231,469 +225,434 @@
     border-radius: var(--r-full);
     box-shadow:
       var(--lg-rim-accent),
-      0 4px 14px -4px rgb(122 225 177 / 0.28);
+      0 4px 12px -4px rgb(0 0 0 / 0.34);
     transform: translate3d(calc(var(--active-index, 0) * 100%), 0, 0);
     transition:
-      transform 340ms var(--lg-ease-spring),
-      opacity var(--dur-2) var(--ease-out);
+      transform 210ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 160ms var(--ease-out);
     will-change: transform;
   }
 
-  .app[data-mobile] .bottom-nav[data-has-active='false'] .bottom-nav__lens {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav[data-has-active='false'] .bottom-nav__lens {
     opacity: 0;
   }
 
-  .app[data-mobile] .bottom-nav__item {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav__item {
     position: relative;
     z-index: 1;
+    color: rgb(246 248 252 / 0.78);
     background: transparent;
     box-shadow: none;
+    text-shadow: 0 1px 3px rgb(0 0 0 / 0.55);
     transition:
-      color var(--dur-2) var(--ease-out),
-      transform var(--dur-1) var(--ease-out),
-      opacity var(--dur-1);
+      color 140ms var(--ease-out),
+      transform 110ms var(--ease-out);
   }
 
-  .app[data-mobile] .bottom-nav__item[aria-current='page'] {
-    color: #9bf0c9;
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav__item[aria-current='page'] {
+    color: #b4f7d8;
     background: transparent;
     box-shadow: none;
-    text-shadow: 0 0 14px rgb(var(--bamboo-rgb) / 0.35);
+    text-shadow:
+      0 1px 4px rgb(0 0 0 / 0.6),
+      0 0 12px rgb(var(--bamboo-rgb) / 0.42);
   }
 
-  .app[data-mobile] .bottom-nav__item:active {
-    transform: scale(0.93);
-    opacity: 0.85;
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav__item:active {
+    transform: scale(0.94);
   }
 
-  /* ── Tablet Liquid Glass Navigation Rail ── */
-  .app[data-mobile][data-form-factor='tablet'] .tablet-rail {
+  /* ── Tablet Crystal Liquid Glass Navigation Rail ── */
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='tablet'] .tablet-rail {
+    contain: layout style;
+    transform: translateZ(0);
     background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.065) 0%, rgb(255 255 255 / 0.015) 45%, transparent 100%),
+      linear-gradient(180deg, rgb(255 255 255 / 0.1) 0%, rgb(255 255 255 / 0.025) 45%, transparent 100%),
       rgb(16 19 26 / 0.86);
-    border-right: 1px solid rgb(255 255 255 / 0.11);
+    border-right: 1px solid rgb(255 255 255 / 0.16);
     box-shadow:
-      inset -1px 0 0 rgb(255 255 255 / 0.04),
-      10px 0 28px -14px rgb(0 0 0 / 0.56);
+      inset -1px 0 0 rgb(255 255 255 / 0.06),
+      10px 0 28px -14px rgb(0 0 0 / 0.52);
   }
 
-  :root[data-mobile][data-glass='blur'] .app[data-mobile][data-form-factor='tablet'] .tablet-rail,
-  :root[data-mobile][data-glass='refract'] .app[data-mobile][data-form-factor='tablet'] .tablet-rail {
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile][data-form-factor='tablet'] .tablet-rail {
     background:
-      linear-gradient(180deg, rgb(255 255 255 / 0.075) 0%, rgb(255 255 255 / 0.02) 45%, transparent 100%),
-      rgb(17 21 29 / 0.68);
+      linear-gradient(180deg, rgb(255 255 255 / 0.12) 0%, rgb(255 255 255 / 0.03) 45%, transparent 100%),
+      rgb(18 23 34 / 0.44);
     -webkit-backdrop-filter: var(--lg-blur-chrome);
     backdrop-filter: var(--lg-blur-chrome);
   }
 
-  .app[data-mobile][data-form-factor='tablet'] .tablet-rail__item {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='tablet'] .tablet-rail__item {
     border-radius: 16px;
     transition:
-      background-color var(--dur-2) var(--ease-out),
-      box-shadow var(--dur-2) var(--ease-out),
-      color var(--dur-2) var(--ease-out),
-      transform var(--dur-1) var(--ease-out);
+      background-color 160ms var(--ease-out),
+      box-shadow 160ms var(--ease-out),
+      color 160ms var(--ease-out),
+      transform 110ms var(--ease-out);
   }
 
-  .app[data-mobile][data-form-factor='tablet'] .tablet-rail__item[aria-current] {
-    color: #9bf0c9;
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='tablet'] .tablet-rail__item[aria-current] {
+    color: #b4f7d8;
     background: var(--lg-lens-bg);
     box-shadow:
       var(--lg-rim-accent),
-      0 6px 18px -6px rgb(122 225 177 / 0.25);
+      0 6px 18px -6px rgb(122 225 177 / 0.28);
   }
 
-  /* ── Hero Carousel: Specular Glass Frame + Convex Play Lens + Frosted Dot Pill ── */
-  .app[data-mobile] .m-hero__card {
+  /* ── Hero Carousel: Specular Glass Frame + Crystal Play Lens + Frosted Dot Pill ── */
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .m-hero__card {
     box-shadow: var(--lg-shadow-float);
   }
 
-  .app[data-mobile] .m-hero__card::after {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .m-hero__card::after {
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.26),
-      inset 0 0 0 1px rgb(255 255 255 / 0.12);
+      inset 0 1px 0 rgb(255 255 255 / 0.34),
+      inset 0 0 0 1px rgb(255 255 255 / 0.14);
   }
 
-  .app[data-mobile] .m-hero__play {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .m-hero__play {
     background: var(--lg-sheen-orb), var(--lg-orb-solid);
     box-shadow: var(--lg-rim-orb), var(--lg-shadow-orb);
   }
 
-  :root[data-mobile][data-glass='blur'] .app[data-mobile] .m-hero__play {
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .m-hero__play {
     background: var(--lg-sheen-orb), var(--lg-orb);
     -webkit-backdrop-filter: var(--lg-blur-orb);
     backdrop-filter: var(--lg-blur-orb);
   }
 
-  :root[data-mobile][data-glass='refract'] .app[data-mobile] .m-hero__play {
-    background: var(--lg-sheen-orb), var(--lg-orb);
-    -webkit-backdrop-filter: var(--lg-blur-orb);
-    backdrop-filter: blur(12px) saturate(1.85) brightness(1.08) url(#muflow-lg-orb);
-  }
-
   /* Subtle frosted glass capsule behind the round hero dots (preserves full touch hit height) */
-  .app[data-mobile] .m-hero__dots {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .m-hero__dots {
     padding-inline: 6px;
   }
 
-  .app[data-mobile] .m-hero__dots::before {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .m-hero__dots::before {
     position: absolute;
     inset: 50% 0 auto;
     z-index: -1;
     height: 16px;
     pointer-events: none;
     content: '';
-    background: var(--lg-sheen-soft), rgb(14 18 26 / 0.52);
+    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.12);
     border-radius: var(--r-full);
     box-shadow:
-      inset 0 0.75px 0 rgb(255 255 255 / 0.24),
-      inset 0 0 0 0.5px rgb(255 255 255 / 0.12),
+      inset 0 0.75px 0 rgb(255 255 255 / 0.38),
+      inset 0 0 0 0.5px rgb(255 255 255 / 0.2),
       0 2px 10px rgb(0 0 0 / 0.28);
     transform: translateY(-50%);
   }
 
-  :root[data-mobile][data-glass='blur'] .app[data-mobile] .m-hero__dots::before,
-  :root[data-mobile][data-glass='refract'] .app[data-mobile] .m-hero__dots::before {
-    -webkit-backdrop-filter: blur(12px) saturate(1.5);
-    backdrop-filter: blur(12px) saturate(1.5);
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .m-hero__dots::before {
+    -webkit-backdrop-filter: blur(12px) saturate(1.7);
+    backdrop-filter: blur(12px) saturate(1.7);
   }
 
-  /* ── Media Cards & Play Orbs ── */
-  .app[data-mobile] .card__media {
-    box-shadow: 0 8px 20px -12px rgb(0 0 0 / 0.62);
-  }
-
-  .app[data-mobile] .card__media::before {
+  /* ── Media Cards & Play Orbs (No per-card backdrop-filter for locked 120fps scroll) ── */
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .card__media::before {
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.18),
-      inset 0 0 0 0.75px rgb(255 255 255 / 0.09);
+      inset 0 1px 0 rgb(255 255 255 / 0.22),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.1);
   }
 
-  .app[data-mobile] .card__play--center {
-    background: var(--lg-sheen-orb), var(--lg-orb-solid);
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .card__play--center {
+    background: var(--lg-sheen-orb), rgb(20 25 36 / 0.54);
     box-shadow: var(--lg-rim-orb), var(--lg-shadow-orb);
   }
 
-  :root[data-mobile][data-glass='blur'] .app[data-mobile] .card__play--center {
-    background: var(--lg-sheen-orb), var(--lg-orb);
-    -webkit-backdrop-filter: var(--lg-blur-orb);
-    backdrop-filter: var(--lg-blur-orb);
-  }
-
-  :root[data-mobile][data-glass='refract'] .app[data-mobile] .card__play--center {
-    background: var(--lg-sheen-orb), var(--lg-orb);
-    -webkit-backdrop-filter: var(--lg-blur-orb);
-    backdrop-filter: blur(10px) saturate(1.8) brightness(1.08) url(#muflow-lg-orb);
-  }
-
-  .app[data-mobile] .card__remove .icon {
-    background: rgb(16 20 28 / 0.62);
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .card__remove .icon {
+    background: rgb(16 20 28 / 0.58);
     box-shadow:
-      inset 0 0.75px 0 rgb(255 255 255 / 0.28),
-      inset 0 0 0 0.75px rgb(255 255 255 / 0.14),
-      0 2px 8px rgb(0 0 0 / 0.36);
+      inset 0 0.75px 0 rgb(255 255 255 / 0.34),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.16),
+      0 2px 8px rgb(0 0 0 / 0.34);
   }
 
-  .app[data-mobile] .card__score,
-  .app[data-mobile] .card__media .tag {
-    background: rgb(12 16 24 / 0.68);
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .card__score,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .card__media .tag {
+    background: rgb(12 16 24 / 0.56);
     box-shadow:
-      inset 0 0.75px 0 rgb(255 255 255 / 0.2),
-      inset 0 0 0 0.5px rgb(255 255 255 / 0.12);
+      inset 0 0.75px 0 rgb(255 255 255 / 0.26),
+      inset 0 0 0 0.5px rgb(255 255 255 / 0.14);
     border-radius: 6px;
   }
 
-  .app[data-mobile] .card--wide .card__progress > i {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .card--wide .card__progress > i {
     background: linear-gradient(90deg, #5fd39f, #98f0c8);
     box-shadow: 0 0 8px rgb(var(--bamboo-rgb) / 0.45);
   }
 
-  /* ── Elevated Glass Surface Panels (Cards, Rank Boards, Settings, Filters) ── */
-  .app[data-mobile][data-form-factor='phone'] .m-rank__card,
-  .app[data-mobile][data-form-factor='tablet'] .m-hero-side,
-  .app[data-mobile] .feature,
-  .app[data-mobile] .settings__body .setgroup,
-  .app[data-mobile][data-form-factor='tablet'] .filters,
-  .app[data-mobile] .review-status > .setrow,
-  .app[data-mobile] .review-status__item,
-  .app[data-mobile] :is(.search-warning, .library-failures) {
+  /* ── Elevated Crystal Glass Surface Panels (Cards, Rank Boards, Settings, Filters) ── */
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='phone'] .m-rank__card,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='tablet'] .m-hero-side,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .feature,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .settings__body .setgroup,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='tablet'] .filters,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .review-status > .setrow,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .review-status__item,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] :is(.search-warning, .library-failures) {
     background: var(--lg-sheen-soft), var(--lg-surface);
     border: 0;
     box-shadow: var(--lg-rim-surface), var(--lg-shadow-card);
   }
 
   /* Phone segmented sort bar */
-  .app[data-mobile][data-form-factor='phone'] .filters__row--sort .filters__chips {
-    background: var(--lg-sheen-soft), rgb(20 24 33 / 0.76);
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='phone'] .filters__row--sort .filters__chips {
+    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.065);
     border: 0;
     border-radius: var(--r-full);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.12),
-      inset 0 0 0 1px rgb(255 255 255 / 0.08);
+      inset 0 1px 0 rgb(255 255 255 / 0.18),
+      inset 0 0 0 1px rgb(255 255 255 / 0.1);
   }
 
-  .app[data-mobile][data-form-factor='phone'] .filters__row--sort .chip {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='phone'] .filters__row--sort .chip {
     border-radius: var(--r-full);
   }
 
-  .app[data-mobile][data-form-factor='phone'] .filters__row--sort .chip[aria-pressed='true'] {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='phone'] .filters__row--sort .chip[aria-pressed='true'] {
     color: var(--paper-50);
-    background: linear-gradient(160deg, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.09));
+    background: linear-gradient(165deg, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0.11));
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.3),
-      inset 0 0 0 0.75px rgb(255 255 255 / 0.16),
-      0 4px 12px -4px rgb(0 0 0 / 0.42);
+      inset 0 1px 0 rgb(255 255 255 / 0.44),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.22),
+      0 4px 12px -4px rgb(0 0 0 / 0.36);
   }
 
   /* Active jade glass pills across rank tabs, filters, search tabs & episode ranges */
-  .app[data-mobile][data-form-factor='phone'] .m-rank__tab[data-active],
-  .app[data-mobile][data-form-factor='tablet'] .filters .chip[aria-pressed='true'],
-  .app[data-mobile][data-form-factor='phone'] .filters__row:not(.filters__row--sort) .filters__chips .chip[aria-pressed='true'],
-  .app[data-mobile][data-form-factor='phone'] .m-search-tabs .tabs__tab[data-active],
-  .app[data-mobile] .eps-ranges__tab[data-active] {
-    color: #9bf0c9;
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='phone'] .m-rank__tab[data-active],
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='tablet'] .filters .chip[aria-pressed='true'],
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='phone'] .filters__row:not(.filters__row--sort) .filters__chips .chip[aria-pressed='true'],
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='phone'] .m-search-tabs .tabs__tab[data-active],
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .eps-ranges__tab[data-active] {
+    color: #b4f7d8;
     background: var(--lg-lens-bg) padding-box;
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), inset 0 0 0 0.75px rgb(122 225 177 / 0.32);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.34), inset 0 0 0 0.75px rgb(122 225 177 / 0.36);
   }
 
   /* Search recent chips */
-  .app[data-mobile] .search__chips .chip {
-    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.075);
-    box-shadow: var(--lg-rim-pill);
-  }
-
-  /* ── Tactile Liquid Glass Buttons, Pills & Switches ── */
-  .app[data-mobile] .settings__body :is(.select, .btn--sm),
-  .app[data-mobile] .watch-fav,
-  .app[data-mobile][data-form-factor='phone'] .feature__actions .btn:not(.btn--primary),
-  :root[data-mobile] .route-settings__actions .btn--ghost {
-    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.085);
-    box-shadow: var(--lg-rim-pill);
-  }
-
-  .app[data-mobile] .watch-fav[data-favorited],
-  .app[data-mobile] .settings__body .about .btn--sm {
-    color: #9bf0c9;
-    background: var(--lg-lens-bg);
-    box-shadow: var(--lg-rim-accent);
-  }
-
-  .app[data-mobile][data-form-factor='phone'] .feature__actions .btn--primary,
-  .app[data-mobile] .settings__body .btn--sm.btn--primary,
-  :root[data-mobile] .route-settings__header .btn--primary,
-  .app[data-mobile] .player__recovery .btn--primary {
-    color: #08120e;
-    background: linear-gradient(160deg, #9cf1ca 0%, #72dca9 60%, #59c892 100%);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.5),
-      0 6px 18px -6px rgb(122 225 177 / 0.48);
-  }
-
-  .app[data-mobile] .watch-summary__toggle {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .search__chips .chip {
     background: var(--lg-sheen-soft), rgb(255 255 255 / 0.09);
     box-shadow: var(--lg-rim-pill);
   }
 
-  .app[data-mobile] .watch-head .credits,
-  .app[data-mobile] .episode-strip .eplist__item,
-  .app[data-mobile] .watch-eps .ep,
-  .app[data-mobile] .episode-picker__body .ep {
-    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.075);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 0 0 0.75px rgb(255 255 255 / 0.07);
+  /* ── Tactile Liquid Glass Buttons, Pills & Switches ── */
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .settings__body :is(.select, .btn--sm),
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .watch-fav,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='phone'] .feature__actions .btn:not(.btn--primary),
+  :root[data-mobile][data-liquid-glass] .route-settings__actions .btn--ghost {
+    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.1);
+    box-shadow: var(--lg-rim-pill);
   }
 
-  .app[data-mobile] .watch-eps .ep[data-current],
-  .app[data-mobile] .episode-picker__body .ep[data-current] {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .watch-fav[data-favorited],
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .settings__body .about .btn--sm {
+    color: #b4f7d8;
+    background: var(--lg-lens-bg);
+    box-shadow: var(--lg-rim-accent);
+  }
+
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='phone'] .feature__actions .btn--primary,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .settings__body .btn--sm.btn--primary,
+  :root[data-mobile][data-liquid-glass] .route-settings__header .btn--primary,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .player__recovery .btn--primary {
     color: #08120e;
-    background: linear-gradient(155deg, #9df2cb 0%, #72dca9 100%);
+    background: linear-gradient(160deg, #a6f5d1 0%, #72dca9 60%, #59c892 100%);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.48),
+      inset 0 1px 0 rgb(255 255 255 / 0.56),
+      0 6px 18px -6px rgb(122 225 177 / 0.48);
+  }
+
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .watch-summary__toggle {
+    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.11);
+    box-shadow: var(--lg-rim-pill);
+  }
+
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .watch-head .credits,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .episode-strip .eplist__item,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .watch-eps .ep,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .episode-picker__body .ep {
+    background: var(--lg-sheen-soft), rgb(255 255 255 / 0.085);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 0 0 0.75px rgb(255 255 255 / 0.09);
+  }
+
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .watch-eps .ep[data-current],
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .episode-picker__body .ep[data-current] {
+    color: #08120e;
+    background: linear-gradient(155deg, #a6f5d1 0%, #72dca9 100%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.52),
       0 4px 14px -4px rgb(122 225 177 / 0.45);
   }
 
   /* Liquid Glass Switch */
-  .app[data-mobile] .settings__body .switch {
-    background: rgb(255 255 255 / 0.14);
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .settings__body .switch {
+    background: rgb(255 255 255 / 0.16);
     box-shadow:
-      inset 0 1px 2px rgb(0 0 0 / 0.34),
-      inset 0 0 0 0.75px rgb(255 255 255 / 0.12);
+      inset 0 1px 2px rgb(0 0 0 / 0.3),
+      inset 0 0 0 0.75px rgb(255 255 255 / 0.16);
   }
 
-  .app[data-mobile] .settings__body .switch[data-checked],
-  .app[data-mobile] .settings__body .switch[aria-checked='true'] {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .settings__body .switch[data-checked],
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .settings__body .switch[aria-checked='true'] {
     background: linear-gradient(180deg, #86e6b8, #5bc994);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.35),
-      inset 0 0 0 0.75px rgb(156 242 202 / 0.42),
-      0 0 12px -2px rgb(122 225 177 / 0.4);
+      inset 0 1px 0 rgb(255 255 255 / 0.42),
+      inset 0 0 0 0.75px rgb(156 242 202 / 0.45),
+      0 0 12px -2px rgb(122 225 177 / 0.42);
   }
 
-  .app[data-mobile] .settings__body .switch .switch__thumb {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .settings__body .switch .switch__thumb {
     background: linear-gradient(180deg, #fff 0%, #e7edf5 100%);
     box-shadow:
-      0 2px 6px rgb(0 0 0 / 0.36),
+      0 2px 6px rgb(0 0 0 / 0.34),
       inset 0 1px 0 #fff;
   }
 
-  .app[data-mobile] .settings__body .switch[data-checked] .switch__thumb,
-  .app[data-mobile] .settings__body .switch[aria-checked='true'] .switch__thumb {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .settings__body .switch[data-checked] .switch__thumb,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .settings__body .switch[aria-checked='true'] .switch__thumb {
     background: linear-gradient(180deg, #ffffff 0%, #eafaf2 100%);
   }
 
   /* ── Floating Sheets, Popovers, Dialogs, Menus & Toasts ── */
-  :root[data-mobile] .menu,
-  :root[data-mobile] .dialog,
-  :root[data-mobile] .route-settings__dialog,
-  .app[data-mobile] .cast-dialog,
-  .app[data-mobile] .line-sheet,
-  .app[data-mobile] .player .player__panel--dialog,
-  .app[data-mobile][data-form-factor='tablet'] .topbar .search__panel,
-  .app[data-mobile][data-form-factor='tablet'] .episode-sheet {
+  :root[data-mobile][data-liquid-glass] .menu,
+  :root[data-mobile][data-liquid-glass] .dialog,
+  :root[data-mobile][data-liquid-glass] .route-settings__dialog,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .cast-dialog,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .line-sheet,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .player .player__panel--dialog,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='tablet'] .topbar .search__panel,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='tablet'] .episode-sheet {
     background: var(--lg-sheen), var(--lg-sheet-solid);
     border: 0;
     box-shadow: var(--lg-rim-chrome), var(--lg-shadow-float);
   }
 
-  :root[data-mobile][data-glass='blur'] .menu,
-  :root[data-mobile][data-glass='refract'] .menu,
-  :root[data-mobile][data-glass='blur'] .dialog,
-  :root[data-mobile][data-glass='refract'] .dialog,
-  :root[data-mobile][data-glass='blur'] .route-settings__dialog,
-  :root[data-mobile][data-glass='refract'] .route-settings__dialog,
-  :root[data-mobile][data-glass='blur'] .app[data-mobile] .cast-dialog,
-  :root[data-mobile][data-glass='refract'] .app[data-mobile] .cast-dialog,
-  :root[data-mobile][data-glass='blur'] .app[data-mobile] .line-sheet,
-  :root[data-mobile][data-glass='refract'] .app[data-mobile] .line-sheet,
-  :root[data-mobile][data-glass='blur'] .app[data-mobile] .player .player__panel--dialog,
-  :root[data-mobile][data-glass='refract'] .app[data-mobile] .player .player__panel--dialog,
-  :root[data-mobile][data-glass='blur'] .app[data-mobile][data-form-factor='tablet'] .topbar .search__panel,
-  :root[data-mobile][data-glass='refract'] .app[data-mobile][data-form-factor='tablet'] .topbar .search__panel,
-  :root[data-mobile][data-glass='blur'] .app[data-mobile][data-form-factor='tablet'] .episode-sheet,
-  :root[data-mobile][data-glass='refract'] .app[data-mobile][data-form-factor='tablet'] .episode-sheet {
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .menu,
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .dialog,
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .route-settings__dialog,
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .cast-dialog,
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .line-sheet,
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .player .player__panel--dialog,
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile][data-form-factor='tablet'] .topbar .search__panel,
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile][data-form-factor='tablet'] .episode-sheet {
     background: var(--lg-sheen), var(--lg-sheet);
     -webkit-backdrop-filter: var(--lg-blur-sheet);
     backdrop-filter: var(--lg-blur-sheet);
   }
 
   /* Phone full-screen search sheet: translucent crystal backdrop over the page */
-  :root[data-mobile][data-glass='blur'] .app[data-mobile][data-form-factor='phone'] .topbar .search__panel,
-  :root[data-mobile][data-glass='refract'] .app[data-mobile][data-form-factor='phone'] .topbar .search__panel {
-    background: var(--lg-sheen-soft), rgb(11 15 22 / 0.8);
-    border-top-color: rgb(255 255 255 / 0.14);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile][data-form-factor='phone'] .topbar .search__panel {
+    background: var(--lg-sheen-soft), rgb(11 15 24 / 0.66);
+    border-top-color: rgb(255 255 255 / 0.2);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18);
     -webkit-backdrop-filter: var(--lg-blur-sheet);
     backdrop-filter: var(--lg-blur-sheet);
   }
 
   /* Phone watch episode sheet & tablet watch detail panel */
-  .app[data-mobile][data-form-factor='tablet'] .mobile-watch__info {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='tablet'] .mobile-watch__info {
     border: 0;
     box-shadow: var(--lg-rim-surface), var(--lg-shadow-card);
   }
 
-  .app[data-mobile][data-form-factor='tablet'] .mobile-watch__body {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile][data-form-factor='tablet'] .mobile-watch__body {
     background: var(--lg-sheen-soft), var(--lg-surface);
   }
 
-  .app[data-mobile] .episode-sheet {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .episode-sheet {
     background: var(--lg-sheen-soft), var(--lg-sheet-solid);
-    border-top-color: rgb(255 255 255 / 0.14);
+    border-top-color: rgb(255 255 255 / 0.18);
   }
 
   /* Floating Liquid Glass Toast */
-  :root[data-mobile] .toast {
+  :root[data-mobile][data-liquid-glass] .toast {
     background: var(--lg-sheen), var(--lg-chrome-solid);
     border-radius: var(--r-full);
     box-shadow: var(--lg-rim-chrome), var(--lg-shadow-float);
   }
 
-  :root[data-mobile][data-glass='blur'] .toast,
-  :root[data-mobile][data-glass='refract'] .toast {
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .toast {
     background: var(--lg-sheen), var(--lg-chrome);
     -webkit-backdrop-filter: var(--lg-blur-chrome);
     backdrop-filter: var(--lg-blur-chrome);
   }
 
   /* ── Player Floating Liquid Glass Pills (Lightweight over video) ── */
-  .app[data-mobile] .player .player__bigplay {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .player .player__bigplay {
     background: var(--lg-sheen-orb), var(--lg-orb-solid);
     box-shadow: var(--lg-rim-orb), var(--lg-shadow-orb);
   }
 
-  :root[data-mobile][data-glass='blur'] .app[data-mobile] .player .player__bigplay,
-  :root[data-mobile][data-glass='refract'] .app[data-mobile] .player .player__bigplay {
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .player .player__bigplay {
     background: var(--lg-sheen-orb), var(--lg-orb);
     -webkit-backdrop-filter: var(--lg-blur-orb);
     backdrop-filter: var(--lg-blur-orb);
   }
 
-  .app[data-mobile] .player__gesture,
-  .app[data-mobile] .player__skip,
-  .app[data-mobile] .upnext,
-  .app[data-mobile] .osd,
-  .app[data-mobile] .player__source-notice-pill {
-    background: var(--lg-sheen-soft), rgb(16 20 28 / 0.78);
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .player__gesture,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .player__skip,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .upnext,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .osd,
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .player__source-notice-pill {
+    background: var(--lg-sheen-soft), rgb(16 20 28 / 0.72);
     border: 0;
     box-shadow: var(--lg-rim-pill), var(--lg-shadow-orb);
   }
 
-  :root[data-mobile][data-glass='blur'] .app[data-mobile] :is(.player__gesture, .player__skip, .upnext, .osd),
-  :root[data-mobile][data-glass='refract'] .app[data-mobile] :is(.player__gesture, .player__skip, .upnext, .osd) {
-    background: var(--lg-sheen-soft), rgb(16 20 28 / 0.62);
-    -webkit-backdrop-filter: var(--lg-blur-pill);
-    backdrop-filter: var(--lg-blur-pill);
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] :is(.player__gesture, .player__skip, .upnext, .osd) {
+    background: var(--lg-sheen-soft), rgb(16 20 30 / 0.44);
+    -webkit-backdrop-filter: var(--lg-blur-orb);
+    backdrop-filter: var(--lg-blur-orb);
   }
 
   /* Danmu settings keeps no live blur over video for silky slider dragging,
      while matching the Liquid Glass specular rim and sheen. */
-  .app[data-mobile] .danmu-pop {
-    background: var(--lg-sheen-soft), rgb(16 19 26 / 0.94);
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .danmu-pop {
+    background: var(--lg-sheen-soft), rgb(16 19 26 / 0.92);
     box-shadow: var(--lg-rim-chrome), var(--lg-shadow-float);
   }
 
   /* Dialog backdrops with subtle optical dimming */
-  :root[data-mobile] .dialog-backdrop {
-    background: rgb(5 7 11 / 0.6);
+  :root[data-mobile][data-liquid-glass] .dialog-backdrop {
+    background: rgb(5 7 11 / 0.56);
   }
 
-  :root[data-mobile][data-glass='blur'] .dialog-backdrop,
-  :root[data-mobile][data-glass='refract'] .dialog-backdrop {
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .dialog-backdrop {
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
   }
 
   /* ── Accessibility: Reduced Transparency & High Contrast Overrides ── */
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-    :root[data-mobile] .app[data-mobile] .topbar[data-scrolled]::before,
-    :root[data-mobile] .app[data-mobile] .topbar .field,
-    :root[data-mobile] .app[data-mobile] .bottom-nav,
-    :root[data-mobile] .app[data-mobile] .tablet-rail,
-    :root[data-mobile] .app[data-mobile] .m-hero__play,
-    :root[data-mobile] .app[data-mobile] .m-hero__dots::before,
-    :root[data-mobile] .app[data-mobile] .card__play--center,
-    :root[data-mobile] .app[data-mobile] .player .player__bigplay,
-    :root[data-mobile] .app[data-mobile] .player__gesture,
-    :root[data-mobile] .app[data-mobile] .player__skip,
-    :root[data-mobile] .app[data-mobile] .upnext,
-    :root[data-mobile] .app[data-mobile] .osd,
-    :root[data-mobile] .menu,
-    :root[data-mobile] .dialog,
-    :root[data-mobile] .route-settings__dialog,
-    :root[data-mobile] .toast,
-    :root[data-mobile] .dialog-backdrop {
+    :root[data-mobile][data-liquid-glass] .app[data-mobile] .topbar[data-scrolled]::before,
+    :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav,
+    :root[data-mobile][data-liquid-glass] .app[data-mobile] .tablet-rail,
+    :root[data-mobile][data-liquid-glass] .app[data-mobile] .m-hero__play,
+    :root[data-mobile][data-liquid-glass] .app[data-mobile] .m-hero__dots::before,
+    :root[data-mobile][data-liquid-glass] .app[data-mobile] .player .player__bigplay,
+    :root[data-mobile][data-liquid-glass] .app[data-mobile] .player__gesture,
+    :root[data-mobile][data-liquid-glass] .app[data-mobile] .player__skip,
+    :root[data-mobile][data-liquid-glass] .app[data-mobile] .upnext,
+    :root[data-mobile][data-liquid-glass] .app[data-mobile] .osd,
+    :root[data-mobile][data-liquid-glass] .menu,
+    :root[data-mobile][data-liquid-glass] .dialog,
+    :root[data-mobile][data-liquid-glass] .route-settings__dialog,
+    :root[data-mobile][data-liquid-glass] .toast,
+    :root[data-mobile][data-liquid-glass] .dialog-backdrop {
       -webkit-backdrop-filter: none !important;
       backdrop-filter: none !important;
     }
 
-    :root[data-mobile] .app[data-mobile] .topbar[data-scrolled]::before,
-    :root[data-mobile] .app[data-mobile] .bottom-nav,
-    :root[data-mobile] .toast {
+    :root[data-mobile][data-liquid-glass] .app[data-mobile] .topbar[data-scrolled]::before,
+    :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav,
+    :root[data-mobile][data-liquid-glass] .toast {
       background: var(--lg-chrome-solid);
     }
 
-    :root[data-mobile] .menu,
-    :root[data-mobile] .dialog,
-    :root[data-mobile] .route-settings__dialog {
+    :root[data-mobile][data-liquid-glass] .menu,
+    :root[data-mobile][data-liquid-glass] .dialog,
+    :root[data-mobile][data-liquid-glass] .route-settings__dialog {
       background: var(--lg-sheet-solid);
     }
   }
@@ -701,7 +660,7 @@
 
 @layer motion {
   @media (prefers-reduced-motion: reduce) {
-    .app[data-mobile] .bottom-nav__lens {
+    :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav__lens {
       transition: none;
     }
   }

@@ -3666,11 +3666,10 @@ test('phone continue target, portraits and player Back survive a missing credits
   await page.goto(host.origin + '/#/')
   const card = page.locator('.shelf .card--wide[data-id]').first()
   await expect(card).toBeVisible()
+  await expect(card.locator('.card__play--center')).toHaveCount(0)
+  await expect(card.locator('.card__remove')).toHaveCount(0)
   const media = (await card.locator('.card__media').boundingBox())!
-  const play = (await card.locator('.card__play--center').boundingBox())!
-  expect(play.x + play.width / 2).toBeCloseTo(media.x + media.width / 2, 0)
-  expect(play.y + play.height / 2).toBeCloseTo(media.y + media.height / 2, 0)
-  await page.touchscreen.tap(play.x + play.width / 2, play.y + play.height / 2)
+  await page.touchscreen.tap(media.x + media.width / 2, media.y + media.height / 2)
   const portrait = page.locator('.cast__avatar img')
   await expect(portrait).toHaveAttribute('data-loaded', '')
   await expect(portrait).toHaveCSS('opacity', '1')

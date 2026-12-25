@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   muted: false,
   appUpdateAutoCheck: true,
   upstreamUpdateAutoCheck: true,
+  liquidGlass: true,
 }
 
 // ───────────────────────── 列表 ─────────────────────────
