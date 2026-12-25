@@ -39,6 +39,7 @@ export class CombinedPlaybackRoutes implements PlaybackRouteSource {
     this.detach = detach
     const value: RoutePool = {
       builtInEnabled: thirdParty.builtInEnabled,
+      ...(thirdParty.disabledBuiltInKeys?.length ? { disabledBuiltInKeys: thirdParty.disabledBuiltInKeys } : {}),
       sources: [...thirdParty.sources, ...drpy.sources] as readonly CustomSource[],
       signal: controller.signal,
     }

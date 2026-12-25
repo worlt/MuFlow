@@ -111,6 +111,21 @@ it('prefers the newer version between cached and bundled manifests when CDN is u
   await expect(newerCache.load()).resolves.toEqual(parseSourceRules(v9))
 })
 
+it('loadFast returns bundled rules immediately without waiting for slow CDN download', async () => {
+  let resolveDownload!: (value: string) => void
+  const download = vi.fn(() => new Promise<string>(resolve => { resolveDownload = resolve }))
+  const loader = new RemoteSourceRules({
+    download,
+    read: async () => null,
+    bundled: async () => manifest,
+    write: vi.fn(async () => {}),
+  })
+  const result = await loader.loadFast()
+  expect(result).toEqual(parseSourceRules(manifest))
+  expect(download).toHaveBeenCalledOnce()
+  resolveDownload(manifest)
+})
+
 it('keeps the highest local version on cold start and on subsequent CDN refreshes', async () => {
   const version = (n: number) => JSON.stringify({ ...JSON.parse(manifest), version: n })
   const write = vi.fn(async (_text: string) => {})

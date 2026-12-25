@@ -320,6 +320,50 @@
     list-style: none;
   }
 
+  .route-settings__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--sp-2) 0;
+  }
+
+  .route-settings__restore {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    align-items: center;
+    padding: var(--sp-3) 0;
+  }
+
+  .route-settings__latency {
+    display: inline-block;
+    margin-left: var(--sp-2);
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    vertical-align: middle;
+  }
+
+  .route-settings__latency[data-tier='fast'] {
+    color: #34d399;
+    background: rgba(52, 211, 153, 0.14);
+  }
+
+  .route-settings__latency[data-tier='slow'] {
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.14);
+  }
+
+  .route-settings__latency[data-tier='fail'] {
+    color: #f87171;
+    background: rgba(248, 113, 113, 0.14);
+  }
+
   .drpy-group {
     border-top: 1px solid var(--c-line);
   }

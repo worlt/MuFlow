@@ -22,7 +22,7 @@ import { mp4Chapters } from './chapters'
 import type { SourceHealthStore } from '../health/store'
 import { customLines, needsCustomDetail, readCustomCatalogue, readCustomDetail, resolveCustomEpisode } from '../../shared/custom-catalogue'
 import { headersForTarget } from '../../shared/custom-route-address'
-import { checkRoutePool, customMediaScope, enabledSources, isCustomSource, type RoutePool } from '../../shared/custom-routes'
+import { checkRoutePool, customMediaScope, enabledSources, isCustomSource, type BuiltInSourceInfo, type RouteLatencyResult, type RoutePool } from '../../shared/custom-routes'
 import { isBuiltinDrpy, isDrpy } from '../../shared/drpy-manifest'
 import type { PlaybackRouteSource } from '../../shared/playback-routes'
 import { readRoute } from './custom-routes'
@@ -268,6 +268,38 @@ export class PlaybackService {
 
   async builtInSources(): Promise<string[]> {
     return enabledSources((await this.loadDefaultRules()).sources).map(source => source.name)
+  }
+
+  async builtInSourceList(): Promise<BuiltInSourceInfo[]> {
+    return enabledSources((await this.loadDefaultRules()).sources).map(source => {
+      let host = ''
+      try { host = new URL(source.api).host } catch { /* ignore */ }
+      return { key: source.key, name: source.name, host }
+    })
+  }
+
+  async probeBuiltInSources(): Promise<RouteLatencyResult[]> {
+    const sources = enabledSources((await this.loadDefaultRules()).sources)
+    return Promise.all(sources.map(async source => {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 5_000)
+      const started = performance.now()
+      try {
+        const url = new URL(source.api)
+        url.searchParams.set('ac', 'list')
+        url.searchParams.set('pg', '1')
+        const { text } = await getText(url.href, 5_000, controller.signal, undefined, 256 * 1024)
+        const ms = Math.max(1, Math.round(performance.now() - started))
+        const ok = text.trim().length > 0
+        return { id: source.key, ok, ms, status: ok ? 'ok' as const : 'error' as const }
+      } catch (error) {
+        const ms = Math.max(1, Math.round(performance.now() - started))
+        const aborted = controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')
+        return { id: source.key, ok: false, ms, status: aborted ? 'timeout' as const : 'error' as const }
+      } finally {
+        clearTimeout(timer)
+      }
+    }))
   }
 
   private async updateSourcePool() {
@@ -1212,7 +1244,8 @@ export class PlaybackService {
       })
       checkRoutePool(pool)
       loadingDefaults = false
-      const answers = search(enabledSources(rules.sources), rules)
+      const disabledBuiltIn = new Set(pool?.disabledBuiltInKeys ?? [])
+      const answers = search(enabledSources(rules.sources).filter(source => !disabledBuiltIn.has(source.key)), rules)
       if (!awaited.size) publish()
       return answers
     }

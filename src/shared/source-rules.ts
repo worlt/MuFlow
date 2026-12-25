@@ -132,6 +132,15 @@ export class RemoteManifest<Manifest extends { version: number }> {
     return this.current
   }
 
+  async loadFast(): Promise<Manifest> {
+    const local = await this.loadLocal()
+    if (local) {
+      void this.load().catch(() => {})
+      return local
+    }
+    return this.load()
+  }
+
   private async refresh(): Promise<Manifest> {
     const { local, remote: downloaded } = await this.readManifests(true)
     if (local && this.retryAt === Infinity) return this.current = local

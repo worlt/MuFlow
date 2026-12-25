@@ -212,11 +212,14 @@ async function createWindow() {
   const customRoutes = desktopCustomRoutes(join(app.getPath('userData'), 'custom-routes-v1.json'))
   const drpy = desktopDrpyRoutes(join(app.getPath('userData'), 'drpy-routes-v1.json'))
   const routes = new CombinedPlaybackRoutes(customRoutes, drpy)
-  const routeSettings: Omit<import('../shared/custom-routes').CustomRoutesApi, 'builtInSources'> = {
+  const routeSettings: Omit<import('../shared/custom-routes').CustomRoutesApi, 'builtInSources' | 'builtInSourceList' | 'probeBuiltInSources'> = {
     get: () => customRoutes.get(),
     setEnabled: (id, enabled) => id === null
       ? customRoutes.setEnabled(null, enabled)
       : Promise.reject(new Error(extra.customRouteUnsupportedDevice)),
+    setBuiltInSourceEnabled: (key, enabled) => customRoutes.setBuiltInSourceEnabled(key, enabled),
+    removeBuiltIn: () => customRoutes.removeBuiltIn(),
+    restoreBuiltIn: () => customRoutes.restoreBuiltIn(),
   }
   danmu = new DanmuService()
   const services: Services = {

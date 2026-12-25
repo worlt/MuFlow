@@ -26,7 +26,7 @@ const danmuPlatforms: DanmuPlatform[] = ['tencent', 'iqiyi', 'youku', 'mango', '
 export interface Services {
   data: DoubanDataSource
   playback: PlaybackService
-  routes?: Omit<CustomRoutesApi, 'builtInSources'>
+  routes?: Omit<CustomRoutesApi, 'builtInSources' | 'builtInSourceList' | 'probeBuiltInSources'>
   drpy?: DrpyRoutesApi
   danmu?: DanmuService
   health?: SourceHealthStore
@@ -166,6 +166,14 @@ async function invokeDataImpl(method: string, args: unknown[], services: Service
     case 'routes.get': return services.routes?.get() ?? invalid()
     case 'routes.config': return services.routes?.config?.(string(args[0], 24)) ?? invalid()
     case 'routes.builtInSources': return playback.builtInSources()
+    case 'routes.builtInSourceList': return playback.builtInSourceList()
+    case 'routes.probeBuiltInSources': return playback.probeBuiltInSources()
+    case 'routes.setBuiltInSourceEnabled': {
+      if (typeof args[1] !== 'boolean') return invalid()
+      return services.routes?.setBuiltInSourceEnabled?.(string(args[0], 64), args[1]) ?? invalid()
+    }
+    case 'routes.removeBuiltIn': return services.routes?.removeBuiltIn?.() ?? invalid()
+    case 'routes.restoreBuiltIn': return services.routes?.restoreBuiltIn?.() ?? invalid()
     case 'routes.add': return services.routes?.add?.(string(args[0], MAX_ROUTE_NAME), string(args[1], MAX_ROUTE_BYTES)) ?? invalid()
     case 'routes.edit': return services.routes?.edit?.(string(args[0], 24), string(args[1], MAX_ROUTE_NAME), string(args[2], MAX_ROUTE_BYTES)) ?? invalid()
     case 'routes.setEnabled': {
@@ -187,6 +195,9 @@ async function invokeDataImpl(method: string, args: unknown[], services: Service
       if (typeof args[0] !== 'boolean') return invalid()
       return services.drpy?.setEnabled(args[0]) ?? invalid()
     }
+    case 'drpy.removeBuiltIn': return services.drpy?.removeBuiltIn?.() ?? invalid()
+    case 'drpy.restoreBuiltIn': return services.drpy?.restoreBuiltIn?.() ?? invalid()
+    case 'drpy.probeBuiltIn': return services.drpy?.probeBuiltIn?.() ?? invalid()
     case 'drpy.setGroupEnabled': {
       if (typeof args[1] !== 'boolean') return invalid()
       return services.drpy?.setGroupEnabled(drpyGroupId(args[0]), args[1]) ?? invalid()

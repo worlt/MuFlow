@@ -30,14 +30,32 @@ export interface CustomRoute {
   childSources: CustomSource[]
 }
 type RouteSummary = Pick<CustomRoute, 'id' | 'name' | 'enabled' | 'children' | 'childUrl'>
+export interface BuiltInSourceInfo {
+  key: string
+  name: string
+  host: string
+}
+export interface RouteLatencyResult {
+  id: string
+  ok: boolean
+  ms?: number
+  status: 'ok' | 'timeout' | 'error'
+}
 export interface CustomRoutesSnapshot {
   builtInEnabled: boolean
+  builtInRemoved?: boolean
+  disabledBuiltInKeys?: string[]
   routes: RouteSummary[]
 }
 export interface CustomRoutesApi {
   get(): Promise<CustomRoutesSnapshot>
   config?(id: string): Promise<string>
   builtInSources(): Promise<string[]>
+  builtInSourceList?(): Promise<BuiltInSourceInfo[]>
+  probeBuiltInSources?(): Promise<RouteLatencyResult[]>
+  setBuiltInSourceEnabled?(key: string, enabled: boolean): Promise<CustomRoutesSnapshot>
+  removeBuiltIn?(): Promise<CustomRoutesSnapshot>
+  restoreBuiltIn?(): Promise<CustomRoutesSnapshot>
   add?(name: string, input: string): Promise<CustomRoutesSnapshot>
   edit?(id: string, name: string, input: string): Promise<CustomRoutesSnapshot>
   setEnabled(id: string | null, enabled: boolean): Promise<CustomRoutesSnapshot>
@@ -291,8 +309,8 @@ interface RouteStorage {
   read(): Promise<string | null> | string | null
   write(text: string): Promise<void> | void
 }
-type SavedRoutes = { builtInEnabled: boolean; routes: CustomRoute[] }
-export interface RoutePool { builtInEnabled: boolean; sources: readonly CustomSource[]; signal: AbortSignal }
+type SavedRoutes = { builtInEnabled: boolean; builtInRemoved?: boolean; disabledBuiltInKeys?: string[]; routes: CustomRoute[] }
+export interface RoutePool { builtInEnabled: boolean; disabledBuiltInKeys?: readonly string[]; sources: readonly CustomSource[]; signal: AbortSignal }
 
 export function enabledSources(builtIn: readonly PlaySource[], pool?: RoutePool): PlaySource[] {
   return [...(pool?.builtInEnabled === false ? [] : builtIn.filter(source => source.enabled)), ...(pool?.sources ?? [])]
@@ -536,10 +554,19 @@ function restore(input: string | null): SavedRoutes {
     const enabled = legacy ? row.id === raw.activeId && hasSources : row.enabled === true
     return { id, name: text(row.name).slice(0, MAX_ROUTE_NAME), url, configText, children, childUrl, sources, childSources, enabled }
   })
-  return { builtInEnabled: legacy ? !routes.some(route => route.enabled) : builtInEnabled === true, routes }
+  const builtInRemoved = raw.builtInRemoved === true ? true : undefined
+  const disabledBuiltInKeys = Array.isArray(raw.disabledBuiltInKeys)
+    ? [...new Set(raw.disabledBuiltInKeys.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0 && entry.length <= 64))]
+    : undefined
+  return {
+    builtInEnabled: builtInRemoved ? false : legacy ? !routes.some(route => route.enabled) : builtInEnabled === true,
+    ...(builtInRemoved ? { builtInRemoved: true } : {}),
+    ...(disabledBuiltInKeys?.length ? { disabledBuiltInKeys } : {}),
+    routes,
+  }
 }
 
-export class CustomRoutes implements Omit<CustomRoutesApi, 'builtInSources'> {
+export class CustomRoutes implements Omit<CustomRoutesApi, 'builtInSources' | 'builtInSourceList' | 'probeBuiltInSources'> {
   private saved?: SavedRoutes
   private loading?: Promise<SavedRoutes>
   private queue: Promise<unknown> = Promise.resolve()
@@ -651,7 +678,12 @@ export class CustomRoutes implements Omit<CustomRoutesApi, 'builtInSources'> {
 
   async pool(): Promise<RoutePool> {
     await this.load().catch(() => undefined)
-    if (this.unsupported()) return { builtInEnabled: this.saved?.builtInEnabled ?? true, sources: [], signal: this.poolLifetime.signal }
+    if (this.unsupported()) return {
+      builtInEnabled: this.saved?.builtInEnabled ?? true,
+      ...(this.saved?.disabledBuiltInKeys?.length ? { disabledBuiltInKeys: this.saved.disabledBuiltInKeys } : {}),
+      sources: [],
+      signal: this.poolLifetime.signal,
+    }
     await this.spiders?.configure?.(this.sources, this.poolLifetime.signal).catch(() => undefined)
     const scopes = [...new Set(this.sources.flatMap(source => source.custom.plugin?.kind === 'jar' ? [source.custom.plugin.scope] : []))]
     const states: Record<string, CloudDriveState[]> = scopes.length ? await this.spiders?.cloudStates?.(scopes, this.poolLifetime.signal).catch(() => ({})) ?? {} : {}
@@ -665,7 +697,12 @@ export class CustomRoutes implements Omit<CustomRoutesApi, 'builtInSources'> {
       if (cloudOnlySource(source) && (!loggedIn.length || provider && !loggedIn.includes(provider))) return []
       return [{ ...source, custom: { ...source.custom, cloudLoggedIn: loggedIn } }]
     })
-    return { builtInEnabled: this.saved?.builtInEnabled ?? true, sources, signal: this.poolLifetime.signal }
+    return {
+      builtInEnabled: this.saved?.builtInEnabled ?? true,
+      ...(this.saved?.disabledBuiltInKeys?.length ? { disabledBuiltInKeys: this.saved.disabledBuiltInKeys } : {}),
+      sources,
+      signal: this.poolLifetime.signal,
+    }
   }
 
   async get(): Promise<CustomRoutesSnapshot> {
@@ -761,7 +798,10 @@ export class CustomRoutes implements Omit<CustomRoutesApi, 'builtInSources'> {
 
   setEnabled(id: string | null, enabled: boolean): Promise<CustomRoutesSnapshot> {
     return this.change(async state => {
-      if (id === null) return state.builtInEnabled === enabled ? state : { ...state, builtInEnabled: enabled }
+      if (id === null) {
+        if (state.builtInEnabled === enabled && (!enabled || !state.builtInRemoved)) return state
+        return { ...state, builtInEnabled: enabled, ...(enabled ? { builtInRemoved: undefined } : {}) }
+      }
       const unsupported = this.unsupported()
       if (unsupported) throw unsupported
       const route = state.routes.find(route => route.id === id)
@@ -774,6 +814,30 @@ export class CustomRoutes implements Omit<CustomRoutesApi, 'builtInSources'> {
       }
       const next = enabled && route.children.length && !route.childUrl ? await this.loadDefaultChild(route, importReader(this.readUrl)) : route
       return { ...state, routes: state.routes.map(entry => entry.id === id ? { ...next, enabled } : entry) }
+    })
+  }
+
+  setBuiltInSourceEnabled(key: string, enabled: boolean): Promise<CustomRoutesSnapshot> {
+    if (typeof key !== 'string' || !key || key.length > 64) return Promise.reject(new Error(extra.customRouteFormat))
+    return this.change(async state => {
+      const previous = state.disabledBuiltInKeys ?? []
+      const next = enabled ? previous.filter(item => item !== key) : [...new Set([...previous, key])]
+      if (next.length === previous.length && next.every((item, index) => item === previous[index])) return state
+      return { ...state, disabledBuiltInKeys: next.length ? next : undefined }
+    })
+  }
+
+  removeBuiltIn(): Promise<CustomRoutesSnapshot> {
+    return this.change(async state => {
+      if (state.builtInRemoved && !state.builtInEnabled) return state
+      return { ...state, builtInEnabled: false, builtInRemoved: true }
+    })
+  }
+
+  restoreBuiltIn(): Promise<CustomRoutesSnapshot> {
+    return this.change(async state => {
+      if (!state.builtInRemoved && state.builtInEnabled && !state.disabledBuiltInKeys?.length) return state
+      return { ...state, builtInEnabled: true, builtInRemoved: undefined, disabledBuiltInKeys: undefined }
     })
   }
 
@@ -819,7 +883,8 @@ export class CustomRoutes implements Omit<CustomRoutesApi, 'builtInSources'> {
       seen.add(identity)
       return true
     })
-    const changed = (this.saved?.builtInEnabled ?? true) !== next.builtInEnabled ||
+    const disabledChanged = JSON.stringify(this.saved?.disabledBuiltInKeys ?? []) !== JSON.stringify(next.disabledBuiltInKeys ?? [])
+    const changed = (this.saved?.builtInEnabled ?? true) !== next.builtInEnabled || disabledChanged ||
       sources.length !== this.sources.length || sources.some((source, index) => source !== this.sources[index])
     this.saved = next
     if (changed) {
@@ -877,8 +942,13 @@ export class CustomRoutes implements Omit<CustomRoutesApi, 'builtInSources'> {
   }
 
   private snapshot(state: SavedRoutes): CustomRoutesSnapshot {
-    return { builtInEnabled: state.builtInEnabled, routes: this.unsupported() ? [] : state.routes.map(({ id, name, enabled, childUrl, children }) => ({
-      id, name, enabled, childUrl, children: children.map(child => ({ ...child })),
-    })) }
+    return {
+      builtInEnabled: state.builtInEnabled,
+      ...(state.builtInRemoved ? { builtInRemoved: true } : {}),
+      ...(state.disabledBuiltInKeys?.length ? { disabledBuiltInKeys: [...state.disabledBuiltInKeys] } : {}),
+      routes: this.unsupported() ? [] : state.routes.map(({ id, name, enabled, childUrl, children }) => ({
+        id, name, enabled, childUrl, children: children.map(child => ({ ...child })),
+      })),
+    }
   }
 }

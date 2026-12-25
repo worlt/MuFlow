@@ -2,7 +2,7 @@ import { extra } from '../copy.extra'
 import { BUNDLED_DRPY_JS_API } from './bundled-spiders'
 import { routeUrl } from './custom-route-address'
 import { MAX_ROUTE_BYTES, MAX_ROUTE_NAME } from './custom-route-constants'
-import { MAX_SITES, parseDrpyRoute, type CustomSource, type ParsedDrpyRoute, type RoutePool, type RouteRead } from './custom-routes'
+import { MAX_SITES, parseDrpyRoute, type CustomSource, type ParsedDrpyRoute, type RouteLatencyResult, type RoutePool, type RouteRead } from './custom-routes'
 import { bundledDrpyManifest, DRPY_BUILTIN_ID, parseDrpyManifest, type DrpyManifest } from './drpy-manifest'
 import { inspectDrpyScript } from './drpy-script'
 import { sha256Hex } from './hash'
@@ -26,6 +26,7 @@ export interface DrpyGroupSummary {
 }
 export interface DrpyRoutesSnapshot {
   enabled: boolean
+  builtInRemoved?: boolean
   groups: DrpyGroupSummary[]
   totalSites: number
   enabledSites: number
@@ -34,6 +35,9 @@ export interface DrpyRoutesApi {
   get(): Promise<DrpyRoutesSnapshot>
   config(groupId: string): Promise<string>
   setEnabled(enabled: boolean): Promise<DrpyRoutesSnapshot>
+  removeBuiltIn?(): Promise<DrpyRoutesSnapshot>
+  restoreBuiltIn?(): Promise<DrpyRoutesSnapshot>
+  probeBuiltIn?(): Promise<RouteLatencyResult[]>
   setGroupEnabled(groupId: string, enabled: boolean): Promise<DrpyRoutesSnapshot>
   setSiteEnabled(siteId: string, enabled: boolean): Promise<DrpyRoutesSnapshot>
   upload(name: string, input: string): Promise<DrpyRoutesSnapshot>
@@ -61,6 +65,7 @@ interface StoredDrpyGroup {
 interface SavedDrpyRoutes {
   version: 2
   enabled: boolean
+  builtInRemoved?: boolean
   disabledSites: string[]
   groups: StoredDrpyGroup[]
 }
@@ -132,7 +137,14 @@ function restore(input: string | null): SavedDrpyRoutes {
         ...(baseUrl ? { baseUrl } : {}),
         configText: group.configText, enabled: group.enabled && !(raw.version === 1 && !raw.enabled), disabledSites }
     })
-    return { version: 2, enabled: raw.enabled, disabledSites: strings(raw.disabledSites).filter(id => SITE_ID.test(id)), groups }
+    const builtInRemoved = raw.builtInRemoved === true ? true : undefined
+    return {
+      version: 2,
+      enabled: builtInRemoved ? false : raw.enabled,
+      ...(builtInRemoved ? { builtInRemoved: true } : {}),
+      disabledSites: strings(raw.disabledSites).filter(id => SITE_ID.test(id)),
+      groups,
+    }
   } catch {
     throw new Error(extra.drpyRead)
   }
@@ -251,7 +263,13 @@ export class DrpyRoutes implements DrpyRoutesApi {
     const totalSites = groups.reduce((total, group) => total + group.sites.length, 0)
     const enabledSites = groups.reduce((total, group) => total + (group.enabled
       ? group.sites.filter(site => site.enabled).length : 0), 0)
-    return { enabled: state.enabled, groups, totalSites, enabledSites }
+    return {
+      enabled: state.enabled,
+      ...(state.builtInRemoved ? { builtInRemoved: true } : {}),
+      groups,
+      totalSites,
+      enabledSites,
+    }
   }
 
   async get(): Promise<DrpyRoutesSnapshot> {
@@ -276,7 +294,45 @@ export class DrpyRoutes implements DrpyRoutesApi {
   }
 
   setEnabled(enabled: boolean): Promise<DrpyRoutesSnapshot> {
-    return this.change(state => state.enabled === enabled ? state : { ...state, enabled, disabledSites: [] })
+    return this.change(state => {
+      if (state.enabled === enabled && (!enabled || !state.builtInRemoved)) return state
+      return { ...state, enabled, ...(enabled ? { builtInRemoved: undefined } : {}), disabledSites: [] }
+    })
+  }
+
+  removeBuiltIn(): Promise<DrpyRoutesSnapshot> {
+    return this.change(state => state.builtInRemoved && !state.enabled ? state : { ...state, enabled: false, builtInRemoved: true })
+  }
+
+  restoreBuiltIn(): Promise<DrpyRoutesSnapshot> {
+    return this.change(state => !state.builtInRemoved && state.enabled && !state.disabledSites.length
+      ? state
+      : { ...state, enabled: true, builtInRemoved: undefined, disabledSites: [] })
+  }
+
+  async probeBuiltIn(): Promise<RouteLatencyResult[]> {
+    await this.queue
+    await this.load()
+    const sites = this.groups.filter(group => group.kind === 'builtin').flatMap(group => group.sites)
+    return Promise.all(sites.map(async site => {
+      const target = site.host && /^https?:\/\//i.test(site.host) ? site.host : undefined
+      if (!target) return { id: site.id, ok: false, status: 'error' as const }
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 5000)
+      const started = performance.now()
+      try {
+        const res = await this.readUrl(routeUrl(target), { signal: controller.signal })
+        const ms = Math.max(1, Math.round(performance.now() - started))
+        const ok = res.status >= 200 && res.status < 400
+        return { id: site.id, ok, ms, status: ok ? 'ok' as const : 'error' as const }
+      } catch (error) {
+        const ms = Math.max(1, Math.round(performance.now() - started))
+        const aborted = controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')
+        return { id: site.id, ok: false, ms, status: aborted ? 'timeout' as const : 'error' as const }
+      } finally {
+        clearTimeout(timer)
+      }
+    }))
   }
 
   setGroupEnabled(groupId: string, enabled: boolean): Promise<DrpyRoutesSnapshot> {

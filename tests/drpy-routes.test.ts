@@ -408,3 +408,40 @@ test('IPC accepts playback line keys when the player selects or prepares a sourc
   await invokeData('playback.prepareSwitch', ['db-1', 1, { quality: '1080P', from: choice }], services)
   expect(seen).toEqual([choice, choice])
 })
+
+test('built-in third-party and DRPY routes support removal, restoration, per-source disable, and latency probe', async () => {
+  const customDisk = storage()
+  const custom = new CustomRoutes(customDisk, neverRead)
+  const disabledOne = await custom.setBuiltInSourceEnabled('lzi', false)
+  expect(disabledOne.disabledBuiltInKeys).toEqual(['lzi'])
+  expect((await custom.pool()).disabledBuiltInKeys).toEqual(['lzi'])
+
+  const removedCustom = await custom.removeBuiltIn()
+  expect(removedCustom.builtInEnabled).toBe(false)
+  expect(removedCustom.builtInRemoved).toBe(true)
+
+  const reloadedCustom = new CustomRoutes(customDisk, neverRead)
+  expect(await reloadedCustom.get()).toMatchObject({ builtInEnabled: false, builtInRemoved: true, disabledBuiltInKeys: ['lzi'] })
+  const restoredCustom = await reloadedCustom.restoreBuiltIn()
+  expect(restoredCustom.builtInEnabled).toBe(true)
+  expect(restoredCustom.builtInRemoved).toBeUndefined()
+  expect(restoredCustom.disabledBuiltInKeys).toBeUndefined()
+
+  const drpyDisk = storage()
+  const probeRead: RouteRead = async url => ({ url, status: 200, text: 'ok' })
+  const drpy = new DrpyRoutes(drpyDisk, probeRead)
+  const probed = await drpy.probeBuiltIn()
+  expect(probed.length).toBeGreaterThan(0)
+  expect(probed[0]).toMatchObject({ ok: true, status: 'ok' })
+  expect(typeof probed[0]!.ms).toBe('number')
+
+  const removedDrpy = await drpy.removeBuiltIn()
+  expect(removedDrpy.enabled).toBe(false)
+  expect(removedDrpy.builtInRemoved).toBe(true)
+
+  const reloadedDrpy = new DrpyRoutes(drpyDisk, probeRead)
+  expect(await reloadedDrpy.get()).toMatchObject({ enabled: false, builtInRemoved: true })
+  const restoredDrpy = await reloadedDrpy.restoreBuiltIn()
+  expect(restoredDrpy.enabled).toBe(true)
+  expect(restoredDrpy.builtInRemoved).toBeUndefined()
+})

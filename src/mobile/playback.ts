@@ -4,7 +4,7 @@ import { extra } from '../copy.extra'
 import type { Availability, PlaybackRuntimeRules, PlaySources } from '../shared/api'
 import { customLines, needsCustomDetail, readCustomCatalogue, readCustomDetail, resolveCustomEpisode } from '../shared/custom-catalogue'
 import { headersForTarget } from '../shared/custom-route-address'
-import { checkRoutePool, enabledSources, isCustomSource, routeUrl, type RoutePool } from '../shared/custom-routes'
+import { checkRoutePool, enabledSources, isCustomSource, routeUrl, type BuiltInSourceInfo, type RouteLatencyResult, type RoutePool } from '../shared/custom-routes'
 import type { PlaybackRouteSource } from '../shared/playback-routes'
 import { hlsChapters } from '../shared/playback-chapters'
 import { hlsAttributes, hlsFirstByteRange, hlsRangeOffset } from '../shared/hls'
@@ -332,7 +332,44 @@ export class MobilePlaybackService {
   }
 
   async builtInSources(): Promise<string[]> {
-    return enabledSources((await this.sourceRules.load()).sources).map(source => source.name)
+    return enabledSources((await this.sourceRules.loadFast()).sources).map(source => source.name)
+  }
+
+  async builtInSourceList(): Promise<BuiltInSourceInfo[]> {
+    return enabledSources((await this.sourceRules.loadFast()).sources).map(source => {
+      let host = ''
+      try { host = new URL(source.api).host } catch { /* ignore */ }
+      return { key: source.key, name: source.name, host }
+    })
+  }
+
+  async probeBuiltInSources(): Promise<RouteLatencyResult[]> {
+    const sources = enabledSources((await this.sourceRules.loadFast()).sources)
+    return Promise.all(sources.map(async source => {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 5_000)
+      const started = performance.now()
+      try {
+        const url = new URL(source.api)
+        url.searchParams.set('ac', 'list')
+        url.searchParams.set('pg', '1')
+        const res = await proxyFetch(url.href, {
+          headers: { Accept: 'application/json,text/plain,*/*' },
+          timeoutMs: 5_000,
+          publicOnly: true,
+          signal: controller.signal,
+        })
+        const ms = Math.max(1, Math.round(performance.now() - started))
+        const ok = res.status >= 200 && res.status < 400 && res.text.trim().length > 0
+        return { id: source.key, ok, ms, status: ok ? 'ok' as const : 'error' as const }
+      } catch (error) {
+        const ms = Math.max(1, Math.round(performance.now() - started))
+        const aborted = controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')
+        return { id: source.key, ok: false, ms, status: aborted ? 'timeout' as const : 'error' as const }
+      } finally {
+        clearTimeout(timer)
+      }
+    }))
   }
 
   private calibration(): Promise<MobilePlaybackCalibration> {
@@ -634,8 +671,9 @@ export class MobilePlaybackService {
         : Promise.resolve({ items: [], failed: false, issues: [] })
       if (officialSources.length) void official.then(finishOfficial, finishOfficial)
       const custom = this.searchSources(otherSources, EMPTY_SOURCE_RULES, item, hints, pool, onAnswer)
+      const disabledBuiltIn = new Set(pool.disabledBuiltInKeys ?? [])
       const builtIn = defaultRules.then(rules =>
-        this.searchSources(enabledSources(rules.sources).sort(compareSource), rules, item, hints, pool, onAnswer))
+        this.searchSources(enabledSources(rules.sources).filter(source => !disabledBuiltIn.has(source.key)).sort(compareSource), rules, item, hints, pool, onAnswer))
       const complete = Promise.all([builtIn, custom, official]).then(groups => {
         checkRoutePool(pool)
         const items = groups.flatMap(group => group.items)

@@ -2,7 +2,7 @@ import { Dialog } from '@base-ui/react/dialog'
 import { memo, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { fmt, t } from '../contract/copy'
 import { extra } from '../copy.extra'
-import type { CustomRoutesSnapshot } from '../shared/custom-routes'
+import type { BuiltInSourceInfo, CustomRoutesSnapshot, RouteLatencyResult } from '../shared/custom-routes'
 import type { DrpyGroupSummary, DrpyRoutesSnapshot } from '../shared/drpy-routes'
 import { MAX_ROUTE_BYTES, MAX_ROUTE_NAME } from '../shared/custom-route-constants'
 import { inspectDrpyScript } from '../shared/drpy-script'
@@ -13,12 +13,14 @@ import { errorText, useRemote } from './state'
 import type { CloudDriveState } from '../shared/cloud-drives'
 
 type RouteView =
-  | { kind: 'list' | 'builtIn' | 'add' | 'drpy' }
+  | { kind: 'list' | 'builtIn' | 'add' | 'drpy' | 'removeBuiltIn' | 'removeDrpyBuiltIn' }
   | { kind: 'detail' | 'edit' | 'remove' | 'plugins' | 'cloud' | 'drpyDetail' | 'drpyRemove'; id: string }
 
 const titles: Record<RouteView['kind'], string> = {
   list: extra.routeManageTitle,
   builtIn: extra.customRouteBuiltIn,
+  removeBuiltIn: extra.customRouteRemove,
+  removeDrpyBuiltIn: extra.drpyRemove,
   detail: extra.customRouteDetail,
   add: extra.customRouteAddTitle,
   edit: extra.customRouteEditTitle,
@@ -62,6 +64,8 @@ export const RouteSettings = memo(function RouteSettings() {
     if (view.kind === 'cloud') navigate({ kind: 'plugins', id: view.id })
     else if (view.kind === 'edit' || view.kind === 'remove' || view.kind === 'plugins') navigate({ kind: 'detail', id: view.id })
     else if (view.kind === 'drpyRemove') navigate({ kind: 'drpyDetail', id: view.id })
+    else if (view.kind === 'removeBuiltIn') navigate({ kind: 'builtIn' })
+    else if (view.kind === 'removeDrpyBuiltIn') navigate({ kind: 'drpy' })
     else if (view.kind === 'drpy' || view.kind === 'drpyDetail' || view.kind === 'add') navigate({ kind: 'list' })
     else if (view.kind === 'list') setOpen(false)
     else navigate({ kind: 'list' })
@@ -106,6 +110,24 @@ export const RouteSettings = memo(function RouteSettings() {
       setStatus('')
     }
   }
+  const restoreAllBuiltIn = async () => {
+    if (status) return
+    setError('')
+    setStatus(extra.customRouteWorking)
+    try {
+      const [nextRoutes, nextDrpy] = await Promise.all([
+        snapshot?.builtInRemoved && routes.restoreBuiltIn ? routes.restoreBuiltIn() : Promise.resolve(undefined),
+        drpySnapshot?.builtInRemoved && drpy.restoreBuiltIn ? drpy.restoreBuiltIn() : Promise.resolve(undefined),
+      ])
+      if (nextRoutes) setUpdated(nextRoutes)
+      if (nextDrpy) setDrpyUpdated(nextDrpy)
+    } catch (problem) {
+      setError(errorText(problem))
+    } finally {
+      setStatus('')
+    }
+  }
+  const hasRemovedBuiltIn = Boolean(snapshot?.builtInRemoved || drpySnapshot?.builtInRemoved)
   const busy = Boolean(status)
   const routeRow = (id: string | null, name: string, enabled: boolean) => (
     <div className="setrow" key={id ?? 'built-in'}>
@@ -173,7 +195,7 @@ export const RouteSettings = memo(function RouteSettings() {
             {view.kind === 'list' && <>
               {initialDrpy.loading && !drpySnapshot && <Spinner />}
               {Boolean(initialDrpy.error) && !drpySnapshot && <ErrorState error={initialDrpy.error} retry={initialDrpy.reload} />}
-              {drpySnapshot && <div className="setrow" key="drpy">
+              {drpySnapshot && !drpySnapshot.builtInRemoved && <div className="setrow" key="drpy">
                 <span className="setrow__label route-settings__name">{extra.drpyLine}</span>
                 <div className="route-settings__actions">
                   <button type="button" className="btn btn--sm btn--ghost" disabled={busy}
@@ -188,14 +210,50 @@ export const RouteSettings = memo(function RouteSettings() {
               </div>}
               {initial.loading && !snapshot && <Spinner />}
               {Boolean(initial.error) && !snapshot && <ErrorState error={initial.error} retry={initial.reload} />}
-              {snapshot && routeRow(null, extra.customRouteBuiltIn, snapshot.builtInEnabled)}
+              {snapshot && !snapshot.builtInRemoved && routeRow(null, extra.customRouteBuiltIn, snapshot.builtInEnabled)}
               {drpySnapshot?.groups.filter(group => group.kind !== 'builtin').map(userDrpyRow)}
               {tvBoxEnabled && snapshot?.routes.map(route => routeRow(route.id, route.name, route.enabled))}
+              {hasRemovedBuiltIn && <div className="route-settings__restore">
+                {snapshot?.builtInRemoved && drpySnapshot?.builtInRemoved && !snapshot.routes.length &&
+                  !drpySnapshot.groups.some(group => group.kind !== 'builtin') &&
+                  <p className="setrow__value">{extra.customRouteAllBuiltInRemoved}</p>}
+                <button type="button" className="btn btn--sm btn--ghost" disabled={busy} onClick={() => void restoreAllBuiltIn()}>
+                  {extra.customRouteBuiltInRestore}
+                </button>
+              </div>}
               {feedback}
             </>}
-            {view.kind === 'builtIn' && <BuiltInSources />}
+            {view.kind === 'builtIn' && <BuiltInSources
+              snapshot={snapshot} busy={busy} feedback={feedback}
+              onToggleSource={(key, enabled) => void changeRoutes(() => routes.setBuiltInSourceEnabled!(key, enabled))}
+              onDisableMany={keys => void changeRoutes(async () => {
+                let latest = snapshot!
+                for (const key of keys) latest = await routes.setBuiltInSourceEnabled!(key, false)
+                return latest
+              })}
+              onRemoveBuiltIn={routes.removeBuiltIn ? () => navigate({ kind: 'removeBuiltIn' }) : undefined} />}
+            {view.kind === 'removeBuiltIn' && <div className="route-settings__form">
+              <Dialog.Description className="dialog__desc">{fmt(extra.customRouteBuiltInRemoveConfirm, { name: extra.customRouteBuiltIn })}</Dialog.Description>
+              {feedback}
+              <div className="dialog__actions">
+                <button type="button" className="btn btn--ghost" disabled={busy} onClick={back}>{t.action.cancel}</button>
+                <button type="button" className="btn btn--danger" disabled={busy}
+                  onClick={() => void changeRoutes(() => routes.removeBuiltIn!(), { kind: 'list' })}>{extra.customRouteRemoveShort}</button>
+              </div>
+            </div>}
             {view.kind === 'drpy' && <DrpyView snapshot={drpySnapshot} loading={initialDrpy.loading} error={initialDrpy.error}
-              retry={initialDrpy.reload} />}
+              retry={initialDrpy.reload} busy={busy} feedback={feedback}
+              onSiteEnabled={(id, enabled) => void changeDrpy(() => drpy.setSiteEnabled(id, enabled))}
+              onRemoveBuiltIn={drpy.removeBuiltIn ? () => navigate({ kind: 'removeDrpyBuiltIn' }) : undefined} />}
+            {view.kind === 'removeDrpyBuiltIn' && <div className="route-settings__form">
+              <Dialog.Description className="dialog__desc">{fmt(extra.customRouteBuiltInRemoveConfirm, { name: extra.drpyLine })}</Dialog.Description>
+              {feedback}
+              <div className="dialog__actions">
+                <button type="button" className="btn btn--ghost" disabled={busy} onClick={back}>{t.action.cancel}</button>
+                <button type="button" className="btn btn--danger" disabled={busy}
+                  onClick={() => void changeDrpy(() => drpy.removeBuiltIn!(), { kind: 'list' })}>{extra.drpyRemove}</button>
+              </div>
+            </div>}
             {view.kind === 'drpyDetail' && selectedDrpy && <DrpyDetail group={selectedDrpy}
               loading={drpyConfig.loading} error={drpyConfig.error} retry={drpyConfig.reload} data={drpyConfig.data}
               busy={busy} feedback={feedback}
@@ -264,20 +322,55 @@ export const RouteSettings = memo(function RouteSettings() {
   </Dialog.Root>
 })
 
-function DrpyView({ snapshot, loading, error, retry }: {
+function LatencyBadge({ result }: { result?: RouteLatencyResult }) {
+  if (!result) return null
+  if (!result.ok) {
+    return <span className="route-settings__latency" data-tier="fail">
+      {result.status === 'timeout' ? extra.customRouteLatencyTimeout : extra.customRouteLatencyUnavailable}
+    </span>
+  }
+  const ms = result.ms ?? 0
+  const tier = ms < 800 ? 'fast' : ms < 2500 ? 'slow' : 'fail'
+  return <span className="route-settings__latency" data-tier={tier}>{ms} ms</span>
+}
+
+function DrpyView({ snapshot, loading, error, retry, busy, feedback, onSiteEnabled, onRemoveBuiltIn }: {
   snapshot?: DrpyRoutesSnapshot
   loading: boolean
   error: unknown
   retry(): void
+  busy: boolean
+  feedback: ReactNode
+  onSiteEnabled(id: string, enabled: boolean): void
+  onRemoveBuiltIn?(): void
 }) {
+  const [probing, setProbing] = useState(false)
+  const [latencies, setLatencies] = useState<Record<string, RouteLatencyResult>>({})
+  const [probeError, setProbeError] = useState('')
   if (loading && !snapshot) return <Spinner />
   if (error && !snapshot) return <ErrorState error={error} retry={retry} />
   if (!snapshot) return null
   const groups = snapshot.groups.filter(group => group.kind === 'builtin')
+  const probe = async () => {
+    if (probing || !window.panda.drpy.probeBuiltIn) return
+    setProbeError('')
+    setProbing(true)
+    try {
+      const results = await window.panda.drpy.probeBuiltIn()
+      setLatencies(Object.fromEntries(results.map(item => [item.id, item])))
+    } catch (problem) {
+      setProbeError(errorText(problem))
+    } finally {
+      setProbing(false)
+    }
+  }
   return <div className="route-settings__form drpy-list">
-    <div className="setrow">
-      <span className="setrow__label route-settings__name">{extra.drpyLine}</span>
+    <div className="route-settings__toolbar">
       <span className="setrow__value">{snapshot.enabled ? extra.drpyBuiltInEnabled : extra.drpyBuiltInDisabled}</span>
+      {window.panda.drpy.probeBuiltIn && groups.length > 0 && <button type="button" className="btn btn--sm btn--ghost"
+        disabled={busy || probing} onClick={() => void probe()}>
+        {probing ? extra.customRouteTestingLatency : extra.customRouteTestLatency}
+      </button>}
     </div>
     {groups.map(group => {
       const single = group.sites.length === 1 ? group.sites[0] : undefined
@@ -285,8 +378,17 @@ function DrpyView({ snapshot, loading, error, retry }: {
         const active = snapshot.enabled && group.enabled && single.enabled
         return <section className="drpy-group" key={group.id}>
           <div className="setrow drpy-site drpy-site--single" data-enabled={active ? '' : undefined}>
-            <span className="setrow__label route-settings__name">{group.name}</span>
-            {!active && <span className="setrow__value">{extra.drpySiteDisabled}</span>}
+            <span className="setrow__label route-settings__name">
+              {group.name}
+              <LatencyBadge result={latencies[single.id]} />
+              {single.host && <span className="setrow__value cloud-drives__status">{single.host}</span>}
+              {!active && <span className="setrow__value cloud-drives__status">{extra.drpySiteDisabled}</span>}
+            </span>
+            <button type="button" className="btn btn--sm" disabled={busy}
+              aria-label={fmt(single.enabled ? extra.drpyDisableSiteNamed : extra.drpyEnableSiteNamed, { name: group.name })}
+              onClick={() => onSiteEnabled(single.id, !single.enabled)}>
+              {single.enabled ? extra.customRouteDisable : extra.customRouteEnable}
+            </button>
           </div>
         </section>
       }
@@ -297,15 +399,29 @@ function DrpyView({ snapshot, loading, error, retry }: {
         {group.sites.map(site => {
           const active = snapshot.enabled && group.enabled && site.enabled
           return <div className="setrow drpy-site" key={site.id} data-enabled={active ? '' : undefined}>
-            <span className="setrow__label route-settings__name">{site.name}
+            <span className="setrow__label route-settings__name">
+              {site.name}
+              <LatencyBadge result={latencies[site.id]} />
               {site.host && <span className="setrow__value cloud-drives__status">{site.host}</span>}
               {!active && <span className="setrow__value cloud-drives__status">{extra.drpySiteDisabled}</span>}
             </span>
+            <button type="button" className="btn btn--sm" disabled={busy}
+              aria-label={fmt(site.enabled ? extra.drpyDisableSiteNamed : extra.drpyEnableSiteNamed, { name: site.name })}
+              onClick={() => onSiteEnabled(site.id, !site.enabled)}>
+              {site.enabled ? extra.customRouteDisable : extra.customRouteEnable}
+            </button>
           </div>
         })}
       </section>
     })}
     {!groups.length && <p className="setrow__value">{extra.drpyNoSites}</p>}
+    {probeError && <p className="route-settings__feedback route-settings__feedback--error" role="alert">{probeError}</p>}
+    {feedback}
+    {onRemoveBuiltIn && <div className="dialog__actions route-settings__detail-actions">
+      <button type="button" className="btn btn--ghost route-settings__delete" disabled={busy}
+        aria-label={fmt(extra.drpyRemoveNamed, { name: extra.drpyLine })}
+        onClick={onRemoveBuiltIn}>{extra.customRouteRemoveShort}</button>
+    </div>}
   </div>
 }
 
@@ -492,14 +608,89 @@ function DrpyUpload({ busy, feedback, cancel, save }: {
   </form>
 }
 
-function BuiltInSources() {
-  const sources = useRemote(() => window.panda.routes.builtInSources(), [])
+function BuiltInSources({ snapshot, busy, feedback, onToggleSource, onDisableMany, onRemoveBuiltIn }: {
+  snapshot?: CustomRoutesSnapshot
+  busy: boolean
+  feedback: ReactNode
+  onToggleSource(key: string, enabled: boolean): void
+  onDisableMany(keys: string[]): void
+  onRemoveBuiltIn?(): void
+}) {
+  const routes = window.panda.routes
+  const sources = useRemote<BuiltInSourceInfo[]>(() => routes.builtInSourceList
+    ? routes.builtInSourceList()
+    : routes.builtInSources().then(names => names.map((name, index) => ({ key: String(index), name, host: '' }))), [])
+  const [probing, setProbing] = useState(false)
+  const [latencies, setLatencies] = useState<Record<string, RouteLatencyResult>>({})
+  const [probeError, setProbeError] = useState('')
   if (sources.loading) return <Spinner />
   if (sources.error) return <ErrorState error={sources.error} retry={sources.reload} />
   if (!sources.data?.length) return <p className="setrow__value">{extra.customRouteBuiltInEmpty}</p>
-  return <ul className="route-settings__sources">
-    {sources.data.map((name, index) => <li className="setrow" key={index}><span className="setrow__label">{name}</span></li>)}
-  </ul>
+  const disabledSet = new Set(snapshot?.disabledBuiltInKeys ?? [])
+  const canToggle = Boolean(routes.setBuiltInSourceEnabled && routes.builtInSourceList)
+  const probe = async () => {
+    if (probing || !routes.probeBuiltInSources) return
+    setProbeError('')
+    setProbing(true)
+    try {
+      const results = await routes.probeBuiltInSources()
+      setLatencies(Object.fromEntries(results.map(item => [item.id, item])))
+    } catch (problem) {
+      setProbeError(errorText(problem))
+    } finally {
+      setProbing(false)
+    }
+  }
+  const failedEnabledKeys = sources.data
+    .filter(source => latencies[source.key] && !latencies[source.key]!.ok && !disabledSet.has(source.key))
+    .map(source => source.key)
+  const items = Object.keys(latencies).length
+    ? [...sources.data].sort((a, b) => {
+        const ra = latencies[a.key]
+        const rb = latencies[b.key]
+        if (ra?.ok && !rb?.ok) return -1
+        if (!ra?.ok && rb?.ok) return 1
+        if (ra?.ok && rb?.ok) return (ra.ms ?? 99999) - (rb.ms ?? 99999)
+        return 0
+      })
+    : sources.data
+  return <div className="route-settings__form">
+    {(routes.probeBuiltInSources || failedEnabledKeys.length > 0) && <div className="route-settings__toolbar">
+      {routes.probeBuiltInSources && <button type="button" className="btn btn--sm btn--ghost"
+        disabled={busy || probing} onClick={() => void probe()}>
+        {probing ? extra.customRouteTestingLatency : extra.customRouteTestLatency}
+      </button>}
+      {canToggle && failedEnabledKeys.length > 0 && <button type="button" className="btn btn--sm"
+        disabled={busy || probing} onClick={() => onDisableMany(failedEnabledKeys)}>
+        {fmt(extra.customRouteDisableFailed, { count: String(failedEnabledKeys.length) })}
+      </button>}
+    </div>}
+    <ul className="route-settings__sources">
+      {items.map(source => {
+        const enabled = !disabledSet.has(source.key)
+        return <li className="setrow drpy-site" key={source.key} data-enabled={enabled && snapshot?.builtInEnabled !== false ? '' : undefined}>
+          <span className="setrow__label route-settings__name">
+            {source.name}
+            <LatencyBadge result={latencies[source.key]} />
+            {source.host && <span className="setrow__value cloud-drives__status">{source.host}</span>}
+            {!enabled && <span className="setrow__value cloud-drives__status">{extra.drpySiteDisabled}</span>}
+          </span>
+          {canToggle && <button type="button" className="btn btn--sm" disabled={busy}
+            aria-label={fmt(enabled ? extra.customRouteDisableNamed : extra.customRouteEnableNamed, { name: source.name })}
+            onClick={() => onToggleSource(source.key, !enabled)}>
+            {enabled ? extra.customRouteDisable : extra.customRouteEnable}
+          </button>}
+        </li>
+      })}
+    </ul>
+    {probeError && <p className="route-settings__feedback route-settings__feedback--error" role="alert">{probeError}</p>}
+    {feedback}
+    {onRemoveBuiltIn && <div className="dialog__actions route-settings__detail-actions">
+      <button type="button" className="btn btn--ghost route-settings__delete" disabled={busy}
+        aria-label={fmt(extra.drpyRemoveNamed, { name: extra.customRouteBuiltIn })}
+        onClick={onRemoveBuiltIn}>{extra.customRouteRemoveShort}</button>
+    </div>}
+  </div>
 }
 
 function PluginApprovals({ id, manageCloud }: { id: string; manageCloud(): void }) {
