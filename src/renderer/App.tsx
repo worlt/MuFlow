@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type MouseEvent, type ReactNode } from 'react'
+import { Component, lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { MediaItem, MediaType } from '../contract/types'
 import { SCROLLED_PX, SEARCH_QUERY_MAX } from '../contract/constants'
@@ -355,9 +355,14 @@ function PageScroll({ children, pageKey, onScroll }: { children: ReactNode; page
   </div>
 }
 
+const MemoPageScroll = memo(PageScroll)
+
 function AppContent() {
   const route = useRoute()
   const scrollKey = pageMemoryKey(route.path, route.query)
+  const mobileTabs = useRef(new Map<string, { page: ReactNode; scrollKey: string }>())
+  const previousTabKey = useRef<string | null>(null)
+  const [exitingTabKey, setExitingTabKey] = useState<string | null>(null)
   const user = useUser()
   const notify = useNotify()
   const automaticChecks = useRef({ app: false, upstream: false })
@@ -410,7 +415,7 @@ function AppContent() {
     setTopbarHidden(false)
     lastScrollTop.current = null
   }, [route.key, formFactor])
-  const handlePageScroll = (top: number) => {
+  const handlePageScroll = useCallback((top: number) => {
     setScrolled(top > SCROLLED_PX)
     if (!mobile) {
       setTopbarHidden(false)
@@ -431,7 +436,7 @@ function AppContent() {
     if (Math.abs(delta) < 8) return
     setTopbarHidden(delta > 0)
     lastScrollTop.current = top
-  }
+  }, [mobile])
   useEffect(() => {
     window.__pandaHandleBack = handleBack
     return () => {
@@ -505,12 +510,43 @@ function AppContent() {
   else if (route.path === '/settings') page = <SettingsPage tablet={formFactor === 'tablet'} />
   else page = <main className="page"><EmptyState text={extra.pageNotFound}><a className="btn" href="#/">{t.nav.home}</a></EmptyState></main>
   const fullStage = (Boolean(playing) || mobileWatch) && user.ready && !user.error
+  const tabPage = mobile && !fullStage && (isBrowseTab(route.path) || isPersonalTab(route.path))
+  const tabKey = route.path === '/' ? 'home' : route.path.startsWith('/channel/') ? 'channel' : route.path.startsWith('/me') ? 'library' : 'settings'
+  useLayoutEffect(() => {
+    if (!tabPage) {
+      previousTabKey.current = null
+      setExitingTabKey(null)
+      return
+    }
+    const previous = previousTabKey.current
+    previousTabKey.current = tabKey
+    if (previous && previous !== tabKey) setExitingTabKey(previous)
+  }, [tabKey, tabPage])
+  useEffect(() => {
+    if (!exitingTabKey) return
+    const timer = window.setTimeout(() => setExitingTabKey(null), 190)
+    return () => window.clearTimeout(timer)
+  }, [exitingTabKey])
+  if (tabPage) {
+    mobileTabs.current.set(tabKey, { page, scrollKey })
+    while (mobileTabs.current.size > 4) mobileTabs.current.delete(mobileTabs.current.keys().next().value!)
+  } else mobileTabs.current.clear()
   const liquidGlassEnabled = mobile && user.state.settings.liquidGlass !== false
   return <div className="app" data-platform={platform} data-mobile={dataAttr(mobile)} data-form-factor={formFactor} data-fullscreen={dataAttr(windowState.fullscreen)} data-topbar={hidePhoneTopbar ? 'none' : showTabs ? 'tabs' : undefined}>
     <LiquidGlassDefs active={liquidGlassEnabled} platform={platform} />
     {formFactor === 'tablet' && !mobileWatch && <TabletRail path={route.path} />}
     {!playing && !mobileWatch && !hidePhoneTopbar && <Topbar path={route.path} query={searchQuery} routeKey={route.key} scrolled={scrolled} hidden={showTabs && !phoneSearchActive && topbarHidden} formFactor={formFactor} onSearchOpenChange={setPhoneSearchOpen} />}
-    {fullStage ? page : <PageScroll pageKey={scrollKey} onScroll={handlePageScroll}>{page}</PageScroll>}
+    {fullStage ? page : tabPage
+      ? [...mobileTabs.current].map(([key, cached]) => {
+        const active = key === tabKey
+        const exiting = key === exitingTabKey && !active
+        return <div key={key} className="mobile-tab-page" data-active={active ? '' : undefined}
+          data-entering={active && exitingTabKey ? '' : undefined} data-exiting={exiting ? '' : undefined}
+          hidden={!active && !exiting} aria-hidden={!active} inert={!active}>
+        <MemoPageScroll pageKey={cached.scrollKey} onScroll={handlePageScroll}>{cached.page}</MemoPageScroll>
+      </div>
+      })
+      : <MemoPageScroll pageKey={scrollKey} onScroll={handlePageScroll}>{page}</MemoPageScroll>}
     {showBottomNav && <BottomNav path={route.path} />}
     {!mobile && platform !== 'darwin' && <WindowControls state={windowState} />}
   </div>

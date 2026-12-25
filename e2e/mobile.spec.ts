@@ -3894,3 +3894,64 @@ test('phone landscape detail keeps the summary beside the player', async ({ page
   expect(metrics.bodyHeight).toBeGreaterThan(150)
   expect(metrics.docWidth).toBe(667)
 })
+
+test('phone bottom navigation stays current while destination pages render', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  await page.goto(`${origin}/#/`)
+  const nav = page.locator('.bottom-nav')
+  const destinations = [
+    { href: '#/channel/tv', page: '.filters' },
+    { href: '#/me', page: '.page__head' },
+    { href: '#/settings', page: '.settings__body' },
+    { href: '#/', page: '.scroll__viewport main:not(:has(.settings__body, .page__head, .filters))' },
+  ]
+  for (let round = 0; round < 3; round++) {
+    for (const destination of destinations) {
+      await nav.locator(`a[href="${destination.href}"]`).tap()
+      await expect(nav.locator('a[aria-current=page]')).toHaveCount(1)
+      await expect(nav.locator(`a[href="${destination.href}"]`)).toHaveAttribute('aria-current', 'page')
+      await expect(page.locator('.app > div:not([hidden])').locator(destination.page)).toBeVisible()
+    }
+  }
+})
+
+test('phone bottom navigation reuses visited tab pages without remounting them', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  await page.goto(`${origin}/#/`)
+  const nav = page.locator('.bottom-nav')
+  await nav.locator('a[href="#/channel/tv"]').tap()
+  await expect(page.locator('.mobile-tab-page[data-entering]')).toHaveCount(1)
+  await expect(page.locator('.mobile-tab-page[data-exiting]')).toHaveCount(1)
+  await expect(page.locator('.mobile-tab-page[data-exiting]')).toHaveAttribute('inert', '')
+  const channelPage = await page.locator('.filters').elementHandle()
+  expect(channelPage).not.toBeNull()
+  await nav.locator('a[href="#/me"]').tap()
+  await nav.locator('a[href="#/settings"]').tap()
+  await nav.locator('a[href="#/channel/tv"]').tap()
+  await expect(page.locator('.filters')).toBeVisible()
+  expect(await channelPage!.evaluate(node => node === document.querySelector('.filters'))).toBe(true)
+  await nav.locator('a[href="#/"]').tap()
+  await nav.locator('a[href="#/settings"]').tap()
+  await nav.locator('a[href="#/"]').tap()
+  const homeLocator = page.locator('.mobile-tab-page[data-active] .page')
+  await expect(homeLocator).toBeVisible()
+  const home = await homeLocator.elementHandle()
+  await nav.locator('a[href="#/me"]').tap()
+  await nav.locator('a[href="#/"]').tap()
+  expect(await home!.evaluate(node => node === document.querySelector('.mobile-tab-page[data-active] .page'))).toBe(true)
+})
+
+test('tablet rail uses the same accessible page transition on iPad and Android tablets', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android')
+  await page.goto(`${origin}/#/`)
+  const rail = page.locator('.tablet-rail')
+  await rail.locator('a[href="#/channel/tv"]').tap()
+  await expect(page.locator('.mobile-tab-page[data-entering]')).toHaveCount(1)
+  await expect(page.locator('.mobile-tab-page[data-exiting]')).toHaveCount(1)
+  await expect(page.locator('.mobile-tab-page[data-exiting]')).toHaveAttribute('aria-hidden', 'true')
+  await expect(page.locator('.mobile-tab-page[data-exiting]')).toHaveAttribute('inert', '')
+  await expect(page.locator('.mobile-tab-page[data-exiting]')).toBeHidden({ timeout: 1000 })
+  await expect(page.locator('.mobile-tab-page[data-entering]')).toHaveCount(0)
+  await expect(rail.locator('a[href="#/channel/tv"]')).toHaveAttribute('aria-current', 'page')
+})

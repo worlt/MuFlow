@@ -120,8 +120,7 @@ Phase 5 build and distribution handoff is complete. The Android unsigned APK and
 ## Continuation prompt
 
 ```text
-Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md, then inspect Git status. Phases 0 through 5 are complete. The Android unsigned APK and verified unsigned universal iPad IPA are built, and install/update guidance is in docs/muflow/INSTALL_UPDATE.md and docs/muflow/IPAD_SIDELOAD.md. Preserve existing working-tree changes and project behavior. Do not modify ReelNest, connect a real device, sign, publish a Release, or check upstream updates unless a later task explicitly authorizes it. Keep Apple credentials and signing material private. Resume the next explicitly requested MuFlow task.
-```
+Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md. The first incremental commit `54e18e9` is pushed with Android playback responsiveness, DRPY multi-select management, and the five TypeScript fixes. The second commit is being prepared for cached mobile tab transitions on Android and iPad, with Chromium and WebKit tests. Preserve all other working-tree changes. The authorized Android phone received the debug APK without clearing data. Do not sign or publish an IPA. Resume from the remaining tab-transition push and unsigned IPA workflow dispatch.
 
 ## Phase 5 GitHub push and iPad build attempt, 2026-12-24
 
@@ -143,8 +142,7 @@ Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo
 ## Continuation prompt
 
 ```text
-Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md, then inspect Git status. Phases 0 through 5 are complete. The Android unsigned APK and verified unsigned universal iPad IPA are built, and install/update guidance is in docs/muflow/INSTALL_UPDATE.md and docs/muflow/IPAD_SIDELOAD.md. Preserve existing working-tree changes. MuFlow-release and adopted-upstream automatic checks each default to enabled and remain user-controlled. Advance an adopted PandaTV baseline with `npm run upstream:adopt -- <40-character-sha>` after the relevant commit exists in local `origin/master`. Do not modify ReelNest, connect a real device, sign, publish a Release, or perform an upstream check unless a later task explicitly authorizes it. Keep Apple credentials and signing material private. Resume the next explicitly requested MuFlow task.
-```
+Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md. The first incremental commit `54e18e9` is pushed with Android playback responsiveness, DRPY multi-select management, and the five TypeScript fixes. The second commit is being prepared for cached mobile tab transitions on Android and iPad, with Chromium and WebKit tests. Preserve all other working-tree changes. The authorized Android phone received the debug APK without clearing data. Do not sign or publish an IPA. Resume from the remaining tab-transition push and unsigned IPA workflow dispatch.
 
 ## Startup update checks and settings layout, 2026-12-24
 
@@ -250,8 +248,15 @@ Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo
 - Checks passed: focused Vitest covered 4 files and 76 tests, focused Chrome mobile E2E covered 2 fullscreen tests, `npm run build:mobile`, Android asset sync, and Android `assembleDebug testDebugUnitTest lintRelease`. `git diff --check` and the current full `npm run typecheck` pass. The five issues initially found in `src/main/playback/service.ts`, `src/renderer/RouteSettings.tsx`, and `src/shared/drpy-routes.ts` were corrected in the current working tree.
 - No commit, push, signing, release publication, iPad operation, global phone setting change, or upstream check was performed for the Android playback responsiveness follow-up.
 
+
+## Android, route-management, and tab-transition follow-up, 2026-12-25
+
+- First incremental commit `54e18e9` (`perf(mobile): streamline playback and route management`) was pushed to `codex/package-ios-unsigned-20261224`. It contains the Android fullscreen/bridge and playback responsiveness work, the pending DRPY built-in source multi-select behavior, related player/E2E work, and fixes for all five typecheck issues.
+- The second incremental commit adds retained mobile tab pages with short opacity/translate transitions on Android and iPad, keeps outgoing pages inert during the 190 ms exit, honors reduced-motion preferences, and tests phone bottom navigation plus tablet rail page reuse and transitions.
+- Focused browser tests passed in Chromium and WebKit (3 per engine), including iPad-width WebKit coverage. `npm run typecheck`, `npm run check:rules`, 3 Vitest files (13 tests), `npm run build:mobile`, Android asset sync, and Gradle `testDebugUnitTest lintRelease assembleDebug` passed.
+- The debug APK was installed over the existing app on the explicitly authorized Android phone `22041216C`, preserving its app data. MuFlow launched and remained the resumed activity. No device-wide settings were changed.
+- The IPA workflow is configured for pushes to `muflow` and manual dispatch. Pushes to this feature branch do not automatically start it, so after the second push the final unsigned IPA is requested by manual dispatch. No signing or Release publication is performed.
 ## Latest continuation prompt
 
 ```text
-Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md, then inspect Git status. The latest Android playback work throttles routine clock React updates, lowers playback-history state notifications with startTransition, and uses a token-checked MuFlowNative Android bridge for direct fullscreen requests with authenticated HTTP fallback. The final debug APK was installed on the explicitly authorized Android phone without clearing data. Six synthetic 1080p30 rotation cycles preserved the mounted video and playback, recorded no JavaScript long task during the cycles, and returned the device to portrait MuFlow Home. Android-native rotation frame gaps remain. Preserve all existing working-tree changes. Focused Vitest and Chrome mobile fullscreen checks passed. The initial typecheck found five errors which have now been fixed in the working tree and verified cleanly. Do not alter global phone settings or operate another device unless explicitly requested. Do not modify ReelNest, sign, publish, or check upstream. Resume the next requested MuFlow task.
-```
+Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md. The first incremental commit `54e18e9` is pushed with Android playback responsiveness, DRPY multi-select management, and the five TypeScript fixes. The second commit is being prepared for cached mobile tab transitions on Android and iPad, with Chromium and WebKit tests. Preserve all other working-tree changes. The authorized Android phone received the debug APK without clearing data. Do not sign or publish an IPA. Resume from the remaining tab-transition push and unsigned IPA workflow dispatch.
