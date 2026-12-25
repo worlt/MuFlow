@@ -173,8 +173,29 @@ Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo
   - Downloaded `.tmp/ios-unsigned/run-51731189023/MuFlow-iOS-1.2.16-unsigned.ipa` (7,373,918 bytes) and verified SHA-256 `8a5aab4813c6a6a7ec63d1087ac29dcea2603e23bb19a569682fde392c0fc10f`.
 - No signing, Release publication, or upstream update check was performed.
 
+## Mobile and tablet Liquid Glass UI redesign, 2026-12-25
+
+- Designed and implemented a zero-dependency **Liquid Glass UI** system for MuFlow Android phones/tablets and iPad/iPhone while keeping desktop CSS completely untouched (all rules strictly scoped under `:root[data-mobile]` / `.app[data-mobile]`).
+- Three-tier progressive optical engine (`src/renderer/liquid-glass.tsx`):
+  - `refract`: Capable Chromium WebViews (`Chrome/Android WebView >= 110`) mount cached sRGB SDF-bevel PNG displacement maps (`#muflow-lg-dock`, `#muflow-lg-orb`) for live `backdrop-filter: ... url(#...)` convex rim refraction on the floating bottom dock and circular play lenses.
+  - `blur`: Universal hardware-accelerated frosted glass (`backdrop-filter` + `-webkit-backdrop-filter`) for iOS/iPadOS `WKWebView 15+` (avoiding WebKit's `backdrop-filter: url(#svg)` drop) and Android WebView 90–109.
+  - `solid`: High-contrast opaque fallback for legacy WebViews (`< Chrome 90`) and users with `prefers-reduced-transparency: reduce` or `prefers-contrast: more`, listening live to media query changes.
+- Material system and interactions (`src/renderer/styles/liquid-glass.css`, `src/renderer/styles/index.css`, `src/renderer/App.tsx`, `src/mobile/index.html`):
+  - Obsidian ambient studio light field, Fresnel specular catch-light rims, diagonal liquid sheen gradients, and grounded float shadows.
+  - Floating Liquid Glass bottom dock with a spring-animated gliding active lens (`.bottom-nav__lens` via `--active-index`), luminous top-bar scrolled frost & search capsule, frosted hero pagination capsule (preserving full touch targets), convex glass play orbs, tablet glass navigation rail, dark-crystal elevated cards/settings/filters, liquid glass switches/pills/buttons, frosted sheets/dialogs/toasts, and lightweight player overlays (keeping `.danmu-pop` free of live blur over `<video>`).
+- Verification and builds:
+  - Visually audited 8 rendered high-DPI phone & iPad screenshots in headless Chrome (Home top/scrolled, Channel, Settings, Search sheet, iPad Home/Channel/Settings) and refined glass translucency, checked-switch contrast, and dock grid alignment.
+  - `npm.cmd run typecheck`, `npm.cmd run check:rules`, `git diff --check`, and Vitest (`tests/liquid-glass.test.ts`, `tests/mobile-shared.test.ts`, `tests/mobile-back-navigation.test.ts` — 3 files, 17 tests) passed.
+  - Playwright mobile E2E regressions in installed Chrome passed (9/9 tests, including legacy Android WebView 52 fallback, reduced-motion carousel, filter swipes, narrow phone, search, tablet home/channel/search, and phone landscape detail).
+  - `npm.cmd run build:mobile` (static JS 150,865 bytes), `npm.cmd run sync:mobile:android` (276 assets), and `npm.cmd run sync:mobile:ios` (276 assets) passed; Android Gradle `testDebugUnitTest lintRelease assembleRelease assembleDebug` verified.
+  - Committed as `f6aea2a` (`feat(mobile): add Liquid Glass UI material system and optics engine`) on `codex/package-ios-unsigned-20261224` and pushed to `worlt/MuFlow`.
+  - Installed and launched the Android debug APK (`app.muflow.mobile`) on the user-authorized connected Android phone (`ZXDMIBT4D66D9DGI`, model `22041216C`), and confirmed the floating Liquid Glass dock, gliding active lens, play lens, and translucent overlays via real-device screenshot (`.tmp/device-shots/phone-liquid-glass.png`).
+  - Triggered GitHub Actions `ios-unsigned.yml` on `codex/package-ios-unsigned-20261224` (run `51735737503`, succeeded in 1m22s on `macos-26`).
+  - Downloaded `.tmp/ios-unsigned/run-51735737503/MuFlow-iOS-1.2.16-unsigned.ipa` (7,383,507 bytes) and verified SHA-256 `aa556f3105b1bf3a8b82e3768fd1a00a3af3579a32a94355988ef635bfb27067`.
+  - No signing, Release publication, or upstream update check was performed.
+
 ## Latest continuation prompt
 
 ```text
-Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md, then inspect Git status. Mobile/tablet UI polish and the smooth swipe hero carousel with round pagination dots are committed on codex/package-ios-unsigned-20261224 (cbf8173), installed on the user's connected Android phone, and packaged as an unsigned universal IPA via GitHub Actions run 51731189023 (.tmp/ios-unsigned/run-51731189023/MuFlow-iOS-1.2.16-unsigned.ipa). Preserve existing working-tree changes. Do not modify ReelNest, connect a real device, sign, publish a Release, or check upstream updates unless explicitly requested. Resume the next requested MuFlow task.
+Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md, then inspect Git status. The mobile and tablet Liquid Glass UI redesign (src/renderer/liquid-glass.tsx, src/renderer/styles/liquid-glass.css, tests/liquid-glass.test.ts) is committed on codex/package-ios-unsigned-20261224 (f6aea2a), installed on the user's connected Android phone (ZXDMIBT4D66D9DGI), and packaged as an unsigned universal IPA via GitHub Actions run 51735737503 (.tmp/ios-unsigned/run-51735737503/MuFlow-iOS-1.2.16-unsigned.ipa). Preserve existing working-tree changes. Do not modify ReelNest, connect a real device, sign, publish a Release, or check upstream updates unless explicitly requested. Resume the next requested MuFlow task.
 ```
