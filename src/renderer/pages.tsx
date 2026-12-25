@@ -28,91 +28,263 @@ const DWELL_MS = 1200
 
 export const mediaTypes: MediaType[] = ['tv', 'movie', 'variety', 'anime', 'doc']
 
+function MobileHero({ items, sideBoard }: { items: MediaItem[]; sideBoard?: RankBoard }) {
+  const count = items.length
+  const loop = count > 1
+  const [slot, setSlot] = useState(loop ? 1 : 0)
+  const [animate, setAnimate] = useState(false)
+  const [direction, setDirection] = useState<-1 | 0 | 1>(0)
+  const heroRef = useRef<HTMLElement>(null)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const captionRef = useRef<HTMLDivElement>(null)
+  const slotRef = useRef(slot)
+  slotRef.current = slot
+  const suppressClickRef = useRef(false)
+  const dragRef = useRef<{
+    startX: number
+    startY: number
+    startTime: number
+    dx: number
+    width: number
+    lock: 'x' | 'y' | null
+  } | null>(null)
+
+  const activeIndex = count > 0 ? (loop ? ((slot - 1) % count + count) % count : 0) : 0
+  const item = items[activeIndex]
+
+  useEffect(() => {
+    setAnimate(false)
+    setDirection(0)
+    setSlot(count > 1 ? 1 : 0)
+  }, [count])
+
+  useEffect(() => {
+    if (!loop) return
+    if (slot !== 0 && slot !== count + 1) return
+    const target = slot === 0 ? count : 1
+    const timer = window.setTimeout(() => {
+      setAnimate(false)
+      setSlot(target)
+    }, 430)
+    return () => window.clearTimeout(timer)
+  }, [loop, slot, count])
+
+  useEffect(() => {
+    const hero = heroRef.current
+    if (!hero || !loop) return
+    const onTouchMove = (event: TouchEvent) => {
+      const drag = dragRef.current
+      const touch = event.touches[0]
+      if (!drag || !touch) return
+      const dx = touch.clientX - drag.startX
+      const dy = touch.clientY - drag.startY
+      if (!drag.lock) {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
+        drag.lock = Math.abs(dx) > Math.abs(dy) * 1.05 ? 'x' : 'y'
+      }
+      if (drag.lock !== 'x') return
+      if (event.cancelable) event.preventDefault()
+      const maxPull = Math.max(120, drag.width * 0.96)
+      const clamped = Math.max(-maxPull, Math.min(maxPull, dx))
+      drag.dx = clamped
+      const track = trackRef.current
+      if (track) {
+        track.style.transition = 'none'
+        track.style.transform = `translate3d(calc(${-slotRef.current * 100}% + ${clamped}px), 0, 0)`
+      }
+      const caption = captionRef.current
+      if (caption) {
+        const progress = Math.min(1, Math.abs(clamped) / Math.max(160, drag.width * 0.65))
+        caption.style.transition = 'none'
+        caption.style.opacity = String(1 - progress * 0.72)
+        caption.style.transform = `translate3d(${clamped * 0.18}px, 0, 0)`
+      }
+    }
+    hero.addEventListener('touchmove', onTouchMove, { passive: false })
+    return () => hero.removeEventListener('touchmove', onTouchMove)
+  }, [loop])
+
+  if (!item) return null
+
+  const slides = loop
+    ? [
+      { key: `clone-prev-${items[count - 1].id}`, entry: items[count - 1] },
+      ...items.map(entry => ({ key: entry.id, entry })),
+      { key: `clone-next-${items[0].id}`, entry: items[0] },
+    ]
+    : [{ key: item.id, entry: item }]
+
+  const snapIfClone = () => {
+    if (!loop) return slotRef.current
+    if (slotRef.current === 0) {
+      slotRef.current = count
+      setAnimate(false)
+      setSlot(count)
+      return count
+    }
+    if (slotRef.current === count + 1) {
+      slotRef.current = 1
+      setAnimate(false)
+      setSlot(1)
+      return 1
+    }
+    return slotRef.current
+  }
+
+  const clearDragStyles = (restoreSlot?: number) => {
+    const hero = heroRef.current
+    if (hero) delete hero.dataset.paused
+    const caption = captionRef.current
+    if (caption) {
+      caption.style.removeProperty('transition')
+      caption.style.removeProperty('opacity')
+      caption.style.removeProperty('transform')
+    }
+    const track = trackRef.current
+    if (track) {
+      track.style.removeProperty('transition')
+      if (restoreSlot !== undefined) track.style.transform = `translate3d(${-restoreSlot * 100}%, 0, 0)`
+    }
+  }
+
+  const step = (delta: 1 | -1) => {
+    if (!loop) return
+    const current = snapIfClone()
+    const next = Math.max(0, Math.min(count + 1, current + delta))
+    setDirection(delta)
+    setAnimate(true)
+    setSlot(next)
+  }
+
+  const jumpTo = (targetIndex: number) => {
+    if (!loop || targetIndex === activeIndex) return
+    setDirection(targetIndex > activeIndex ? 1 : -1)
+    setAnimate(true)
+    setSlot(targetIndex + 1)
+  }
+
+  const finishDrag = (endTouch?: { clientX: number; clientY: number }) => {
+    const drag = dragRef.current
+    dragRef.current = null
+    if (!drag || !loop) {
+      clearDragStyles()
+      return
+    }
+    const dx = drag.lock === 'x'
+      ? drag.dx
+      : endTouch && Math.abs(endTouch.clientX - drag.startX) > Math.abs(endTouch.clientY - drag.startY)
+        ? endTouch.clientX - drag.startX
+        : 0
+    const elapsed = Math.max(1, performance.now() - drag.startTime)
+    const velocity = Math.abs(dx) / elapsed
+    const distanceThreshold = Math.min(84, Math.max(40, drag.width * 0.22))
+    const shouldStep = Math.abs(dx) > distanceThreshold || (velocity > 0.32 && Math.abs(dx) > 20)
+    if (drag.lock === 'x' || shouldStep) {
+      suppressClickRef.current = true
+      window.setTimeout(() => { suppressClickRef.current = false }, 320)
+    }
+    if (shouldStep) {
+      clearDragStyles()
+      step(dx < 0 ? 1 : -1)
+    } else {
+      setAnimate(true)
+      clearDragStyles(slotRef.current)
+    }
+  }
+
+  const carousel = <section ref={heroRef} className="m-hero" data-paged={dataAttr(loop)}
+    onTouchStart={event => {
+      if (!loop) return
+      const touch = event.touches[0]
+      if (event.touches.length !== 1 || !touch) {
+        dragRef.current = null
+        return
+      }
+      const current = snapIfClone()
+      event.currentTarget.dataset.paused = ''
+      const width = event.currentTarget.getBoundingClientRect().width || 360
+      dragRef.current = { startX: touch.clientX, startY: touch.clientY, startTime: performance.now(), dx: 0, width, lock: null }
+      const track = trackRef.current
+      if (track) track.style.transform = `translate3d(${-current * 100}%, 0, 0)`
+    }}
+    onTouchCancel={() => finishDrag()}
+    onTouchEnd={event => finishDrag(event.changedTouches[0])}>
+    <a className="m-hero__card" href={`#/detail/${item.id}`} aria-label={item.title}
+      onClick={event => {
+        if (suppressClickRef.current) {
+          event.preventDefault()
+          suppressClickRef.current = false
+        }
+      }}>
+      <div
+        ref={trackRef}
+        className="m-hero__track"
+        data-animate={dataAttr(animate)}
+        style={{ transform: `translate3d(${-slot * 100}%, 0, 0)` }}
+        onTransitionEnd={event => {
+          if (event.target !== event.currentTarget || event.propertyName !== 'transform' || !loop) return
+          if (slot === 0) {
+            setAnimate(false)
+            setSlot(count)
+          } else if (slot === count + 1) {
+            setAnimate(false)
+            setSlot(1)
+          }
+        }}>
+        {slides.map(({ key, entry }) => (
+          <div className="m-hero__slide" key={key}>
+            <MediaImage src={entry.backdrop ?? entry.poster} className="hero__img" eager ambient={!entry.backdrop} />
+          </div>
+        ))}
+      </div>
+      <div className="m-hero__shade" />
+      <div ref={captionRef} className="m-hero__caption" data-dir={direction !== 0 ? direction : undefined} key={item.id}>
+        <div className="m-hero__title">{item.title}</div>
+        <div className="m-hero__sub">
+          <MetaRow item={item} className="m-hero__meta" max={2} />
+          {item.tagline && <span className="m-hero__tag">{item.tagline}</span>}
+        </div>
+      </div>
+      <span className="m-hero__play" aria-hidden="true"><Icon name="play" /></span>
+    </a>
+    {loop && <div className="m-hero__dots" role="group" aria-label={t.nav.home}>
+      {items.map((entry, i) => <button key={entry.id} type="button" className="m-hero__dot" aria-label={entry.title} aria-current={activeIndex === i || undefined} data-active={dataAttr(activeIndex === i)} onClick={() => jumpTo(i)}>
+        <i className="hero__timer" onAnimationEnd={event => { if (activeIndex === i && !dragRef.current && event.animationName === 'mobile-hero-timer') step(1) }} />
+      </button>)}
+    </div>}
+  </section>
+  if (!sideBoard) return carousel
+  return <div className="m-hero-layout">
+    {carousel}
+    <aside className="m-hero-side">
+      <header className="m-hero-side__head">
+        <span>{sideBoard.title}</span>
+        {sideBoard.more && <a className="text-btn" href={`#${sideBoard.more}`}>{t.action.more}<Icon name="chevron-right" size="sm" /></a>}
+      </header>
+      <ol className="m-hero-side__list">
+        {sideBoard.items.slice(0, 5).map((entry, i) => <li key={entry.id}>
+          <a className="m-hero-side__item" href={`#/detail/${entry.id}`}>
+            <span className="m-hero-side__num" data-top={i < 3 ? i + 1 : undefined}>{i + 1}</span>
+            <PosterBox item={entry} className="m-hero-side__poster" fallback={false} />
+            <span className="m-hero-side__text">
+              <span className="m-hero-side__title" title={entry.title}>{entry.title}</span>
+              {rankSub(entry) && <span className="m-hero-side__sub" title={rankSub(entry) ?? undefined}>{rankSub(entry)}</span>}
+            </span>
+            {Boolean(entry.score) && <span className="m-hero-side__score">{entry.score!.toFixed(1)}</span>}
+          </a>
+        </li>)}
+      </ol>
+    </aside>
+  </div>
+}
+
 function Hero({ items, phone = false, sideBoard }: { items: MediaItem[]; phone?: boolean; sideBoard?: RankBoard }) {
   const [selectedId, setSelectedId] = useState<string>()
   const [paused, setPaused] = useState(false)
-  const touchStart = useRef<{ x: number; y: number } | null>(null)
+  if (phone) return <MobileHero items={items} sideBoard={sideBoard} />
   const index = Math.max(0, items.findIndex(entry => entry.id === selectedId))
   const item = items[index]
   if (!item) return null
-  if (phone) {
-    const step = (delta: number) => {
-      if (items.length < 2) return
-      setSelectedId(items[(index + delta + items.length) % items.length].id)
-    }
-    const release = (hero: HTMLElement) => {
-      delete hero.dataset.paused
-      hero.style.removeProperty('transform')
-      touchStart.current = null
-    }
-    const carousel = <section className="m-hero" data-paged={dataAttr(items.length > 1)}
-      onTouchStart={event => {
-        const touch = event.touches[0]
-        touchStart.current = event.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY } : null
-        // Pausing the progress bar shouldn't render the carousel on every touch.
-        event.currentTarget.dataset.paused = ''
-      }}
-      onTouchMove={event => {
-        const start = touchStart.current
-        const touch = event.touches[0]
-        if (!start || !touch || items.length < 2) return
-        const dx = touch.clientX - start.x
-        if (Math.abs(dx) <= Math.abs(touch.clientY - start.y)) return
-        // Only move the card layer. Vertical swipes stay with the native scroller.
-        const offset = Math.max(-14, Math.min(14, dx * 0.14))
-        event.currentTarget.style.transform = `translateX(${offset}px)`
-      }}
-      onTouchCancel={event => release(event.currentTarget)}
-      onTouchEnd={event => {
-        const start = touchStart.current
-        release(event.currentTarget)
-        const end = event.changedTouches[0]
-        if (!start || !end) return
-        const dx = end.clientX - start.x
-        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(end.clientY - start.y)) step(dx < 0 ? 1 : -1)
-      }}>
-      <a className="m-hero__card" href={`#/detail/${item.id}`} aria-label={item.title}>
-        {items.map((entry, i) => <div className="hero__slide" key={entry.id} data-active={dataAttr(index === i)}><MediaImage src={entry.backdrop ?? entry.poster} className="hero__img" eager ambient={!entry.backdrop} /></div>)}
-        <div className="m-hero__shade" />
-        <div className="m-hero__caption" key={item.id}>
-          <div className="m-hero__title">{item.title}</div>
-          <div className="m-hero__sub">
-            <MetaRow item={item} className="m-hero__meta" max={2} />
-            {item.tagline && <span className="m-hero__tag">{item.tagline}</span>}
-          </div>
-        </div>
-        <span className="m-hero__play" aria-hidden="true"><Icon name="play" /></span>
-      </a>
-      {items.length > 1 && <div className="m-hero__dots" role="group" aria-label={t.nav.home}>
-        {items.map((entry, i) => <button key={entry.id} type="button" className="m-hero__dot" aria-label={entry.title} aria-current={index === i || undefined} data-active={dataAttr(index === i)} onClick={() => setSelectedId(entry.id)}>
-          <i className="hero__timer" onAnimationEnd={event => { if (index === i && !touchStart.current && event.animationName === 'mobile-hero-timer') step(1) }} />
-        </button>)}
-      </div>}
-    </section>
-    if (!sideBoard) return carousel
-    return <div className="m-hero-layout">
-      {carousel}
-      <aside className="m-hero-side">
-        <header className="m-hero-side__head">
-          <span>{sideBoard.title}</span>
-          {sideBoard.more && <a className="text-btn" href={`#${sideBoard.more}`}>{t.action.more}<Icon name="chevron-right" size="sm" /></a>}
-        </header>
-        <ol className="m-hero-side__list">
-          {sideBoard.items.slice(0, 5).map((entry, i) => <li key={entry.id}>
-            <a className="m-hero-side__item" href={`#/detail/${entry.id}`}>
-              <span className="m-hero-side__num" data-top={i < 3 ? i + 1 : undefined}>{i + 1}</span>
-              <PosterBox item={entry} className="m-hero-side__poster" fallback={false} />
-              <span className="m-hero-side__text">
-                <span className="m-hero-side__title" title={entry.title}>{entry.title}</span>
-                {rankSub(entry) && <span className="m-hero-side__sub" title={rankSub(entry) ?? undefined}>{rankSub(entry)}</span>}
-              </span>
-              {Boolean(entry.score) && <span className="m-hero-side__score">{entry.score!.toFixed(1)}</span>}
-            </a>
-          </li>)}
-        </ol>
-      </aside>
-    </div>
-  }
   return <section className="hero" data-paused={dataAttr(paused)}>
     {items.map((entry, i) => <div className="hero__slide" key={entry.id} data-active={dataAttr(index === i)}><MediaImage src={entry.backdrop ?? entry.poster} className="hero__img" eager ambient={!entry.backdrop} /></div>)}
     <div className="hero__shade" />
