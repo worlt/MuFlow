@@ -194,8 +194,29 @@ Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo
   - Downloaded `.tmp/ios-unsigned/run-51735737503/MuFlow-iOS-1.2.16-unsigned.ipa` (7,383,507 bytes) and verified SHA-256 `aa556f3105b1bf3a8b82e3768fd1a00a3af3579a32a94355988ef635bfb27067`.
   - No signing, Release publication, or upstream update check was performed.
 
+## Mobile and tablet Liquid Glass polish, performance fix, and toggle, 2026-12-25
+
+- Increased Liquid Glass translucency across the floating bottom dock, scrolled topbar, search capsule, tablet rail, sheets, dialogs, and controls (`src/renderer/styles/liquid-glass.css`) while keeping text legibility and edge catch-light highlights crisp.
+- Removed the center play badge and corner remove button overlay from mobile/tablet Home "Continue Watching" cards (`src/renderer/components.tsx`, `src/renderer/pages.tsx`, `e2e/mobile.spec.ts`) so poster artwork stays unobstructed; users can still manage/remove history entries via the "更多" history page, and desktop hover overlays remain unchanged.
+- Eliminated tab-switch and scroll frame drops (`src/renderer/liquid-glass.tsx`, `src/renderer/styles/liquid-glass.css`):
+  - Replaced SVG `<feDisplacementMap>` in `backdrop-filter: url(#...)` (which triggered mobile GPU readback stalls on tab switches and scrolls) with a single-pass GPU-accelerated `blur` + `saturate` optical pipeline.
+  - Promoted the gliding active lens (`.bottom-nav__lens`) and floating chrome to GPU-composited `transform`/`opacity` animations with lightweight shadows and zero layout thrash.
+- Added an instant, restart-free **液态玻璃 UI** toggle under **外观** in mobile/tablet Settings (`src/contract/types.ts`, `src/contract/constants.ts`, `src/shared/user-state.ts`, `src/copy.extra.ts`, `src/renderer/pages.tsx`, `src/renderer/App.tsx`, `src/renderer/styles/mobile.css`):
+  - Defaults to enabled (`liquidGlass: true`), persists on-device, and toggles `:root[data-liquid-glass]` synchronously via `useLayoutEffect` in a single frame with no restart, no DOM remounts, and zero layout disruption.
+  - Balanced tablet Settings two-column grid (`setgroup--appearance`, `setgroup--data`, `setgroup--about`) so all cards align cleanly.
+- Verification and builds:
+  - Visually audited updated phone and iPad screenshots in headless Chrome (`02-phone-home-scrolled.png`, `04-phone-settings.png`, `04c-phone-settings-off.png`, `08-ipad-settings.png`).
+  - `npm.cmd run typecheck`, `npm.cmd run check:rules`, `git diff --check`, and Vitest (`tests/liquid-glass.test.ts`, `tests/mobile-shared.test.ts`, `tests/mobile-back-navigation.test.ts` — 3 files, 16 tests) passed.
+  - Playwright mobile E2E regressions in installed Chrome passed (15 passed across core mobile/tablet flows plus `phone continue target`).
+  - `npm.cmd run build:mobile`, `npm.cmd run sync:mobile:android` (276 assets), `npm.cmd run sync:mobile:ios` (276 assets), and Android Gradle `testDebugUnitTest lintRelease assembleRelease assembleDebug` passed.
+  - Committed as `0de90c9` (`feat(mobile): refine Liquid Glass translucency, smoothness, and settings toggle`) on `codex/package-ios-unsigned-20261224` and pushed to `worlt/MuFlow`.
+  - Installed and launched the Android debug APK (`app.muflow.mobile`) on the user-authorized connected Android phone (`ZXDMIBT4D66D9DGI`, model `22041216C`), and verified unobstructed Continue Watching cards and higher-translucency Liquid Glass bottom dock via real-device screenshot (`.tmp/device-shots/phone-liquid-glass-v2.png`).
+  - Triggered GitHub Actions `ios-unsigned.yml` on `codex/package-ios-unsigned-20261224` (run `51743062866`, succeeded in 2m2s on `macos-26`).
+  - Downloaded `.tmp/ios-unsigned/run-51743062866/MuFlow-iOS-1.2.16-unsigned.ipa` (7,381,934 bytes) and verified SHA-256 `149489e5fd05cb59ef0859570e08aec56868d786a820e60197650f8113595e3f`.
+  - No signing, Release publication, or upstream update check was performed.
+
 ## Latest continuation prompt
 
 ```text
-Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md, then inspect Git status. The mobile and tablet Liquid Glass UI redesign (src/renderer/liquid-glass.tsx, src/renderer/styles/liquid-glass.css, tests/liquid-glass.test.ts) is committed on codex/package-ios-unsigned-20261224 (f6aea2a), installed on the user's connected Android phone (ZXDMIBT4D66D9DGI), and packaged as an unsigned universal IPA via GitHub Actions run 51735737503 (.tmp/ios-unsigned/run-51735737503/MuFlow-iOS-1.2.16-unsigned.ipa). Preserve existing working-tree changes. Do not modify ReelNest, connect a real device, sign, publish a Release, or check upstream updates unless explicitly requested. Resume the next requested MuFlow task.
+Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md, then inspect Git status. The Liquid Glass UI polish pass (higher translucency, removal of Continue Watching card overlays on mobile/tablet, GPU-composited lag fix removing SVG backdrop displacement readbacks, and instant restart-free Settings -> 外观 -> 液态玻璃 UI toggle) is committed on codex/package-ios-unsigned-20261224 (0de90c9), installed on the user's connected Android phone (ZXDMIBT4D66D9DGI), and packaged as an unsigned universal IPA via GitHub Actions run 51743062866 (.tmp/ios-unsigned/run-51743062866/MuFlow-iOS-1.2.16-unsigned.ipa). Preserve existing working-tree changes. Do not modify ReelNest, connect a real device, sign, publish a Release, or check upstream updates unless explicitly requested. Resume the next requested MuFlow task.
 ```
