@@ -1,4 +1,5 @@
 import type { HistoryEntry, Playback, Quality } from '../contract/types'
+import { QUALITIES } from '../contract/constants'
 import { historyRecord } from '../contract/rules'
 
 export const PLAYER_CLOCK_RENDER_INTERVAL_MS = 1000
@@ -13,6 +14,26 @@ export function playbackHistory(id: string, episode: number, position: number, d
 }
 export function resolutionQuality(width: number, height: number): Quality | undefined {
   return width >= 3800 || height >= 2100 ? '4K' : width >= 1900 || height >= 1000 ? '1080P' : width >= 1200 || height >= 700 ? '720P' : width >= 600 || height >= 400 ? '480P' : undefined
+}
+export function formatResolution(width: number, height: number): string | undefined {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return undefined
+  return `${Math.round(width)}x${Math.round(height)}`
+}
+export function qualityOptionLabel(quality: Quality, levels: readonly { quality: Quality; width?: number; height?: number }[],
+  currentResolution?: string): string {
+  const resolutions = [...new Set(levels
+    .filter(level => level.quality === quality)
+    .map(level => formatResolution(level.width ?? 0, level.height ?? 0))
+    .filter((resolution): resolution is string => resolution !== undefined))]
+  const available = resolutions.length ? resolutions.join(' / ') : currentResolution
+  return available ? `${quality} · ${available}` : quality
+}
+export function availableQualityChoices(levels: readonly { quality: Quality }[], qualities: readonly Quality[] | undefined,
+  currentQuality: Quality | undefined): Quality[] {
+  const fromLevels = QUALITIES.filter(quality => levels.some(level => level.quality === quality))
+  if (fromLevels.length) return fromLevels
+  if (qualities?.length) return QUALITIES.filter(quality => qualities.includes(quality))
+  return currentQuality ? [currentQuality] : []
 }
 export function bufferedRanges(buffered: TimeRanges, duration: number): { start: number; end: number }[] {
   if (!Number.isFinite(duration) || duration <= 0) return []

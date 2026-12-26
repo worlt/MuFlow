@@ -24,7 +24,7 @@ import { useFullscreenLayout } from './fullscreen-layout'
 import { countBlockedDanmu } from './danmu-engine'
 import { errorText, useCatalogueRevision, useNotify, useRemote, useUser } from './state'
 import { back, dismissBackLayer, episodePath, go, useBackHandler } from './router'
-import { bufferedRanges, needsStartupSeek, playbackBuffer, playbackHistory, playbackProgress, qualityLevelIndex, resolutionQuality, shouldRefreshPlayerClock } from './player-model'
+import { availableQualityChoices, bufferedRanges, formatResolution, needsStartupSeek, playbackBuffer, playbackHistory, playbackProgress, qualityLevelIndex, qualityOptionLabel, resolutionQuality, shouldRefreshPlayerClock } from './player-model'
 import { createFrameRateState, sampleFrameRate } from './playback-adaptation'
 import { playbackPreferences as sessionPreferences } from './playback-preferences'
 import { StartupWatchdog } from './startup-watchdog'
@@ -358,8 +358,9 @@ function PlayerMedia({
   const fullscreenView = fullscreenLayoutState.view
   const [idle, setIdle] = useState(false)
   const [osd, setOsd] = useState<{ name: IconName; text: string } | null>(null)
-  const [levels, setLevels] = useState<{ quality: Quality; index: number; bitrate: number }[]>([])
+  const [levels, setLevels] = useState<{ quality: Quality; index: number; bitrate: number; width: number; height: number }[]>([])
   const [actualQuality, setActualQuality] = useState<Quality | undefined>()
+  const [actualResolution, setActualResolution] = useState<string | undefined>()
   const hasAlternative = !lines?.manual && (lines?.list.length ?? 0) > 1
   const bridgingActiveLine = Boolean(bridgeActive.current && sourceHealthy.current && activeSource.current && started.current && video.current)
   const upcoming = nextEpisode(item, episode)
@@ -474,7 +475,7 @@ function PlayerMedia({
   const episodeTitle = item.episodeTitles?.[episode - 1]
   const end = endPosition(currentMedia ?? {}, time.duration, state.settings)
   const upNext = !casting && time.duration > 0 ? upNextSeconds(time.position, end, { hasNext, autoNext: state.settings.autoNext, cancelled }) : null
-  const choices = levels.length > 1 ? QUALITIES.filter(q => levels.some(level => level.quality === q)) : currentMedia?.qualities ?? []
+  const choices = availableQualityChoices(levels, currentMedia?.qualities, currentMedia?.quality)
   const level = muted ? 0 : volume
 
   const wake = () => {
@@ -653,6 +654,7 @@ function PlayerMedia({
     setRequest(value => ({ revision: value.revision + 1, retry: false, from: key }))
   }
   const changeQuality = (value: Quality) => {
+    if (value === (actualQuality ?? currentMedia?.quality ?? quality)) return
     pendingSwitch.current?.abort()
     sessionPreferences.quality = value
     const target = qualityLevelIndex(levels, value)
@@ -1012,7 +1014,7 @@ function PlayerMedia({
       if (!source.builtIn) setSourceNotice(undefined)
       started.current = false
       sourceHealthy.current = false
-      setWaiting(true); setReady(false); setPaused(!playRequested.current); setLevels([]); setActualQuality(source.quality)
+      setWaiting(true); setReady(false); setPaused(!playRequested.current); setLevels([]); setActualQuality(source.quality); setActualResolution(undefined)
       v.volume = latest.current.volume; v.muted = latest.current.muted
       v.defaultPlaybackRate = activeSpeed.current; v.playbackRate = activeSpeed.current
       let active = true, failed = false, recovered = false, positioned = false, sourceStarted = false, progressAt = Date.now()
@@ -1033,6 +1035,12 @@ function PlayerMedia({
       let address = source.url
       let reattaching = false
       let reattachTimeout: ReturnType<typeof setTimeout> | undefined
+      const updateDecodedResolution = () => {
+        const resolution = formatResolution(v.videoWidth, v.videoHeight)
+        if (!resolution) return
+        setActualResolution(resolution)
+        setActualQuality(resolutionQuality(v.videoWidth, v.videoHeight))
+      }
       // Both a new AirPlay URL and a decoder reset can emit a synthetic pause
       // and reset the element clock. Keep the requested position until a frame arrives.
       const beginReattach = () => {
@@ -1117,6 +1125,7 @@ function PlayerMedia({
       }
       on('loadedmetadata', () => {
         if (!Number.isFinite(v.duration) || v.duration <= 0) return fail()
+        updateDecodedResolution()
         v.defaultPlaybackRate = activeSpeed.current; v.playbackRate = activeSpeed.current
         setSpeed(activeSpeed.current)
         if (!reattaching) setReady(true)
@@ -1134,6 +1143,7 @@ function PlayerMedia({
           } else if (error.name !== 'AbortError') fail()
         })
       })
+      on('resize', updateDecodedResolution)
       on('durationchange', refresh); on('progress', refresh)
       on('play', () => {
         if (v.paused) return
@@ -1298,7 +1308,7 @@ function PlayerMedia({
         })
         hls.current = instance
         instance.on(Hls.Events.MANIFEST_PARSED, (_event, manifest) => {
-          const actual = manifest.levels.flatMap((level, index) => { const quality = resolutionQuality(level.width, level.height); return quality ? [{ quality, index, bitrate: level.bitrate }] : [] })
+          const actual = manifest.levels.flatMap((level, index) => { const quality = resolutionQuality(level.width, level.height); return quality ? [{ quality, index, bitrate: level.bitrate, width: level.width, height: level.height }] : [] })
           setLevels(actual)
           const preferred = qualityLevelIndex(actual, sessionPreferences.quality ?? quality)
           if (preferred !== undefined) { instance.currentLevel = preferred; instance.autoLevelCapping = preferred }
@@ -1565,12 +1575,15 @@ function PlayerMedia({
     wake()
   }
   const currentQuality = actualQuality ?? currentMedia?.quality
-  const qualityItems = choices.map(value => ({ value, label: value }))
-  const qualityPicker = choices.length > 1 && (mobileFullscreen && !legacyTouch
-    ? <MobilePlayerPicker compact label={t.player.quality} value={currentQuality ?? quality} items={qualityItems}
-      onChange={changeQuality} onOpenChange={onPickerOpenChange}>{currentQuality ?? t.player.quality}</MobilePlayerPicker>
+  const qualityValue = currentQuality ?? quality
+  const qualityItems = choices.map(value => ({ value, label: qualityOptionLabel(value, levels, value === qualityValue ? actualResolution : undefined) }))
+  const qualityDisplay = actualResolution ?? t.player.quality
+  const qualityPicker = choices.length > 0 ? (mobileFullscreen && !legacyTouch
+    ? <MobilePlayerPicker compact label={t.player.quality} value={qualityValue} items={qualityItems}
+      onChange={changeQuality} onOpenChange={onPickerOpenChange}>{qualityDisplay}</MobilePlayerPicker>
     : <SelectMenu className="btn btn--ghost" label={t.player.quality} side="top" portalContainer={appHost}
-      value={currentQuality ?? quality} items={qualityItems} onChange={changeQuality}>{currentQuality ?? t.player.quality}</SelectMenu>)
+      value={qualityValue} items={qualityItems} onChange={changeQuality}>{qualityDisplay}</SelectMenu>)
+    : actualResolution ? <span className="player__quality-readout">{actualResolution}</span> : null
   const speedPicker = mobileFullscreen
     ? <MobilePlayerPicker compact label={t.player.speed} value={speed} items={SPEED_ITEMS}
       onChange={changeSpeed} onOpenChange={onPickerOpenChange}>{speedButtonLabel(speed)}</MobilePlayerPicker>

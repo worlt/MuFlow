@@ -559,6 +559,14 @@
     color: var(--c-text);
   }
 
+  .player__quality-readout {
+    padding-inline: var(--sp-2);
+    color: var(--c-text-2);
+    font-size: var(--fs-13);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
   .player__play .icon {
     --icon: 28px;
   }
