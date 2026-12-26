@@ -28,11 +28,13 @@ import { CHANNEL_FALLBACK_COLLECTIONS, PAGE_SIZE, channelCursor, channelRows, fa
 import { proxyFetch, proxyImageUrl, storageRead, storageWrite } from './native-bridge'
 import { jsonBytes, MemoryCache } from './memory-cache'
 import { checkAbort, consume } from './cancellation'
+import { isRouteId, matchRouteSubject, RouteLibrary, routeItem, routeMetadataQuery } from './route-library'
 
 const BASE = 'https://m.douban.com/rexxar/api/v2'
 const LIST_TTL = 10 * 60_000
 const DETAIL_TTL = 24 * 60 * 60_000
 const SEARCH_TTL = 2 * 60_000
+const SEARCH_PAGE_SIZE = 50
 const PAGE_TARGET = 18
 const PAGE_ROUNDS = 4
 const LEAD_ACTORS = 6
@@ -65,9 +67,11 @@ interface MobileSubject {
 }
 
 export class MobileDoubanService {
+  readonly routeLibrary = new RouteLibrary()
   private readonly cache = new MemoryCache<unknown>(250, 8 * 1024 * 1024)
   private readonly flights = new Map<string, Flight>()
   private readonly detailFlights = new Map<string, Promise<Detail>>()
+  private readonly routeMatches = new WeakMap<MediaItem, Promise<string | undefined>>()
   private readonly store = new MemoryCache<CatalogRecord>(600, 4 * 1024 * 1024)
   private readonly homeListeners = new Set<(feed: HomeFeed) => void>()
   private readonly libraryControllers = new Map<string, AbortController>()
@@ -208,6 +212,7 @@ export class MobileDoubanService {
   }
 
   getMetadata(id: string): { kind: DoubanKind; totalEpisodes?: number; aliases?: string[] } | undefined {
+    if (isRouteId(id)) return undefined
     try {
       const rec = this.store.get(`db-${subjectId(id)}`)
       return rec ? { kind: rec.kind, totalEpisodes: rec.totalEpisodes, aliases: rec.aliases } : undefined
@@ -470,9 +475,49 @@ export class MobileDoubanService {
   }
 
   async subject(id: string, signal?: AbortSignal): Promise<MediaItem> {
+    if (isRouteId(id)) return routeItem(this.routeLibrary.get(id))
     const { record: detail } = await this.readSubject(subjectId(id), signal)
     const item = { ...detail.item, cast: detail.item.cast?.slice(0, LEAD_ACTORS) }
     return this.present(this.keep([{ ...detail, item }])[0]!)
+  }
+
+  // Match only the opened record. Its station ID, source name, URLs and
+  // playlist never form part of the metadata query or the normal catalogue.
+  private routeMatch(item: MediaItem): Promise<string | undefined> {
+    const existing = this.routeMatches.get(item)
+    if (existing) return existing
+    const query = routeMetadataQuery(item)
+    if (!query) return Promise.resolve(undefined)
+    // One page only, without the multi-subject fallback used by explicit searches.
+    const work = this.searchPage(query, 0, SEARCH_PAGE_SIZE).then(async page => {
+      const { values } = await searchPages(page, SEARCH_PAGE_SIZE)
+      const match = matchRouteSubject(item, uniqueTitles(values))
+      if (match) return this.keep([match])[0]!.id
+    }).catch(() => {
+      this.routeMatches.delete(item)
+      return undefined
+    })
+    this.routeMatches.set(item, work)
+    return work
+  }
+
+  async enrichRoute(item: MediaItem): Promise<Detail> {
+    const id = await this.routeMatch(item)
+    if (!id) return item
+    const detail = await this.detail(id).catch(() => undefined)
+    if (!detail) return item
+    return {
+      ...item,
+      people: detail.people,
+      ...(detail.cast?.length ? { cast: detail.cast } : {}),
+      ...(detail.directors?.length ? { directors: detail.directors } : {}),
+      synopsis: item.synopsis || detail.synopsis,
+    }
+  }
+
+  async routeRelated(item: MediaItem): Promise<MediaItem[]> {
+    const id = await this.routeMatch(item)
+    return id ? this.related(id) : []
   }
 
   async detail(id: string): Promise<Detail> {
@@ -560,7 +605,7 @@ export class MobileDoubanService {
   }
 
   async libraryPage(ids: string[], cursor?: string, request?: string, cachedOnly = false): Promise<LibraryPage> {
-    const { chunk, next: nextCursor } = librarySlice(ids, cursor, PAGE_SIZE)
+    const { chunk, next: nextCursor } = librarySlice(ids, cursor, PAGE_SIZE, id => isRouteId(id) ? id : 'db-' + subjectId(id))
     let controller: AbortController | undefined
     if (request) {
       this.libraryControllers.get(request)?.abort()
@@ -579,7 +624,10 @@ export class MobileDoubanService {
         const pos = next++
         const id = chunk[pos]!
         const cached = this.store.get(id)
-        if (cached) {
+        if (isRouteId(id)) {
+          try { rows[pos] = routeItem(this.routeLibrary.get(id)) }
+          catch { failures.push({ id, code: 'NOT_FOUND' }) }
+        } else if (cached) {
           rows[pos] = this.present(cached.item)
         } else if (cachedOnly) {
           pending.push(id)
@@ -630,12 +678,16 @@ export class MobileDoubanService {
     return this.titleIndexFlight
   }
 
-  private async searchRows(q: string, count: number, paginate: boolean): Promise<SearchRows> {
-    const read = (start: number) => this.fetchJson(endpoint('search/movie', { q, start, count }), SEARCH_TTL, value => {
+  private searchPage(q: string, start: number, count: number) {
+    return this.fetchJson(endpoint('search/movie', { q, start, count }), SEARCH_TTL, value => {
       requiredArray(value, 'items')
       if (text(row(value).banned)) throw new DataError('UPSTREAM', 'Search query was rejected')
       return row(value)
     })
+  }
+
+  private async searchRows(q: string, count: number, paginate: boolean): Promise<SearchRows> {
+    const read = (start: number) => this.searchPage(q, start, count)
     try {
       const first = await read(0)
       return searchPages(first, count, paginate ? read : undefined)
@@ -664,7 +716,7 @@ export class MobileDoubanService {
     if (!q) return { items: [] }
     const index = initialQuery(q) ? await this.loadTitleIndex().catch(() => undefined) : undefined
     const terms = [q, ...(index?.terms(q, suggestions ? 3 : 5) ?? [])]
-    const count = suggestions ? 8 : 50
+    const count = suggestions ? 8 : SEARCH_PAGE_SIZE
     const settled = await Promise.allSettled(terms.map(term => this.searchRows(term, count, !suggestions)))
     const values: Normalized[] = []
     let problem: unknown

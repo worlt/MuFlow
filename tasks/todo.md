@@ -2,7 +2,7 @@
 
 - [x] Phase 0 — Repository preparation
 - [x] Phase 1 — Product identity and mobile foundation
-- [x] Phase 2 — Content discovery and source management
+- [x] Phase 2 — Content discovery and source management, including saved import names, local search mode memory, first-result ordering, playback of saved results, and cast portraits and recommendations for matched route titles
 - [x] Phase 3 — Playback, danmu, and reviews
 - [x] Phase 4 — Cross-device experience and privacy
 - [x] Phase 5 — Build and distribution handoff (Android unsigned APK and universal iPad IPA built and verified; install/update guidance documented)

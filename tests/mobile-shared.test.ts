@@ -61,6 +61,18 @@ describe('mobile & tablet form-factor detection', () => {
 })
 
 describe('shared user state reducer', () => {
+  it('remembers either search mode independently of keywords and defaults old or invalid settings to regular search', () => {
+    const restore = (settings: unknown) => parseUserState(JSON.stringify({ ...initialUserState(), settings }))
+    expect(restore({}).settings.routeSearch).toBe(false)
+    expect(restore({ routeSearch: 'true' }).settings.routeSearch).toBe(false)
+    let state = reduceUser(initialUserState(), { type: 'search:add', query: '繁花' })
+    state = reduceUser(state, { type: 'settings', patch: { routeSearch: true } })
+    state = reduceUser(state, { type: 'search:clear' })
+    expect(parseUserState(JSON.stringify(state)).settings.routeSearch).toBe(true)
+    state = reduceUser(state, { type: 'settings', patch: { routeSearch: false } })
+    expect(parseUserState(JSON.stringify(state)).settings.routeSearch).toBe(false)
+  })
+
   it('enables both automatic checks by default and migrates older saved settings', () => {
     expect(initialUserState().settings.appUpdateAutoCheck).toBe(true)
     expect(initialUserState().settings.upstreamUpdateAutoCheck).toBe(true)

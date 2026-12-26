@@ -1,6 +1,6 @@
 # MuFlow session state
 
-**Updated** 2026-12-25
+**Updated** 2026-12-26
 
 ## Current state
 
@@ -256,7 +256,89 @@ Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo
 - Focused browser tests passed in Chromium and WebKit (3 per engine), including iPad-width WebKit coverage. `npm run typecheck`, `npm run check:rules`, 3 Vitest files (13 tests), `npm run build:mobile`, Android asset sync, and Gradle `testDebugUnitTest lintRelease assembleDebug` passed.
 - The debug APK was installed over the existing app on the explicitly authorized Android phone `22041216C`, preserving its app data. MuFlow launched and remained the resumed activity. No device-wide settings were changed.
 - The IPA workflow is configured for pushes to `muflow` and manual dispatch. Pushes to this feature branch do not automatically start it, so after the second push the final unsigned IPA is requested by manual dispatch. No signing or Release publication is performed.
+## Mobile route search acceptance, 2026-12-26
+
+- Completed mobile route search across enabled, searchable public catalogue and DRPY stations. Each station has independent loading, retry, and pagination. Result identities remain tied to their source through detail and playback. Saved state keeps route metadata needed by favorites and history without storing provider playback URLs.
+- Fixed shared catalogue normalization so empty optional metadata is omitted. DRPY latency probes now request a full public URL that passes the same address validation used for routes.
+- Updated mobile browser regressions for current iOS route-add tabs, browser-normalized playlist and script line endings, retained hidden tab pages, and automatic-update isolation in a cancellation test.
+- `npm.cmd test -- --reporter=dot` passed 53 files and 505 tests. `npm.cmd run test:e2e:mobile` passed 168 tests with 20 platform-conditional skips across Chromium and WebKit. One earlier full run intermittently timed out on a WebKit route-picker switch metric. The test passed three consecutive isolated runs and the final full run.
+- `npm.cmd run typecheck`, `npm.cmd run check:rules`, `npm.cmd run versions:check`, and `git diff --check` passed. `npm.cmd run build:mobile` passed, and Android and iOS each verified 276 synchronized Web assets.
+- Android `testDebugUnitTest lintRelease assembleRelease assembleDebug` passed with JDK 21. No real phone or iPad was operated. A native iPad build remains unverified because this Windows environment does not have Xcode.
+- No commit, push, signing, or publication was performed. Existing uncommitted work was preserved.
+
 ## Latest continuation prompt
 
 ```text
-Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, and docs/muflow/SESSION_STATE.md. The first incremental commit `54e18e9` is pushed with Android playback responsiveness, DRPY multi-select management, and the five TypeScript fixes. The second commit is being prepared for cached mobile tab transitions on Android and iPad, with Chromium and WebKit tests. Preserve all other working-tree changes. The authorized Android phone received the debug APK without clearing data. Do not sign or publish an IPA. Resume from the remaining tab-transition push and unsigned IPA workflow dispatch.
+Continue MuFlow at C:\D\A_code\MuFlow. Mobile route search and its located regressions are fixed and accepted with 505 Vitest tests, 168 passing mobile E2E tests and 20 platform-conditional skips, synchronized Android/iOS Web assets, and passing Android Gradle checks. Preserve all other uncommitted changes. Do not modify ReelNest, operate a real device, sign, publish, or push. The next step is to review the current diff and commit only if requested. Native iPad/Xcode validation remains outstanding.
+```
+
+
+## 线路搜索打包与 Android 实机验收，2026-12-26
+
+- 当前移动 WebBundle 已重建并同步到 Android、iOS 项目。移动端 Vitest 53 个文件、505 项全部通过。移动端 Chromium/WebKit E2E 共 188 项，168 项通过、20 项按平台条件跳过。类型检查、规则检查、版本检查和 diff 检查均通过。
+- Android Gradle 的 testDebugUnitTest、lintRelease、assembleRelease、assembleDebug 均通过。debug APK 已用 adb install -r 覆盖安装到用户授权的 Android 15 手机，未清除应用数据，MuFlow 保持前台运行。真实线路搜索页面可切换线路分组，并从无尽资源显示 20 条结果。此次查询是 Avatar，若干公开源加载失败，返回的部分内容也未匹配查询词。实机搜索词已保留在最近搜索记录中。当前 MuFlow 进程没有记录到 AndroidRuntime 崩溃。
+- 验收产物位于 .tmp/packages/route-search-acceptance-20261226/。Android debug APK SHA-256 为 640690b35ee7972bcbf953f6daaa4af6aab7bce04c438a36a1f5a495f16c2025。Android release APK SHA-256 为 6d1953ae527e3d01e03ab649d6858793ed695777918d05061c23b35cf955edbc，保持未签名状态。
+- iOS IPA SHA-256 为 bafa9a45357c09dd328481095edf410d762b5f715e819e4afd977a04b8b92d48。本机没有 Xcode，因此将当前 277 个 WebBundle 文件装入此前 macOS CI 验证的 iOS 原生包，所有 WebBundle 外的 IPA 条目均逐字节保持不变。IPA ZIP 与 bundle 元数据检查通过。该包未签名，也未安装到 iPad。完整原生重建和个人签名安装仍需 macOS/Xcode 与用户控制的 Apple 签名环境。
+- 此轮未提交、推送、签名或发布。此前未提交工作区改动均保留。
+
+### 后续
+
+继续 MuFlow at C:\D\A_code\MuFlow. Preserve the existing uncommitted changes. Mobile route-search tests, Android APK builds, and Android phone smoke checks passed. Review .tmp/packages/route-search-acceptance-20261226/ for the debug APK, unsigned release APK, and unsigned IPA. Live providers had partial failures and one source returned unrelated results for Avatar. The current unsigned IPA contains the latest 277-file WebBundle, with native IPA entries reused byte-for-byte from the latest verified macOS CI package. A native Xcode rebuild and any iPad signing or installation remain outstanding.
+
+## Mobile route search and Android installation, 2026-12-26
+
+- Routes now appear on their first usable response. The rail and filtered cards keep arrival order after pagination and return from playback. Pending, failed, empty and rejected first pages have no row. The filter has no failure footer or retry button. If a later page fails, only that individual route offers retry and its existing results stay visible.
+- A search ending without usable results and with a failed provider can be run again immediately. Ordinary search is unchanged.
+- TypeScript, rule and version checks passed. The two focused Vitest suites passed all 68 tests. All six Chromium and WebKit route-search cases passed against the final mobile bundle. One earlier WebKit playback navigation timed out, then passed three isolated repeats. The final test also checks the restored first poster and page order before tapping.
+- Android :app:assembleDebug passed on JDK 21. Verified the APK signature and 277 packaged web files. Installed the debug APK over the existing app.muflow.mobile 1.2.16 (16) with adb install -r on the authorized Android 15 phone. The installed base APK matched SHA-256 1c5deba6dccb5a2a1269e1f3adeccc737e22963311768d2303edbf0283dc59bf. No uninstall, data clearing or live phone search was performed.
+- Local APK at .tmp/packages/route-search-order-20261226/MuFlow-Android-1.2.16-debug.apk. The previous Android and iOS artifacts are unchanged.
+
+### Next session
+
+Continue MuFlow in C:/D/A_code/MuFlow. Review feedback on route arrival order and filter behavior in the installed Android build. Preserve existing uncommitted changes. Only operate a device or publish if explicitly requested.
+
+## Mobile import names and search mode, 2026-12-26
+
+- Route search now reads saved names for regular imports, selected child catalogues and imported DRPY groups. The rail, selected heading, poster badges and detail metadata use the same label. A multi-site import adds a distinct site label or a number for ambiguous or technical names. Unnamed imports use a readable site name or the generic import label. Built-ins retain their original names.
+- Search labels are separate from provider settings and playback keys. Repeating a cached search after a name-only edit updates the displayed names without refetching results or changing their order or IDs. Existing imports need no reimport.
+- The mobile mode button saves the choice immediately in local user settings. New searches use it after dismissal, navigation or restart. Existing results keep the mode in their URL. Missing and invalid preferences default to regular search. Clearing keywords keeps the mode.
+- TypeScript, rule and version checks, the mobile build, and 129 focused Vitest cases passed. The final Chromium/WebKit search run passed 27 cases with one Android-only keyboard test skipped on WebKit. The existing large-chunk warning remains. Both native shells have the verified Web assets.
+- Android debug assembly passed with JDK 21. Verified the APK signature and 277 packaged Web files. The local APK is `.tmp/packages/route-name-mode-20261226/MuFlow-Android-1.2.16-debug.apk`, SHA-256 `5514d029db35c47a42675811421d8a4624cc82e96a3c8ede8bbf4cafce30294b`. This build is not installed. No device operation, native iPad rebuild, public release or Git push was performed.
+
+### Next session
+
+Continue MuFlow in C:/D/A_code/MuFlow. Preserve existing uncommitted changes. The new Android debug package is in .tmp/packages/route-name-mode-20261226/. With explicit device authorization, install over the previous debug build without clearing data, then verify existing import labels and both search modes after restart.
+
+
+## Route search cast and recommendations, 2026-12-26
+
+- The route detail path previously supplied names alone, and the recommendations path always returned an empty list for a route ID. Opening a route now shows its own synopsis and cast while the app looks up the title through the existing mobile metadata service. Search result lists trigger no per-title lookup.
+- The app checks one page of candidates for a unique title and season match, respecting available year, category and region evidence. A match reuses regular credits, portrait fallback, person links and recommendations. The station ID, source selection, episode list, favorites and history remain tied to the original record. Ambiguous matches and service failures leave station playback usable.
+- Reproduced the missing image in the previous mobile bundle. The new mobile regression delays the metadata response and checks the original playback URL before checking the portrait, role, person link, related card and station metadata. TypeScript, rule and version checks, the mobile build, 87 focused Vitest tests and 35 Chromium/WebKit cases passed. One Android keyboard case was skipped on WebKit. The existing large bundle warning remains. Android and iOS Web assets are synchronized.
+- Built the Android debug APK with JDK 21 and verified its signature and all 277 packaged Web files. The installed previous package matched the earlier route-name-mode build and its signer matched the new package. Installed over app.muflow.mobile 1.2.16 (16) on the authorized Android 15 phone with adb install -r. Verified that the original install time remained unchanged and the installed APK matched the new file. No uninstall, data clearing or live phone search was performed.
+- Local APK at `.tmp/packages/route-metadata-20261226/MuFlow-Android-1.2.16-debug.apk`, SHA-256 `a7f4b1271cb5094d0db7b0353f7ed8fc0d08a96fd76f82d6faa486ec01157746`. No native iPad build, publication or Git push.
+
+### Next session
+
+Continue MuFlow in C:/D/A_code/MuFlow. Review feedback on the installed Android build by comparing one title in regular and route search. For an unmatched title, check the displayed title, year, category and season before changing the matching rules. Preserve uncommitted work and operate a device only with explicit authorization.
+
+## Route detail loading alignment, 2026-12-26
+
+- Route details no longer expose source-provided actor or director names during the initial render. The route synopsis and playback metadata remain available immediately. Credits and portraits appear together after the same metadata match used by ordinary search.
+- Updated the route regression to verify that the cast section is empty before metadata returns, then shows the real portrait, role, person link and related title after the response resumes. TypeScript, rule checks, 87 focused Vitest tests, the mobile bundle build, and six Chromium/WebKit route-detail cases passed. The existing large bundle warning remains.
+- Built `.tmp/packages/route-metadata-no-initial-20261226/MuFlow-Android-1.2.16-debug.apk`. It contains 277 verified Web assets and has SHA-256 `35724a30fd82361b3714cf8f37f70aaf175a4a93a4a20c5990fd93a5a55ec036`. After matching the installed app signer, installed it over `app.muflow.mobile` on the authorized Android 15 phone with `adb install -r`. The installed hash matches the build, and the original install time remains unchanged. No uninstall, data clearing, live phone search, native iPad build, publication or Git push was performed.
+
+### Next session
+
+Continue MuFlow in C:/D/A_code/MuFlow. Check the installed Android build manually if needed. The intended route detail behavior is an empty cast section during metadata loading, followed by the complete real-credit section after a successful match. Preserve uncommitted work and operate a device only with explicit authorization.
+## Mobile chunk warning and HLS loading optimization, 2026-12-26
+
+- Investigated Vite's chunk warning. It reports the minified uncompressed size of an individual JavaScript chunk and does not represent an additional runtime request or a build failure. The previous warning came from the dynamically imported full hls.js build, which was about 610 KB for modern browsers and 595 KB for legacy browsers. Its compressed transfer sizes were about 188 KB and 183 KB.
+- Confirmed that the mobile entry has about 151 KB of static JavaScript and that playback, route scripts, and QuickJS remain deferred. HLS is requested only when a non-native HLS source needs the browser player. The startup E2E check passed in Chromium and WebKit without requesting deferred playback or spider chunks.
+- Switched the two HLS runtime imports to hls.js/light. The HLS chunk is now about 383 KB modern and 372 KB legacy, with gzip sizes about 120 KB and 117 KB. The warning no longer appears. The light build retains the APIs used by MuFlow for HLS playback, quality selection and media-error recovery.
+- Passed TypeScript typecheck, the 63-test mobile playback Vitest file, the focused Chromium/WebKit HLS, route-detail and deferred-loading E2E cases, npm.cmd run build:mobile, Android Web asset verification, and Android debug assembly. The APK contains 277 verified Web assets.
+- Built and installed .tmp/packages/hls-light-20261226/MuFlow-Android-1.2.16-debug.apk over the existing app.muflow.mobile with adb install -r on the explicitly authorized Android 15 phone. App data was preserved. SHA-256 is c7e6368aafd014a48f3570dcf7d58108426f14f7c5a29e2787b98a7987691561.
+
+### Next session
+
+Continue MuFlow in C:/D/A_code/MuFlow. The HLS chunk warning is addressed with the light HLS build, and the optimized APK is installed on the authorized Android phone. Preserve existing uncommitted changes and operate a device only with explicit authorization.

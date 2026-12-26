@@ -2,7 +2,7 @@ import { extra } from '../copy.extra'
 import { BUNDLED_DRPY_JS_API } from './bundled-spiders'
 import { routeUrl } from './custom-route-address'
 import { MAX_ROUTE_BYTES, MAX_ROUTE_NAME } from './custom-route-constants'
-import { MAX_SITES, parseDrpyRoute, type CustomSource, type ParsedDrpyRoute, type RouteLatencyResult, type RoutePool, type RouteRead } from './custom-routes'
+import { drpyProbeUrl, ImportedRouteNames, MAX_SITES, parseDrpyRoute, type CustomSource, type ParsedDrpyRoute, type RouteLatencyResult, type RoutePool, type RouteRead } from './custom-routes'
 import { bundledDrpyManifest, DRPY_BUILTIN_ID, parseDrpyManifest, type DrpyManifest } from './drpy-manifest'
 import { inspectDrpyScript } from './drpy-script'
 import { sha256Hex } from './hash'
@@ -165,6 +165,7 @@ export class DrpyRoutes implements DrpyRoutesApi {
   private poolLifetime = new AbortController()
   private groups: RuntimeDrpyGroup[] = []
   private sources: CustomSource[] = []
+  private readonly searchNames = new ImportedRouteNames()
   private builtins: DrpyManifest
   private readonly manifest?: RemoteManifest<DrpyManifest>
   private readonly maxSavedBytes: number
@@ -204,7 +205,13 @@ export class DrpyRoutes implements DrpyRoutesApi {
 
   private install(next: SavedDrpyRoutes): void {
     const groups = this.compile(next)
-    const candidates = groups.flatMap(group => group.enabled ? group.sites.filter(site => site.enabled).map(site => site.source) : [])
+    this.searchNames.clear()
+    const candidates = groups.flatMap(group => {
+      if (!group.enabled) return []
+      const sites = group.sites.filter(site => site.enabled).map(site => site.source)
+      if (group.kind !== 'builtin') this.searchNames.add(group.name, sites)
+      return sites
+    })
     const seen = new Set<string>()
     const sources = candidates.filter(source => {
       const identity = sourceIdentity(source)
@@ -315,13 +322,13 @@ export class DrpyRoutes implements DrpyRoutesApi {
     await this.load()
     const sites = this.groups.filter(group => group.kind === 'builtin').flatMap(group => group.sites)
     return Promise.all(sites.map(async site => {
-      const target = site.host && /^https?:\/\//i.test(site.host) ? site.host : undefined
+      const target = drpyProbeUrl(site.source)
       if (!target) return { id: site.id, ok: false, status: 'error' as const }
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), 5000)
       const started = performance.now()
       try {
-        const res = await this.readUrl(routeUrl(target), { signal: controller.signal })
+        const res = await this.readUrl(target, { signal: controller.signal })
         const ms = Math.max(1, Math.round(performance.now() - started))
         const status = res.status ?? 0
         const ok = status >= 200 && status < 400
@@ -442,6 +449,6 @@ export class DrpyRoutes implements DrpyRoutesApi {
   async pool(): Promise<RoutePool> {
     const state = await this.load().catch(() => undefined)
     if (state?.enabled) await this.syncBuiltins(false)
-    return { builtInEnabled: true, sources: this.sources, signal: this.poolLifetime.signal }
+    return { builtInEnabled: true, sources: this.sources, searchName: this.searchNames.get, signal: this.poolLifetime.signal }
   }
 }

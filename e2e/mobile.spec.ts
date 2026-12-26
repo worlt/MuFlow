@@ -2054,8 +2054,8 @@ test('tablets import the 厂长资源 DRPY script from the file picker', async (
   await page.getByRole('button', { name: extra.routeManage, exact: true }).click()
   const settings = page.getByRole('dialog', { name: extra.routeManageTitle })
   await settings.getByRole('button', { name: extra.customRouteAdd, exact: true }).click()
-  const form = page.getByRole('dialog', { name: android ? extra.customRouteAddTitle : extra.drpyUploadSubmit })
-  if (android) await form.getByRole('tab', { name: extra.customRouteAddDrpy, exact: true }).click()
+  const form = page.getByRole('dialog', { name: extra.customRouteAddTitle })
+  await form.getByRole('tab', { name: extra.customRouteAddDrpy, exact: true }).click()
   await form.locator('input[type=file]').setInputFiles('resources/drpy/changzhang.js')
   await expect(form.getByText('changzhang.js', { exact: true })).toBeVisible()
   await form.getByRole('button', { name: extra.customRouteAdd, exact: true }).click()
@@ -2090,10 +2090,12 @@ test('mobile imports a TVBox repository together with a CMS portal and opens the
   const source = list.find(row => row.name === 'xml.example.org')!
   const playback = await page.evaluate(({ id, key }) => window.panda.data.playbackFrom(id, 1, key), { id: work, key: source.key })
   expect(playback).toMatchObject({ sourceKey: source.key, format: 'hls' })
-  const segment = new URL(playlist.contents.split('\r\n').find(line => line.startsWith(origin))!)
+  const segment = new URL(playlist.contents.split(/\r?\n/).find(line => line.startsWith(origin))!)
   expect(Buffer.from(segment.searchParams.get('u')!, 'base64url').toString('utf8')).toBe('https://xml.example.org/video.ts')
   expect(segment.searchParams.get('public')).toBe('1')
-  expect(JSON.parse(files.get('custom-routes')!)).toMatchObject({ routes: [{ configText: input, enabled: true }] })
+  const savedRoute = JSON.parse(files.get('custom-routes')!).routes[0] as { configText: string; enabled: boolean }
+  expect(savedRoute.enabled).toBe(true)
+  expect(savedRoute.configText.replace(/\r\n?/g, '\n')).toBe(input.replace(/\r\n?/g, '\n'))
 })
 
 test('mobile startup skips sources that return a catalogue and playlist but cannot deliver media', async ({ page, browserName }) => {
@@ -2428,7 +2430,7 @@ test('Android plugin settings show a plain cloud management button and isolate p
   expect(shareCloud).toBe(false)
 })
 
-test('iOS shows readonly built-in DRPY, uploads self-authored JS from Add and plays while built-ins are disabled', async ({ page }) => {
+test('iOS shows readonly built-in DRPY, imports self-authored JS from Add and plays while built-ins are disabled', async ({ page }) => {
   const host = await videoHost()
   page.once('close', host.close)
   const base = host.origin
@@ -2454,7 +2456,7 @@ test('iOS shows readonly built-in DRPY, uploads self-authored JS from Add and pl
     plugins: typeof window.panda.routes.plugins,
     cloud: typeof window.panda.routes.cloudDrives,
     drpy: typeof window.panda.drpy.upload,
-  }))).toEqual({ add: 'undefined', plugins: 'undefined', cloud: 'undefined', drpy: 'function' })
+  }))).toEqual({ add: 'function', plugins: 'undefined', cloud: 'undefined', drpy: 'function' })
   await page.getByRole('button', { name: extra.routeManage, exact: true }).click()
   const settings = page.getByRole('dialog', { name: extra.routeManageTitle })
   await expect(settings.getByRole('button', { name: '查看「内置第三方片源」', exact: true })).toBeVisible()
@@ -2466,23 +2468,23 @@ test('iOS shows readonly built-in DRPY, uploads self-authored JS from Add and pl
   await expect(drpyRow.locator('button')).toHaveText([extra.customRouteView, extra.customRouteDisable])
   await drpyRow.getByRole('button', { name: fmt(extra.customRouteViewNamed, { name: builtInLine }), exact: true }).click()
   const drpyView = page.getByRole('dialog', { name: extra.drpyViewTitle })
-  await expect(drpyView.locator('.setrow').first()).toContainText(builtInLine)
-  await expect(drpyView.locator('.setrow').first()).toContainText(extra.drpyBuiltInEnabled)
+  await expect(drpyView.locator('.drpy-list .route-settings__toolbar .setrow__value')).toHaveText(extra.drpyBuiltInEnabled)
   await expect(drpyView.getByText('内置 DRPY 线路仅供查看', { exact: false })).toHaveCount(0)
-  await expect(drpyView.locator('.drpy-list button, .drpy-list textarea')).toHaveCount(0)
+  await expect(drpyView.locator('.drpy-list textarea, .drpy-list input')).toHaveCount(0)
   await expect(drpyView.locator('.drpy-group')).toHaveCount(1)
   await expect(drpyView.locator('.drpy-site')).toHaveCount(1)
   const ikanGroup = drpyView.locator('.drpy-group').filter({ hasText: '爱看' })
   await expect(ikanGroup.locator('.drpy-site')).toBeVisible()
-  await expect(ikanGroup.locator('.drpy-site')).toHaveText('爱看')
+  await expect(ikanGroup.locator('.drpy-site .route-settings__name')).toHaveText('爱看')
   expect(JSON.parse(files.get('default-drpy-v1')!).version).toBe(drpyRules.version + 1)
   await drpyView.getByRole('button', { name: '返回', exact: true }).click()
   await expect(settings).toBeVisible()
 
   const openAdd = () => settings.getByRole('button', { name: extra.customRouteAdd, exact: true }).click()
   await openAdd()
-  const addDialog = page.getByRole('dialog', { name: extra.drpyUploadSubmit })
-  await expect(addDialog.getByRole('tab')).toHaveCount(0)
+  const addDialog = page.getByRole('dialog', { name: extra.customRouteAddTitle })
+  await expect(addDialog.getByRole('tab')).toHaveText(['常规线路', 'DRPY 线路'])
+  await addDialog.getByRole('tab', { name: extra.customRouteAddDrpy, exact: true }).click()
   await expect(addDialog.locator('textarea')).toHaveCount(0)
   await expect(addDialog.getByRole('textbox')).toHaveCount(1)
   await expect(addDialog.getByText(extra.drpyUploadIntro, { exact: true })).toHaveCount(0)
@@ -2502,6 +2504,7 @@ test('iOS shows readonly built-in DRPY, uploads self-authored JS from Add and pl
   expect(await page.evaluate(() => window.__pandaHandleBack?.())).toBe('handled')
   await expect(settings).toBeVisible()
   await openAdd()
+  await addDialog.getByRole('tab', { name: extra.customRouteAddDrpy, exact: true }).click()
   await addDialog.locator('input[type=file]').setInputFiles({
     name: 'ios-drpy.js', mimeType: 'text/javascript', buffer: Buffer.from(script),
   })
@@ -2530,7 +2533,7 @@ test('iOS shows readonly built-in DRPY, uploads self-authored JS from Add and pl
   await expect(detail.getByRole('heading', { name: 'ios-drpy', exact: true })).toBeVisible()
   await expect(detail.getByText(extra.drpyGroupEnabled, { exact: true })).toBeVisible()
   await expect(detail.locator('.drpy-site').filter({ hasText: '苹果测试站' })).toBeVisible()
-  await expect(detail.getByLabel(extra.drpyConfigText)).toHaveValue(script)
+  await expect(detail.getByLabel(extra.drpyConfigText)).toHaveValue(script.replace(/\r\n?/g, '\n'))
   const disableSite = fmt(extra.drpyDisableSiteNamed, { name: '苹果测试站' })
   const enableSite = fmt(extra.drpyEnableSiteNamed, { name: '苹果测试站' })
   await detail.getByRole('button', { name: disableSite, exact: true }).click()
@@ -2800,7 +2803,7 @@ test('built-in HLS preserves the chosen variant with its separate audio playlist
   }, work)
   expect(resolved.master).toContain('AUDIO="a"')
   const upstream = resolved.children.map(body => {
-    const mediaUrl = new URL(body.split('\r\n').find(line => line.startsWith(origin))!)
+    const mediaUrl = new URL(body.split(/\r?\n/).find(line => line.startsWith(origin))!)
     expect(mediaUrl.searchParams.get('public')).toBe('1')
     expect(Buffer.from(mediaUrl.searchParams.get('r')!, 'base64url').toString()).toBe('https://b.fixture.example.org/')
     return Buffer.from(mediaUrl.searchParams.get('u')!, 'base64url').toString()
@@ -2826,7 +2829,7 @@ test('custom HLS preserves the chosen variant with its audio and subtitle playli
   expect(playlists.master).toContain('NAME="普通话, 立体声"')
   expect(playlists.master).not.toContain('GROUP-ID="other"')
   const upstream = playlists.children.map(body => {
-    const mediaUrl = new URL(body.split('\r\n').find(line => line.startsWith(origin))!)
+    const mediaUrl = new URL(body.split(/\r?\n/).find(line => line.startsWith(origin))!)
     expect(mediaUrl.searchParams.get('public')).toBe('1')
     expect(Buffer.from(mediaUrl.searchParams.get('r')!, 'base64url').toString()).toBe('https://player.example.org/')
     return Buffer.from(mediaUrl.searchParams.get('u')!, 'base64url').toString()
@@ -3053,8 +3056,8 @@ test('Android 7 Chrome 64-65 tablet WebView starts and runs without native Abort
   await page.getByRole('button', { name: extra.restoreBackup }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: extra.restoreBackup }).click()
   await expect(page.getByRole('alertdialog')).toBeHidden()
-  await expect(page.getByText(extra.stateCorrupt)).toBeHidden()
-  await expect(page.locator('.page__title')).toHaveText('设置')
+  await expect(page.getByRole('heading', { name: extra.stateCorrupt, exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '设置', exact: true })).toBeVisible()
   expect(errors).toEqual([])
 })
 
@@ -3146,7 +3149,11 @@ test('mobile switch alignment rejects a candidate with a suspect duration', asyn
 })
 
 test('mobile danmu cancellation stops a request waiting for subject metadata', async ({ page, browserName }) => {
-  const { subject, contentRequests } = await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  const { subject, contentRequests, files } = await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  const user = initialUserState()
+  user.settings.appUpdateAutoCheck = false
+  user.settings.upstreamUpdateAutoCheck = false
+  files.set(primary, JSON.stringify(user))
   const metadata = gate()
   const requested = gate()
   subject.beforeRead = () => {
@@ -3326,7 +3333,7 @@ test('rewatching the first unloaded history entry shows it immediately on return
     updatedAt: Date.now(), kind: 'tv', item: { id, title: id, type: 'tv', genres: [] },
   }))))
   await page.goto(origin + '/#/me/history')
-  const cards = page.locator('main .card')
+  const cards = page.locator('.mobile-tab-page[data-active] main .card')
   await expect(cards).toHaveCount(30)
   await page.evaluate(() => { location.hash = '/settings' })
   await expect(cards).toHaveCount(0)
@@ -3336,7 +3343,7 @@ test('rewatching the first unloaded history entry shows it immediately on return
   }, history[30]!)
   await expect(cards.first()).toHaveAttribute('data-id', 'db-2030')
   await expect(cards).toHaveCount(31)
-  await page.locator('.scroll__viewport').evaluate(el => { el.scrollTop = el.scrollHeight })
+  await page.locator('.mobile-tab-page[data-active] .scroll__viewport').evaluate(el => { el.scrollTop = el.scrollHeight })
   await expect(cards).toHaveCount(61)
 })
 
@@ -3350,7 +3357,7 @@ test('history edits on page two retain earlier cards, scroll position and the ne
     updatedAt: Date.now(), kind: 'tv', item: { id, title: id, type: 'tv', genres: [] },
   }))))
   await page.goto(origin + '/#/me/history')
-  const cards = page.locator('main .card')
+  const cards = page.locator('.mobile-tab-page[data-active] main .card')
   await expect(cards).toHaveCount(30)
   const viewport = page.locator('.scroll__viewport')
   await viewport.evaluate(el => { el.scrollTop = el.scrollHeight })
@@ -3650,6 +3657,304 @@ test('phone continue target, portraits and player Back survive a missing credits
   await expect(page.locator('.bottom-nav')).toBeVisible()
 })
 
+test('route search keeps the exact station and record through playback, episodes and back', async ({ page, browserName }) => {
+  const android = browserName === 'chromium'
+  const { sources, files } = await mobileFixture(page, android ? 'android' : 'ios')
+  sources[0]!.name = '金牌'
+  sources[1]!.name = '小看'
+  sources[2]!.name = '小山'
+  const searches: string[] = [], details: string[] = []
+  const slow = gate()
+  let failMore = true
+  await page.route('**/__panda/fetch', async route => {
+    const payload = route.request().postDataJSON()
+    const url = new URL(payload.url)
+    if (url.pathname !== '/vod') return route.fallback()
+    expect(payload.publicOnly).toBe(true)
+    const site = url.hostname[0]!
+    const item = { vod_id: 'same', vod_name: '回归影片', vod_year: '2025', type_name: '电视剧', vod_remarks: '更新至2集', vod_pic: 'https://art.example.org/poster.jpg' }
+    if (url.searchParams.has('ids')) {
+      details.push(site + '/' + url.searchParams.get('ids'))
+      return route.fulfill({ json: { list: [{ ...item, vod_id: 'wrong', vod_play_url: '正片$https://media.example.org/wrong.mp4' }, {
+        ...item, vod_content: '<p>线路介绍</p>', vod_play_from: site,
+        vod_play_url: [1, 2].map(n => '第' + n + '集$https://media.example.org/' + site + n + '.mp4').join('#'),
+      }] } })
+    }
+    searches.push(site)
+    if (site === 'a') await slow.wait
+    if (site === 'c') return route.fulfill({ status: 503 })
+    const more = url.searchParams.get('pg') === '2'
+    if (more && failMore) {
+      failMore = false
+      return route.fulfill({ status: 503 })
+    }
+    return route.fulfill({ json: { pagecount: site === 'b' ? 2 : 1, list: more ? [item, { ...item, vod_id: 'next', vod_name: '第二页' }]
+      : [item, item, { ...item, vod_id: 'different', vod_name: '站内推荐' }, { ...item, vod_id: 'blocked', type_name: '伦理片' }] } })
+  })
+  await page.route('**/__panda/seg/**', route => {
+    const proxy = new URL(route.request().url())
+    const target = Buffer.from(proxy.searchParams.get('u')!, 'base64url').toString('utf8')
+    if (!target.endsWith('.jpg')) return route.fallback()
+    expect(proxy.searchParams.get('public')).toBe('1')
+    return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="teal"/></svg>' })
+  })
+  await page.goto(origin + '/#/search?q=' + encodeURIComponent('回归影片'))
+  await expect(page.locator('.feature__title')).toHaveText('回归影片')
+  await page.evaluate(() => window.panda.drpy.setEnabled(false))
+  await expect(page.locator('.topbar__back')).toHaveCount(android ? 0 : 1)
+  const toggle = page.locator('.search__mode')
+  const rail = page.locator('.route-search__rail')
+  const cards = page.locator('.route-card')
+  await toggle.tap()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.field__input')).toHaveValue('回归影片')
+  try {
+    await expect(rail.locator('button')).toHaveText(['过滤1 条', '小看2 条'])
+    await expect(cards.locator('.route-card__source')).toHaveText(['小看'])
+    await expect(page.locator('.route-search__head .spinner')).toBeVisible()
+  } finally { slow.open() }
+  await expect(page.locator('.route-search__head .spinner')).toHaveCount(0)
+  await expect(rail.locator('button')).toHaveText(['过滤2 条', '小看2 条', '金牌2 条'])
+  await expect(cards.locator('.route-card__source')).toHaveText(['小看', '金牌'])
+  await expect(page.locator('.route-search')).not.toContainText(extra.partialSearch)
+  await expect(page.locator('.route-search').getByRole('button', { name: '重试' })).toHaveCount(0)
+  await expect(cards.first().locator('img')).toHaveAttribute('data-loaded', '')
+  expect(await cards.first().getAttribute('href')).not.toBe(await cards.last().getAttribute('href'))
+  await rail.getByText('小看').tap()
+  await expect(cards.locator('.route-card__source')).toHaveText(['小看', '小看'])
+  await page.locator('.route-search__more').tap()
+  await expect(page.locator('.route-search__retry')).toBeVisible()
+  await expect(cards).toHaveCount(2)
+  await rail.getByText('过滤').tap()
+  await expect(page.locator('.route-search__retry')).toHaveCount(0)
+  await expect(rail.locator('button')).toHaveText(['过滤2 条', '小看2 条', '金牌2 条'])
+  await rail.getByText('小看').tap()
+  await page.locator('.route-search__retry button').tap()
+  await expect(cards.locator('.route-card__title')).toHaveText(['回归影片', '站内推荐', '第二页'])
+  await expect(cards.first().locator('img')).toHaveAttribute('data-loaded', '')
+  expect(searches.sort()).toEqual(['a', 'b', 'b', 'b', 'c'])
+  await cards.first().tap()
+  await expect(page.locator('.watch-head__title')).toHaveText('回归影片')
+  await expect(page.locator('.watch-head__meta')).toContainText('小看')
+  await expect(page.locator('.detail__synopsis')).toHaveText('线路介绍')
+  const playing = () => page.locator('.player__video').evaluate((el: HTMLVideoElement) => {
+    if (!el.src) return ''
+    const raw = new URL(el.src).searchParams.get('u')
+    return raw && atob(raw.replace(/-/g, '+').replace(/_/g, '/'))
+  })
+  await expect.poll(playing).toBe('https://media.example.org/b1.mp4')
+  await page.locator('.watch-eps .ep').last().tap()
+  await expect.poll(playing).toBe('https://media.example.org/b2.mp4')
+  await page.locator('.watch-head__row button').tap()
+  const id = (await page.evaluate(() => location.hash.split('/').pop()))!
+  await expect.poll(() => JSON.parse(files.get(primary)!).favorites).toContain(id)
+  expect(files.get(primary)).not.toContain('media.example.org')
+  expect(files.get(primary)).not.toContain('test-token')
+  expect(details).toEqual(['b/same'])
+  expect(await page.evaluate(() => window.__pandaHandleBack?.())).toBe('back')
+  await expect(rail.locator('[aria-pressed=true]')).toContainText('小看')
+  await expect(rail.locator('button')).toHaveText(['过滤2 条', '小看3 条', '金牌2 条'])
+  await expect(cards).toHaveCount(3)
+  expect(searches).toHaveLength(5)
+  await toggle.tap()
+  await expect(page.locator('.feature__title')).toHaveText('回归影片')
+  await page.reload()
+  await expect(page.locator('.feature__title')).toBeVisible()
+  const restored = await page.evaluate(async id => {
+    const titles = (await window.panda.data.byIds(['db-1001', id])).map(item => item.title)
+    const choices = await window.panda.data.sources(id, 2)
+    await window.panda.routes.setBuiltInSourceEnabled!('b', false)
+    const error = await window.panda.data.availability(id).then(() => '', error => error.message)
+    return { titles, choices: choices.list, error }
+  }, id)
+  expect(restored).toEqual({ titles: ['回归影片', '回归影片'], choices: [{ key: 'b', name: '小看' }], error: extra.routeNotAvailable })
+  expect(details).toEqual(['b/same', 'b/same'])
+})
+
+test('route search loads the same portraits and recommendations without delaying station playback', async ({ page, browserName }) => {
+  const { sources } = await mobileFixture(page, browserName === 'chromium' ? 'android' : 'ipados')
+  sources.splice(1)
+  sources[0]!.name = '我的线路'
+  const metadata = gate()
+  const queries: string[] = []
+  await page.route('**/__panda/fetch', async route => {
+    const url = new URL(route.request().postDataJSON().url)
+    if (url.pathname === '/vod') {
+      const record = { vod_id: 'station-42', vod_name: '回归影片', type_name: '电影' }
+      return route.fulfill({ json: { list: [url.searchParams.has('ids') ? {
+        ...record, vod_year: 2023, vod_actor: '王明', vod_content: '来自线路的介绍',
+        vod_play_from: 'fixture', vod_play_url: '正片$https://media.fixture.example.org/station-42.mp4',
+      } : record] } })
+    }
+    if (url.pathname.endsWith('/search/movie')) {
+      queries.push(url.searchParams.get('q')!)
+      await metadata.wait
+    }
+    if (url.pathname.endsWith('/movie/1001/credits')) return route.fulfill({ json: { items: [
+      { id: '5001', name: '王明', category: '演员', simple_character: '饰 小林',
+        avatar: { normal: 'https://img1.doubanio.com/view/celebrity/public/p1.jpg' } },
+    ] } })
+    if (url.pathname.endsWith('/movie/1001/recommendations')) return route.fulfill({ json: [
+      { id: '1001', title: '回归影片' }, { id: '1002', title: '回归影片 第二部' },
+    ] })
+    return route.fallback()
+  })
+  await page.route('**/__panda/img/**', route => route.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><circle cx="40" cy="40" r="40"/></svg>',
+  }))
+  await page.goto(origin + '/#/')
+  await expect(page.locator('.search__mode')).toBeVisible()
+  await page.evaluate(() => window.panda.drpy.setEnabled(false))
+  await page.locator('.search__mode').tap()
+  await page.locator('.field__input').fill('回归')
+  await page.locator('.field__input').press('Enter')
+  const card = page.locator('.route-card')
+  await expect(card).toHaveCount(1)
+  expect(queries).toEqual([])
+  await card.tap()
+  try {
+    await expect(page.locator('.detail__synopsis')).toHaveText('来自线路的介绍')
+    await expect(page.locator('.cast__avatar')).toHaveCount(0)
+    await expect.poll(() => page.locator('video').evaluate((el: HTMLVideoElement) => {
+      const target = el.src && new URL(el.src).searchParams.get('u')
+      return target && atob(target.replace(/-/g, '+').replace(/_/g, '/'))
+    })).toBe('https://media.fixture.example.org/station-42.mp4')
+  } finally { metadata.open() }
+  await expect(page.locator('.cast__avatar img')).toHaveAttribute('data-loaded', '')
+  await expect(page.locator('a.cast__item')).toHaveAttribute('href', '#/person/5001')
+  await expect(page.locator('.cast__role')).toHaveText('饰 小林')
+  await expect(page.getByRole('heading', { name: '相关推荐' })).toBeVisible()
+  await expect(page.locator('.mobile-watch .card__link')).toHaveAttribute('href', '#/detail/db-1002')
+  await expect(page.locator('.watch-head__meta')).toContainText('我的线路')
+  await expect(page.locator('.detail__synopsis')).toHaveText('来自线路的介绍')
+  await expect(page).toHaveURL(/#\/detail\/route-[a-f0-9]{64}$/)
+  expect(queries).toEqual(['回归影片'])
+})
+
+test('route search shows saved import names on the rail, cards and details after reload', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'chromium' ? 'android' : 'ipados')
+  await page.goto(origin + '/#/')
+  await expect(page.locator('.search__mode')).toBeVisible()
+  await page.evaluate(async () => {
+    const { routes, drpy } = window.panda
+    await drpy.setEnabled(false)
+    await routes.setEnabled(null, false)
+    await routes.add!('我的直连', 'https://a.fixture.example.org/vod')
+    const saved = await routes.add!('我的片库', JSON.stringify({
+      sites: [{ type: 1, name: 'json', api: 'https://c.fixture.example.org/vod' }],
+    }))
+    for (const route of saved.routes) await routes.setEnabled(route.id, true)
+  })
+  await page.reload()
+  await page.locator('.field__input').fill('回归影片')
+  await page.locator('.search__mode').tap()
+  const rail = page.locator('.route-search__rail')
+  for (const name of ['我的直连', '我的片库']) {
+    await expect(rail.getByText(name, { exact: true })).toBeVisible()
+    await expect(page.locator('.route-card__source').filter({ hasText: name })).toHaveText(name)
+  }
+  await expect(page.locator('.route-card__source')).toHaveCount(2)
+  await rail.getByText('我的片库').tap()
+  await expect(page.locator('.route-search__head h2')).toHaveText('我的片库')
+  await expect(page.locator('.route-card__source')).toHaveText(['我的片库'])
+  await page.locator('.route-card').tap()
+  await expect(page.locator('.watch-head__meta')).toContainText('我的片库')
+})
+
+test('route search remembers both modes across dismissal, home, history and restart', async ({ page, browserName }) => {
+  const { files } = await mobileFixture(page, browserName === 'chromium' ? 'android' : 'ipados')
+  await page.goto(origin + '/#/')
+  const toggle = page.locator('.search__mode')
+  const input = page.locator('.field__input')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await page.evaluate(() => window.panda.drpy.setEnabled(false))
+  await toggle.tap()
+  await input.press('Escape')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => JSON.parse(files.get(primary) ?? '{}').settings?.routeSearch).toBe(true)
+  await page.reload()
+  await expect(input).toHaveAttribute('placeholder', extra.routeSearchPlaceholder)
+  await input.fill('回归影片')
+  await input.press('Enter')
+  await expect(page.locator('.route-card')).toHaveCount(3)
+  await page.evaluate(() => window.__pandaHandleBack?.())
+  const recent = page.locator('.search-home .chip').getByText('回归影片')
+  await expect(recent).toBeVisible()
+  await recent.tap()
+  await expect(page.locator('.route-card')).toHaveCount(3)
+  await toggle.tap()
+  await expect(page.locator('.feature__title')).toHaveText('回归影片')
+  await expect.poll(() => JSON.parse(files.get(primary)!).settings.routeSearch).toBe(false)
+  await page.goto(origin + '/#/')
+  await page.reload()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(input).toHaveAttribute('placeholder', extra.mobileSearchPlaceholder)
+  await input.fill('回归')
+  await expect(page.locator('.suggest__type').first()).toHaveText('电影 · 2023')
+})
+
+test('route search hides pending, failed, empty and unusable stations', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'chromium' ? 'android' : 'ios')
+  const slow = gate()
+  await page.route('**/__panda/fetch', async route => {
+    const url = new URL(route.request().postDataJSON().url)
+    if (url.pathname !== '/vod') return route.fallback()
+    if (url.hostname.startsWith('a.')) {
+      await slow.wait
+      return route.fulfill({ status: 503 })
+    }
+    const list = url.hostname.startsWith('b.') ? [] : [{ vod_id: '', vod_name: '回归影片' }]
+    return route.fulfill({ json: { list } })
+  })
+  await page.goto(origin + '/#/search?q=' + encodeURIComponent('回归影片'))
+  await expect(page.locator('.feature__title')).toHaveText('回归影片')
+  await page.evaluate(() => window.panda.drpy.setEnabled(false))
+  await page.locator('.search__mode').tap()
+  const search = page.locator('.route-search')
+  try {
+    await expect(search.locator('.spinner')).toBeVisible()
+    await expect(search.locator('.route-search__rail button')).toHaveText(['过滤0 条'])
+  } finally { slow.open() }
+  await expect(search.locator('.empty')).toBeVisible()
+  await expect(search.locator('.spinner, .skel')).toHaveCount(0)
+  await expect(search.locator('button')).toHaveText(['过滤0 条'])
+  await expect(search).not.toContainText(extra.partialSearch)
+})
+
+test('route search can start before typing and keeps mobile search controls in bounds', async ({ page, browserName }) => {
+  const android = browserName === 'chromium'
+  const { sources } = await mobileFixture(page, android ? 'android' : 'ipados')
+  sources[0]!.name = '特别长的自定义线路名称'
+  await page.goto(origin + '/#/')
+  const input = page.locator('.field__input')
+  await expect(input).toBeVisible()
+  await page.evaluate(() => window.panda.drpy.setEnabled(false))
+  await page.locator('.search__mode').tap()
+  await expect(input).toBeFocused()
+  await input.fill('回归影片')
+  await page.locator('.search__panel .suggest__item').tap()
+  await expect(page.locator('.route-card')).toHaveCount(3)
+  for (const width of [320, 390, 768, 1024]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(page.locator('.app')).toHaveAttribute('data-form-factor', width < 600 ? 'phone' : 'tablet')
+    const row = page.locator('.topbar__row, .tablet-topbar__row')
+    await expect(row.getByRole('button', { name: '返回', exact: true })).toHaveCount(android ? 0 : 1)
+    if (android) await expect.poll(() => row.evaluate(el => {
+      const style = getComputedStyle(el)
+      return Math.abs(el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - el.querySelector('.field')!.getBoundingClientRect().width)
+    })).toBeLessThan(1)
+    expect(await page.locator('.route-search__layout').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    const art = await page.locator('.route-card__poster').first().boundingBox()
+    expect(art!.width).toBeGreaterThan(90)
+    expect(art!.height).toBeGreaterThan(art!.width)
+  }
+  await input.tap()
+  await input.fill('回归')
+  await input.press('Enter')
+  await expect(page.locator('.search__mode')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.route-card')).toHaveCount(3)
+})
+
 test('phone search suggestions stay above the channel tabs', async ({ page }) => {
   await mobileFixture(page, 'android')
   await page.goto(`${origin}/#/`)
@@ -3676,6 +3981,13 @@ test('phone search keeps recent terms and returns to the search home after conse
   const input = page.getByRole('combobox', { name: '搜索' })
   const panel = page.locator('.search__panel')
   const back = page.locator('.topbar__back')
+  const goBack = async () => {
+    if (browserName === 'webkit') await back.tap()
+    else {
+      await expect(back).toHaveCount(0)
+      expect(await page.evaluate(() => window.__pandaHandleBack?.())).not.toBe('exit')
+    }
+  }
   await expect(navigation).toBeVisible()
   await input.tap()
   await expect(panel).toHaveAttribute('data-open', '')
@@ -3684,7 +3996,7 @@ test('phone search keeps recent terms and returns to the search home after conse
   await expect(input).toHaveCSS('font-size', '16px')
   await expect(input).toHaveAttribute('type', 'text')
   await expect(input).toHaveAttribute('enterkeyhint', 'search')
-  await back.tap()
+  await goBack()
   await expect(page).toHaveURL(origin + '/#/')
   await expect(navigation).toBeVisible()
   await input.tap()
@@ -3733,10 +4045,10 @@ test('phone search keeps recent terms and returns to the search home after conse
   await expect(home.locator('.search__chips a')).toHaveText(['回归', '第二部', '回归影片'])
   await home.getByRole('link', { name: '回归影片', exact: true }).tap()
   await expect(page.locator('.feature__title')).toHaveText('回归影片')
-  await back.tap()
+  await goBack()
   await expect(page).toHaveURL(`${origin}/#/search`)
   await expect(home.getByText('最近搜索')).toBeVisible()
-  await back.tap()
+  await goBack()
   await expect(page).toHaveURL(/#\/$/)
   await expect(navigation).toBeVisible()
 })

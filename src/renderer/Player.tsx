@@ -45,7 +45,8 @@ const RESOLVE_AGAIN_MS = 800
 const AUTO_LINE = '@automatic'
 const SPEED_ITEMS = SPEEDS.map(value => ({ value, label: speedLabel(value) }))
 const FINAL_ANSWERS: string[] = [extra.sourceUnavailable, extra.drpyAccessDenied, extra.drpyMissingDetail, extra.episodeLoginRequired,
-  extra.noEpisode, extra.notFound, extra.invalidInput, extra.unsupportedPlayback, extra.linesExhausted, extra.customRouteNoneEnabled]
+  extra.noEpisode, extra.notFound, extra.invalidInput, extra.unsupportedPlayback, extra.linesExhausted, extra.customRouteNoneEnabled,
+  extra.routeRecordMissing, extra.routeNotAvailable]
 const finalAnswer = (error: unknown) => error instanceof Error && FINAL_ANSWERS.includes(error.message)
 /** The next episode is prepared when this little of the current one is left. */
 const PREPARE_NEXT_SECONDS = 90
@@ -988,7 +989,7 @@ function PlayerMedia({
           }
         }
       }
-      const Hls = source.format === 'hls' && !nativeHls ? (await import('hls.js')).default : undefined
+      const Hls = source.format === 'hls' && !nativeHls ? (await import('hls.js/light')).default : undefined
       checkAbort(signal)
       if (source.selectionId !== undefined && !await window.panda.data.acceptSwitch(item.id, requested, source.selectionId, episodeKey)) throw new Error(extra.lineSwitchFailed)
       checkAbort(signal)

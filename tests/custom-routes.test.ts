@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { extra } from '../src/copy.extra'
-import { customLines, readCustomCatalogue, resolveCustomEpisode } from '../src/shared/custom-catalogue'
+import { customLines, parseCustomCatalogue, readCustomCatalogue, resolveCustomEpisode } from '../src/shared/custom-catalogue'
 import { CustomRoutes, RouteHttpError, enabledSources, parseRoute, type RouteRead } from '../src/shared/custom-routes'
 
 const base = 'https://catalogue.example.org/repository/'
@@ -181,6 +181,16 @@ const cmsJson = { page: 1, pagecount: 1, total: 1, list: [{
 const cmsXml = `<rss version="5.1"><list page="1" pagecount="1"><video><id>1</id><name>测试影片</name><year>2023</year>
   <dl><dd flag="hls"><![CDATA[第1集$https://media.example.org/e1.m3u8?key=value$other#第2集$https://media.example.org/e2.m3u8$other]]></dd></dl>
   </video></list></rss>`
+
+test('catalogue normalization omits empty optional metadata fields', async () => {
+  const payload = await parseCustomCatalogue(JSON.stringify({ list: [{
+    vod_id: 1, vod_name: '模板影片', vod_year: '', type_name: '', vod_pic: '', vod_remarks: '', vod_content: '',
+  }] }))
+  expect(payload.list).toEqual([{ vod_id: 1, vod_name: '模板影片' }])
+
+  const xml = await parseCustomCatalogue('<rss><list><video><id>2</id><name>XML 影片</name><pic></pic><note></note></video></list></rss>')
+  expect(xml.list).toEqual([{ vod_id: '2', vod_name: 'XML 影片' }])
+})
 
 test('imports a single TVBox repository and direct XML together, retaining only supported catalogue endpoints', async () => {
   let saved: string | null = null

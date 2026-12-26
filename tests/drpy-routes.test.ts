@@ -428,12 +428,14 @@ test('built-in third-party and DRPY routes support removal, restoration, per-sou
   expect(restoredCustom.disabledBuiltInKeys).toBeUndefined()
 
   const drpyDisk = storage()
-  const probeRead: RouteRead = async url => ({ url, status: 200, text: 'ok' })
+  const probedUrls: string[] = []
+  const probeRead: RouteRead = async url => { probedUrls.push(url.href); return { url, status: 200, text: 'ok' } }
   const drpy = new DrpyRoutes(drpyDisk, probeRead)
   const probed = await drpy.probeBuiltIn()
   expect(probed.length).toBeGreaterThan(0)
   expect(probed[0]).toMatchObject({ ok: true, status: 'ok' })
   expect(typeof probed[0]!.ms).toBe('number')
+  expect(probedUrls).toEqual(['https://www.ikanpp.com/'])
 
   const removedDrpy = await drpy.removeBuiltIn()
   expect(removedDrpy.enabled).toBe(false)

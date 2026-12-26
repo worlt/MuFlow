@@ -144,7 +144,7 @@ export async function scorePlaybackOffsets(
   let hls: Hls | undefined
   const sample = async () => {
     if (playback.format === 'hls' && !preferNativeHls) {
-      const { default: Hls } = await import('hls.js')
+      const { default: Hls } = await import('hls.js/light')
       checkAbort(signal)
       if (Hls.isSupported()) {
         hls = new Hls({ enableWorker: false, startPosition: position, maxBufferLength: 4, maxMaxBufferLength: 4 })

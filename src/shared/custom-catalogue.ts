@@ -11,7 +11,8 @@ import { cloudLineAllowed, cloudOnlySource } from './cloud-drives'
 type CustomVod = RawVod & { playbackBase?: string }
 interface CataloguePayload { type: 0 | 1; list: CustomVod[]; pagecount: number; identified: boolean; empty: boolean }
 
-const fields = ['vod_name', 'vod_play_from', 'vod_play_url', 'type_name', 'vod_area'] as const
+const fields = ['vod_name', 'vod_play_from', 'vod_play_url', 'type_name', 'vod_area', 'vod_pic', 'vod_remarks',
+  'vod_content', 'vod_actor', 'vod_director'] as const
 
 function rows(values: unknown[]): RawVod[] {
   return values.slice(0, 250).flatMap(value => {
@@ -20,8 +21,11 @@ function rows(values: unknown[]): RawVod[] {
     const year = row.vod_year
     if ((typeof id !== 'number' && typeof id !== 'string') || !String(id).trim() || String(id).length > 4096) return []
     const result: RawVod = { vod_id: id }
-    if (typeof year === 'string' || typeof year === 'number') result.vod_year = year
-    for (const field of fields) if (typeof row[field] === 'string') result[field] = row[field]
+    if ((typeof year === 'string' && year.trim()) || typeof year === 'number') result.vod_year = year
+    for (const field of fields) {
+      const text = row[field]
+      if (typeof text === 'string' && text.trim()) result[field] = text
+    }
     return [result]
   })
 }
@@ -39,11 +43,20 @@ async function xmlCatalogue(input: string): Promise<CataloguePayload> {
     const video = videos.item(index)!
     const field = (name: string) => video.getElementsByTagName(name).item(0)?.textContent?.trim() ?? ''
     const lines = Array.from(video.getElementsByTagName('dd')).slice(0, 64)
-    entries.push({
-      vod_id: field('id'), vod_name: field('name'), vod_year: field('year'), vod_area: field('area'), type_name: field('type'),
+    const row: Record<string, unknown> = {
+      vod_name: field('name'), vod_area: field('area'), type_name: field('type'), vod_pic: field('pic'),
+      vod_remarks: field('note'), vod_content: field('des'), vod_actor: field('actor'), vod_director: field('director'),
       vod_play_from: lines.map(line => line.getAttribute('flag') ?? '').join('$$$'),
       vod_play_url: lines.map(line => line.textContent ?? '').join('$$$'),
-    })
+    }
+    const entry: RawVod = { vod_id: field('id') }
+    const year = field('year')
+    if (year) entry.vod_year = year
+    for (const key of fields) {
+      const text = row[key]
+      if (typeof text === 'string' && text.trim()) entry[key] = text
+    }
+    entries.push(entry)
   }
   const listRows = entries.filter(row => Boolean(row.vod_id))
   const empty = !list.getElementsByTagName('*').length

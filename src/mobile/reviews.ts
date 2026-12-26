@@ -1,4 +1,5 @@
 import type { ReviewApi } from '../shared/api'
+import { isRouteId } from './route-library'
 
 /**
  * Keep the review boundary explicit until a documented no-setup provider is
@@ -7,7 +8,7 @@ import type { ReviewApi } from '../shared/api'
  */
 export const mobileReviews: ReviewApi = {
   async fetch(id) {
-    if (!/^db-[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error('Invalid review subject')
+    if (!isRouteId(id) && !/^db-[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error('Invalid review subject')
     return { status: 'unavailable', reason: 'no-no-setup-provider' }
   },
 }

@@ -34,8 +34,9 @@ export function MediaImage({ src, className = '', eager = false, ambient = false
 export function MetaRow({ item, region = false, max = 2, completion = false, className = '' }: { item: MediaItem; region?: boolean; max?: number; completion?: boolean; className?: string }) {
   const score = scoreText(item)
   const parts = metaParts(item, { region, genres: max, completion })
-  if (!score && !parts.length) return null
+  if (!score && !parts.length && !item.routeName) return null
   const fields = isMobilePlatform(window.panda?.app.platform) ? parts.flatMap(part => part.split(' / ')) : parts
+  if (item.routeName) fields.unshift(item.routeName)
   return <div className={`meta ${className}`}>{score && <span className="meta__score">{score}</span>}{fields.map((part, index) => <span key={`${index}:${part}`}>{part}</span>)}</div>
 }
 
@@ -96,7 +97,7 @@ export function PosterBox({ item, className, fallback = true }: { item: MediaIte
 export const MediaCard = memo(function MediaCard({ item, wide = false }: { item: MediaItem; wide?: boolean }) {
   const status = statusText(item)
   const score = scoreText(item)
-  const sub = !item.tagline && isMobilePlatform(window.panda?.app.platform) ? item.genres.join(' ') : cardSub(item)
+  const sub = item.routeName ?? (!item.tagline && isMobilePlatform(window.panda?.app.platform) ? item.genres.join(' ') : cardSub(item))
   return <div className={`card${wide ? ' card--wide' : ''}`} data-id={item.id}>
     <a className="card__link" href={`#/detail/${item.id}`}>
       <div className="card__media" data-status={dataAttr(status)}>

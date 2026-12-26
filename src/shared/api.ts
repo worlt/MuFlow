@@ -67,6 +67,15 @@ export type AppNotice = { code: string; message: string }
 export type LibraryFailure = { id: string; code: string }
 export type LibraryPage = Page<MediaItem> & { failures: LibraryFailure[]; pending: string[] }
 export type SearchResults = { items: MediaItem[]; warning?: { code: string; message: string } }
+export type RouteSearchGroup = {
+  key: string
+  name: string
+  items: MediaItem[]
+  status: 'loading' | 'ready' | 'failed'
+  more: boolean
+}
+export type RouteSearch = (query: string, signal: AbortSignal, update: (groups: RouteSearchGroup[], pending: boolean) => void,
+  action?: { more: string } | { retry: string }) => Promise<void>
 export type StateRecovery = { needed: boolean; canRestore: boolean; canExport?: boolean }
 export type PlaybackRuntimeRules = { alignment: ResolvedAlignmentConfig; buffer: ResolvedBufferConfig; budget: ResolvedBudgetConfig }
 export type CastDevice = { id: string; name: string }
@@ -94,6 +103,7 @@ export interface PandaBridge {
     libraryPage(ids: string[], cursor?: string, request?: string, cachedOnly?: boolean): Promise<LibraryPage>
     cancelLibrary(request: string): Promise<void>
     searchResults?(query: string): Promise<SearchResults>
+    searchRoutes?: RouteSearch
     /** Catalogue-derived search terms for local initials completion; no film metadata. */
     titleHints(query: string): Promise<string[]>
     person(id: string): Promise<PersonInfo>

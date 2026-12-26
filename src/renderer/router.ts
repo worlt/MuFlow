@@ -83,7 +83,7 @@ export function go(path: string, { replace = false }: { replace?: boolean } = {}
 
 export function back(fallback = '/') {
   const { path, query } = parseRoute(location.hash)
-  if (path === '/search' && query.get('q')?.trim()) go('/search', { replace: true })
+  if (path === '/search' && query.get('q')?.trim()) go(searchPath('', query.get('mode') === 'routes'), { replace: true })
   else if (index > 0) history.back()
   else go(fallback, { replace: true })
 }
@@ -93,13 +93,15 @@ export function searchTerm(query: string) {
   return query.trim().slice(0, SEARCH_QUERY_MAX).replace(/[\uD800-\uDBFF]$/, '').trimEnd()
 }
 
-export function searchPath(query: string) {
-  return '/search?q=' + encodeURIComponent(searchTerm(query))
+export function searchPath(query: string, routes = false) {
+  const value = searchTerm(query)
+  if (!value) return routes ? '/search?mode=routes' : '/search'
+  return '/search?q=' + encodeURIComponent(value) + (routes ? '&mode=routes' : '')
 }
 
-export function submitSearch(query: string) {
+export function submitSearch(query: string, routes = false) {
   const value = query.trim()
-  if (value) go(searchPath(value), { replace: parseRoute(location.hash).path === '/search' })
+  if (value) go(searchPath(value, routes), { replace: parseRoute(location.hash).path === '/search' })
 }
 
 export function episodePath(id: string, episode: number, key?: string) {

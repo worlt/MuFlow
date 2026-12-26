@@ -397,6 +397,37 @@
     color: var(--c-text-3);
   }
 
+  .app[data-mobile] .topbar .search__mode {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin: -3px -9px -3px -14px;
+    border-radius: var(--r-full);
+  }
+
+  .app[data-mobile] .topbar .search__mode[aria-pressed='true'] {
+    min-width: 0;
+    padding-inline: 13px 0;
+    margin-right: 0;
+    color: var(--c-accent);
+    font-size: var(--fs-13);
+    font-weight: var(--fw-semibold);
+  }
+
+  .app[data-mobile] .topbar .search__mode[aria-pressed='true'] .field__icon {
+    margin-right: 4px;
+    color: inherit;
+  }
+
+  .app[data-mobile] .topbar .search__mode span {
+    padding-right: var(--sp-2);
+    border-right: 1px solid var(--c-line-2);
+    white-space: nowrap;
+  }
+
   .app[data-mobile] .topbar .field__clear {
     width: 38px;
     height: 38px;
@@ -639,6 +670,11 @@
   .app[data-mobile][data-form-factor='tablet'] .topbar .search__panel {
     width: min(420px, calc(100vw - var(--tablet-rail-w) - var(--gutter) * 2));
     max-height: min(560px, calc(100vh - var(--bar-h) - max(var(--sp-8), var(--panel-bottom) + 12px)));
+  }
+
+  .app[data-mobile][data-form-factor='tablet'] .tablet-topbar__row[data-search] .search {
+    flex: 1;
+    min-width: 0;
   }
 
   /* ── Phone Sticky Topbar (Search Row + Channel Tabs Row) ── */
@@ -2368,6 +2404,155 @@
     background: var(--c-accent-soft) padding-box;
     font-weight: var(--fw-semibold);
   }
+
+  .app[data-mobile] .route-search__layout {
+    display: grid;
+    grid-template-columns: clamp(72px, 21vw, 112px) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--gap);
+    padding-inline: var(--gutter);
+  }
+
+  .app[data-mobile] .route-search__rail {
+    position: sticky;
+    top: calc(var(--bar-h) + var(--sp-2));
+    max-height: calc(100vh - var(--bar-h) - var(--sab) - var(--sp-4));
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .app[data-mobile] .route-search__rail::-webkit-scrollbar { display: none; }
+
+  .app[data-mobile] .route-search__rail button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-1);
+    width: 100%;
+    min-height: 56px;
+    padding: 9px var(--sp-2);
+    border-radius: var(--r-md);
+    background: var(--c-fill);
+    box-shadow: inset 0 0 0 1px var(--c-line);
+    text-align: left;
+    font-size: var(--fs-14);
+    line-height: 1.35;
+    font-weight: var(--fw-medium);
+  }
+
+  .app[data-mobile] .route-search__rail button + button { margin-top: var(--sp-2); }
+  .app[data-mobile] .route-search__rail button[aria-pressed='true'] {
+    color: var(--c-accent);
+    background: var(--c-accent-soft);
+    box-shadow: inset 0 0 0 1px rgb(var(--bamboo-rgb) / 0.38);
+    font-weight: var(--fw-bold);
+  }
+
+  .app[data-mobile] .route-search__rail small,
+  .app[data-mobile] .route-search__head > span,
+  .app[data-mobile] .route-search__retry {
+    font-size: var(--fs-12);
+    font-weight: var(--fw-regular);
+    font-variant-numeric: tabular-nums;
+    color: var(--c-text-3);
+  }
+
+  .app[data-mobile] .route-search__head,
+  .app[data-mobile] .route-search__head > span,
+  .app[data-mobile] .route-search__retry {
+    display: flex;
+    gap: var(--sp-2);
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .app[data-mobile] .route-search__head { padding: 0 2px var(--sp-3); }
+  .app[data-mobile] .route-search__head h2 { font-size: var(--fs-16); font-weight: var(--fw-bold); }
+  .app[data-mobile] .route-search__head > span { flex: none; }
+  .app[data-mobile] .route-search__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gap);
+  }
+
+  @media (min-width: 580px) {
+    .app[data-mobile] .route-search__grid {
+      grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    }
+  }
+
+  .app[data-mobile] .route-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--r-md);
+    background: var(--ink-900);
+  }
+
+  .app[data-mobile] .route-card:active { opacity: 0.8; }
+  .app[data-mobile] .route-card__poster {
+    position: relative;
+    flex: none;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    color: var(--c-text-4);
+    background-color: var(--ink-850);
+    border-radius: var(--r-md);
+  }
+  .app[data-mobile] .route-card__poster::before { content: ''; padding-top: 141%; width: 100%; }
+  .app[data-mobile] .route-card__poster > :is(.img, .icon) { position: absolute; }
+  .app[data-mobile] .route-card__poster > .img { width: 100%; height: 100%; object-fit: cover; }
+  .app[data-mobile] .route-card__source {
+    position: absolute;
+    top: 0;
+    left: 0;
+    max-width: 94%;
+    padding: 4px var(--sp-2);
+    border-bottom-right-radius: var(--r-sm);
+    color: var(--paper-50);
+    font-size: var(--fs-12);
+    font-weight: var(--fw-semibold);
+    background: rgb(11 12 15 / 0.84);
+  }
+  .app[data-mobile] .route-card__body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: var(--sp-2);
+  }
+  .app[data-mobile] :is(.route-card__title, .route-search__rail button span) {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+  .app[data-mobile] .route-card__title {
+    font-size: clamp(var(--fs-13), 3.35vw, var(--fs-14));
+    line-height: 1.45;
+    font-weight: var(--fw-medium);
+    word-break: keep-all;
+  }
+  .app[data-mobile] .route-card__meta { display: flex; flex-wrap: wrap; margin-top: 2px; }
+  .app[data-mobile] .route-card__meta span {
+    max-width: 100%;
+    margin: 4px 4px 0 0;
+    padding: 1px 5px;
+    color: var(--c-text-2);
+    font-size: var(--fs-12);
+    background: var(--c-fill);
+    border-radius: var(--r-xs);
+  }
+  .app[data-mobile] :is(.route-card__source, .route-search__head h2, .route-card__meta span) {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .app[data-mobile] .route-search__retry { margin-block: var(--sp-3); }
+  .app[data-mobile] .route-search__retry .text-btn { min-height: 44px; flex: none; }
+  .app[data-mobile] .route-search__more { width: 100%; margin-top: var(--sp-3); }
 
   /* ── Tablet Detail Page ── */
   .app[data-mobile][data-form-factor='tablet'] .detail__head {

@@ -41,6 +41,7 @@ export class CombinedPlaybackRoutes implements PlaybackRouteSource {
       builtInEnabled: thirdParty.builtInEnabled,
       ...(thirdParty.disabledBuiltInKeys?.length ? { disabledBuiltInKeys: thirdParty.disabledBuiltInKeys } : {}),
       sources: [...thirdParty.sources, ...drpy.sources] as readonly CustomSource[],
+      searchName: key => thirdParty.searchName?.(key) ?? drpy.searchName?.(key),
       signal: controller.signal,
     }
     this.current = { thirdParty, drpy, value }

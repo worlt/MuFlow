@@ -250,7 +250,7 @@ export interface ParsedDrpyRoute {
   sites: DrpySiteSource[]
 }
 
-function drpyHost(source: CustomSource): string {
+export function drpyProbeUrl(source: CustomSource): URL | undefined {
   const extension = source.custom.plugin?.ext ?? ''
   let script = extension
   try {
@@ -258,10 +258,18 @@ function drpyHost(source: CustomSource): string {
     if (typeof parsed.script === 'string') script = parsed.script
   } catch { /* An external JS URL keeps its host below. */ }
   const ruleHost = /(?:["']?host["']?\s*:\s*)["'](https?:\/\/[^"']+)["']/.exec(script)?.[1]
-  if (ruleHost) {
-    try { return new URL(ruleHost).hostname } catch { /* Fall back to the script URL host. */ }
+  for (const candidate of [ruleHost, source.api]) {
+    if (!candidate) continue
+    try {
+      const address = routeUrl(candidate)
+      return new URL('/', address.origin)
+    } catch { /* Try the source API when the rule host is invalid. */ }
   }
-  try { return new URL(source.api).hostname } catch { return '' }
+  return undefined
+}
+
+function drpyHost(source: CustomSource): string {
+  try { return drpyProbeUrl(source)?.host ?? '' } catch { return '' }
 }
 
 /** DRPY accepts only type-3 JavaScript spiders. JAR, CMS and TVBox parser fields are never imported. */
@@ -310,7 +318,47 @@ interface RouteStorage {
   write(text: string): Promise<void> | void
 }
 type SavedRoutes = { builtInEnabled: boolean; builtInRemoved?: boolean; disabledBuiltInKeys?: string[]; routes: CustomRoute[] }
-export interface RoutePool { builtInEnabled: boolean; disabledBuiltInKeys?: readonly string[]; sources: readonly CustomSource[]; signal: AbortSignal }
+export interface RoutePool {
+  builtInEnabled: boolean
+  disabledBuiltInKeys?: readonly string[]
+  sources: readonly CustomSource[]
+  signal: AbortSignal
+  /** A label-only edit does not replace the playback pool or its signal. */
+  searchName?(key: string): string | undefined
+}
+
+function displayLabel(input: string) {
+  const name = input.replace(/<[^>]*>|&nbsp;|[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/gi, ' ').replace(/\s+/g, ' ').trim()
+  if (/:\/\/|^\{|^\[\s*["{\]]|^(?:json|xml)$|\.json(?:$|[?#])/i.test(name)) return ''
+  if (looksLikeRouteAddress(name) && !/^[^.]+\.\d+$/.test(name)) return ''
+  return name
+}
+
+// Keep personal labels out of provider configuration, matching and source identity.
+export class ImportedRouteNames {
+  private readonly names = new Map<string, string>()
+  readonly get = (key: string) => this.names.get(key)
+
+  clear() { this.names.clear() }
+
+  add(name: string, sources: readonly CustomSource[]) {
+    const route = name === extra.customRouteImported ? '' : displayLabel(name)
+    const base = route || extra.customRouteImported
+    const sites = sources.filter(source => source.custom.searchable !== false)
+    const labels = sites.map(site => displayLabel(site.name))
+    sites.forEach((site, index) => {
+      if (this.names.has(site.key)) return
+      const label = labels[index]!
+      const distinct = label && label !== route && !/^\d+$/.test(label) && labels.indexOf(label) === labels.lastIndexOf(label)
+      if (!route && distinct) this.names.set(site.key, label)
+      else if (sites.length === 1) this.names.set(site.key, base)
+      else {
+        const suffix = distinct && base.length + 3 + label.length <= MAX_ROUTE_NAME ? label : String(index + 1)
+        this.names.set(site.key, base.slice(0, MAX_ROUTE_NAME - 3 - suffix.length) + ' · ' + suffix)
+      }
+    })
+  }
+}
 
 export function enabledSources(builtIn: readonly PlaySource[], pool?: RoutePool): PlaySource[] {
   return [...(pool?.builtInEnabled === false ? [] : builtIn.filter(source => source.enabled)), ...(pool?.sources ?? [])]
@@ -572,6 +620,7 @@ export class CustomRoutes implements Omit<CustomRoutesApi, 'builtInSources' | 'b
   private queue: Promise<unknown> = Promise.resolve()
   private poolLifetime = new AbortController()
   private sources: CustomSource[] = []
+  private readonly searchNames = new ImportedRouteNames()
   private cloudSignature = ''
 
   constructor(private readonly storage: RouteStorage, private readonly readUrl: RouteRead, readonly spiders?: LocalSpiders, private readonly options: CustomRoutesOptions = {}) {}
@@ -701,6 +750,7 @@ export class CustomRoutes implements Omit<CustomRoutesApi, 'builtInSources' | 'b
       builtInEnabled: this.saved?.builtInEnabled ?? true,
       ...(this.saved?.disabledBuiltInKeys?.length ? { disabledBuiltInKeys: this.saved.disabledBuiltInKeys } : {}),
       sources,
+      searchName: this.searchNames.get,
       signal: this.poolLifetime.signal,
     }
   }
@@ -875,7 +925,13 @@ export class CustomRoutes implements Omit<CustomRoutesApi, 'builtInSources' | 'b
 
   private install(next: SavedRoutes): void {
     const runnable = (source: CustomSource) => !this.options.jarUnsupportedMessage || !isJarSource(source)
-    const enabled = this.unsupported() ? [] : next.routes.flatMap(route => route.enabled ? mergeSources([route.sources, route.childSources]).filter(runnable) : [])
+    this.searchNames.clear()
+    const enabled = this.unsupported() ? [] : next.routes.flatMap(route => {
+      if (!route.enabled) return []
+      const sites = mergeSources([route.sources, route.childSources]).filter(runnable)
+      this.searchNames.add(route.name, sites)
+      return sites
+    })
     const seen = new Set<string>()
     const sources = enabled.filter(source => {
       const identity = sourceIdentity(source)
