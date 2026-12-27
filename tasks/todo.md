@@ -7,5 +7,7 @@
 - [x] Phase 4 — Cross-device experience and privacy
 - [x] Phase 5 — Build and distribution handoff (Android unsigned APK and universal iPad IPA built and verified; install/update guidance documented)
 - [x] Cross-platform MuFlow branding and opt-in upstream update tracking (desktop, Android, iOS/iPadOS and TV; automatic checks default off; manual check remains available)
+- [x] Standalone mobile route management, adaptive touch layout, playback recovery navigation, and verified Android in-place update (2026-12-26)
+- [x] Personal route latency probes and verified 4K playback preference persistence, Android update installed (2026-12-27)
 
 Keep this file at major-phase level. Record phase decisions and the next action in `docs/muflow/SESSION_STATE.md`.

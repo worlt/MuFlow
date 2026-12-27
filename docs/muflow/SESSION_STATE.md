@@ -342,3 +342,77 @@ Continue MuFlow in C:/D/A_code/MuFlow. Check the installed Android build manuall
 ### Next session
 
 Continue MuFlow in C:/D/A_code/MuFlow. The HLS chunk warning is addressed with the light HLS build, and the optimized APK is installed on the authorized Android phone. Preserve existing uncommitted changes and operate a device only with explicit authorization.
+
+## Mobile route management usability, 2026-12-26
+
+- Reworked the Android and iOS route manager around a readable overview of built-in and personal routes. The overview shows enabled state, route hints, an all-off warning, restore actions, long-name search, and keeps the list position and search text when returning from a route.
+- Route details put the whole-route switch alongside individual source switches. Built-in sources support search, enabled-state and failed-test filters, latency sorting, and multi-select changes saved in one write. Failed saves leave the current selection available for retry.
+- Import guidance explains regular-route and DRPY inputs. Regular routes retain the existing add-disabled behavior, while new DRPY groups retain their existing automatic enable behavior. Original configuration is collapsed by default. Mobile DRPY group changes retain prior source choices.
+- Desktop route-list behavior remains unchanged. One desktop fixture route-settings test passed. No real phone or iPad was operated for this change.
+- TypeScript, rule and version checks passed. Vitest passed 53 files and 516 tests. Mobile E2E passed 182 tests with 20 platform-conditional skips across Chromium and WebKit.
+- The mobile build passed. Android and iOS each verified 276 synchronized Web assets.
+
+### Next session
+
+Continue MuFlow at C:/D/A_code/MuFlow. Preserve the route-management changes and all other uncommitted work. Mobile route-management checks passed. No device, signing, publication, or push was performed for this change. Native iPad compilation remains unverified because Xcode is unavailable on this Windows environment.
+
+## Android install after mobile route management, 2026-12-26
+
+- After the user requested installation, synchronized and verified 276 Android Web assets, then built the debug APK successfully with JDK 21.
+- Installed with `adb install -r` on the authorized device `ZXDMIBT4D66D9DGI`. Android returned `Success`; `pm path` and package metadata confirmed `app.muflow.mobile`, version `1.2.16` / code `16`. The existing app data was preserved. No app launch or interactive device review was performed.
+- Saved the APK at `.tmp/packages/route-management-20261226/MuFlow-Android-1.2.16-debug.apk`. SHA-256 is `a5ce58fd7abd01780f7357e0ff9de6142fd7421ee4394d8ed19c3186f82f68a4`.
+- Native iPad compilation remains unverified because Xcode is unavailable. No signing, publication, or Git push was performed.
+
+### Next session
+
+Continue MuFlow at `C:/D/A_code/MuFlow`. Preserve the existing route-management changes and all other uncommitted work. Review the updated route manager on the installed Android build if useful. The debug APK is saved at `.tmp/packages/route-management-20261226/MuFlow-Android-1.2.16-debug.apk`. Native iPad compilation, signing, publication, and Git push remain outside this completed Android install task.
+
+## Standalone mobile route management and Android update, 2026-12-26
+
+- Settings opens a dedicated mobile page at `#/settings/routes`. Missing-source recovery opens the same page directly. Returning from the overview goes to the original screen, with Settings as the fallback. Android Back and the page arrow first dismiss nested views and multi-select. Returning to Settings restores focus to the entry, including after a reload.
+- The overview keeps the heading, enabled count and bottom Add action visible around a scrollable list. Names and switches have distinct touch targets. Wide layouts split built-in and personal groups into columns. The empty personal list uses a short, left-aligned text hint. The decorative illustration was removed following user feedback.
+- Retained the existing route data, import behavior, per-source controls, testing, batch updates, confirmation before removal and desktop dialog. No changes to native device settings, provider access or credentials.
+- TypeScript, rule checks and 53 focused Vitest tests passed. The final Chromium and WebKit mobile run passed 28 cases with 2 platform-specific skips. Coverage includes system insets, phone and tablet layouts, keyboard clearance, reload and focus restoration, import, removal, group toggles and return to the player.
+- Built the mobile bundle and Android debug APK with process-local JDK 21. The sync verified 276 web assets. The APK verifier confirmed all 277 packaged entries including the integrity file. APK signature verification passed.
+- Installed `app.muflow.mobile` 1.2.16 (16) on the authorized Android phone using `adb install -r`. The first-install time was unchanged, and the Android package hash matched the saved build. No app launch or interactive device review was performed. No iPad operation, release publication or push was performed.
+- APK saved at `.tmp/packages/route-page-20261226/MuFlow-Android-1.2.16-debug.apk`. SHA-256 is `24876a5a00d506ee1dff122f5fcc9d94c45447eb506df81557094dce2e71a9bb`.
+
+### Next session
+
+Continue MuFlow at C:/D/A_code/MuFlow. Preserve the uncommitted changes. The standalone route manager is installed on the Android phone. Review feedback on Settings → 线路管理, touch targets and return behavior. Leave the empty list text-only. Any further real-device operation needs user authorization.
+
+## Route management visual follow-up, 2026-12-26
+
+- Restored the mobile route manager's liquid-glass selectors to their pre-redesign worktree state. Route pages receive no new glass treatment.
+- Added a browser regression for selecting, cancelling and reselecting a local DRPY file before import.
+- Rechecked typecheck, rule literals, version synchronization and diff whitespace. The mobile build passed, and Android and iOS bundles each verified 276 Web assets.
+- The route-management Chromium/WebKit regression set passed 20 cases. The additional DRPY file cancellation case passed in both engines.
+
+### Next session
+
+Continue MuFlow at `C:/D/A_code/MuFlow`. Preserve all existing uncommitted work. The mobile route manager retains its restored glass appearance. Desktop checks, signing, publication and Git push were not part of this follow-up.
+
+## Personal route tests and 4K preference, 2026-12-27
+
+- Added latency probes to regular personal route details and imported/local DRPY group details. Results sort measured sites, distinguish connected sites from failures, and leave route configuration unchanged. Existing overview, default-source tests, and selection flows remain intact.
+- Updated startup source selection to wait for the requested quality tier, including 4K, before accepting an early lower-quality result. The preference remains the requested ceiling and can still fall back when a source has no 4K rendition.
+- Verified 4K preference save and reload, 4K HLS selection, and personal-route latency tests in Chromium and WebKit. The full Vitest suite passed 53 files and 518 tests. Fourteen route-manager Chromium/WebKit cases passed. TypeScript, rule guard and whitespace checks passed.
+- Synced 276 Android Web assets. Android unit tests, release lint and debug assembly passed. APK resource and signature checks passed.
+- Installed `app.muflow.mobile` version 1.2.16 (code 16) with `adb install -r` on `ZXDMIBT4D66D9DGI`. The original first-install time remained unchanged. No interactive launch or review was performed.
+- APK saved at `.tmp/packages/routes-quality-20261227/MuFlow-Android-1.2.16-debug.apk`. SHA-256 is `E70E8EDAA74A7CDFACBC358AA12989AD1282D20CA87D5F6AAD7A997E6BB2EDEE`.
+
+### Next session
+
+Continue MuFlow at `C:/D/A_code/MuFlow` and preserve all existing worktree changes. The personal route tester and 4K preference changes are installed on Android. The 4K default remains subject to source availability, so the player can display 1080P when the selected source only supplies that rendition. Native iPad compilation remains unverified on Windows. No publication or Git push was performed.
+## Android install after route manager visual follow-up, 2026-12-26
+
+- Built the current mobile bundle into the Android debug APK with JDK 21. The APK verifier confirmed all 277 packaged WebBundle entries, and apksigner verified the APK signature.
+- Updated `app.muflow.mobile` on the authorized Android device `ZXDMIBT4D66D9DGI` with `adb install -r`. Installation returned `Success`; package metadata confirmed version `1.2.16` / code `16`, and the original first-install timestamp remained unchanged.
+- No app launch or interactive device review was performed.
+- Saved the APK at `.tmp/packages/route-management-ui-20261226/MuFlow-Android-1.2.16-debug.apk`. SHA-256 is `AAFBDDB9348B8E4AFD341421867B4497BF0B337E39E94D9B98D90DD4CE01F7C6`.
+## DRPY built-in site labels, 2026-12-26
+
+- Replaced numbered labels in the mobile built-in DRPY site list with each site's configured name. The mobile component still receives no host or URL. Audited the other route lists changed in this phase and found they already used their route or site names, so left them unchanged.
+- Typecheck, rule-literal checks, 31 DRPY unit tests, and the focused Chromium/WebKit regressions passed. The mobile build and Android debug build succeeded.
+- Reinstalled the update with `adb install -r` on `ZXDMIBT4D66D9DGI`. All 277 packaged Web assets and the APK signature verified. App data was preserved, and the app was not launched.
+- Saved the APK at `.tmp/packages/route-management-site-names-20261226/MuFlow-Android-1.2.16-debug.apk`. SHA-256 is `727B436FB2BDE52EAB2A8DA8464E36DA321D8E5E03C9E426ED600B1DB7C48B8C`.
