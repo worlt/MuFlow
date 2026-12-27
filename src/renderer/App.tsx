@@ -8,12 +8,13 @@ import type { WindowState } from '../shared/api'
 import { extra } from '../copy.extra'
 import { dataAttr, EmptyState, ErrorState, Icon, IconButton, Spinner, Tip, TooltipProvider } from './components'
 import { errorText, UiProvider, useNotify, useRemote, UserProvider, useUser, useWindowControlsContainer } from './state'
-import { back, go, handleBack, onRouteLeave, searchPath, searchTerm, submitSearch, useBackHandler, useRoute } from './router'
+import { back, go, handleBack, onRouteLeave, ROUTE_SETTINGS_PATH, searchPath, searchTerm, submitSearch, useBackHandler, useRoute } from './router'
 import { pageMemory, pageMemoryKey } from './page-memory'
 import { ChannelPage, DetailPage, HomePage, LibraryPage, mediaTypes, PersonPage, MobileWatchPage, RecoveryPage, SearchPage, SettingsPage } from './pages'
 import { isMobilePlatform, useDeviceLayout, type FormFactor } from './device'
 import { LiquidGlassDefs } from './liquid-glass'
 import { RouteSearchPage } from './RouteSearchPage'
+import { RouteSettings } from './RouteSettings'
 const Player = lazy(() => import('./Player'))
 
 function WindowControls({ state }: { state: WindowState }) {
@@ -434,6 +435,15 @@ function AppContent() {
   const playing = route.path.match(/^\/play\/([^/]+)(?:\/(\d+))?$/)
   const detailing = route.path.match(/^\/detail\/([^/]+)$/)
   const mobileWatch = mobile && Boolean(playing || detailing)
+  const managingRoutes = mobile && route.path === ROUTE_SETTINGS_PATH
+  const previousPath = useRef(route.path)
+  useLayoutEffect(() => {
+    // Reloading the manager discards PageScroll's in-memory return anchor.
+    if (mobile && previousPath.current === ROUTE_SETTINGS_PATH && route.path === '/settings') {
+      document.querySelector<HTMLElement>('.route-settings__trigger')?.focus()
+    }
+    previousPath.current = route.path
+  }, [mobile, route.path])
   const searchQuery = route.path === '/search' ? searchTerm(route.query.get('q') ?? '') : ''
   // An existing results page owns its mode. Fresh searches use the last local choice.
   const searchRoutes = mobile && Boolean(window.panda.data.searchRoutes) &&
@@ -495,7 +505,7 @@ function AppContent() {
     }
   }, [mobile, formFactor, showBottomNav])
   useEffect(() => {
-    if (platform !== 'android' || formFactor !== 'tablet') return
+    if (platform !== 'android' || (formFactor !== 'tablet' && !managingRoutes)) return
     // Edge-to-edge WebViews can keep the same viewport when the keyboard opens.
     // Observe only the panel being edited, including dialogs rendered in a portal.
     const observer = new ResizeObserver(([{ target }]) => {
@@ -520,10 +530,11 @@ function AppContent() {
       document.removeEventListener('focusin', track)
       document.removeEventListener('focusout', stop)
     }
-  }, [platform, formFactor])
+  }, [platform, formFactor, managingRoutes])
   let page: ReactNode
   if (user.error) page = <RecoveryPage error={user.error} />
   else if (!user.ready) page = <main className="page"><Spinner /></main>
+  else if (managingRoutes) page = <RouteSettings />
   else if (mobileWatch) {
     const watchId = playing ? playing[1] : detailing![1]
     const watchEpisode = playing ? (Number(playing[2]) || 0) : 0
@@ -543,7 +554,7 @@ function AppContent() {
   else if (['/me', '/me/favorites', '/me/history'].includes(route.path)) page = <LibraryPage historyTab={route.path === '/me/history'} />
   else if (route.path === '/settings') page = <SettingsPage tablet={formFactor === 'tablet'} />
   else page = <main className="page"><EmptyState text={extra.pageNotFound}><a className="btn" href="#/">{t.nav.home}</a></EmptyState></main>
-  const fullStage = (Boolean(playing) || mobileWatch) && user.ready && !user.error
+  const fullStage = (Boolean(playing) || mobileWatch || managingRoutes) && user.ready && !user.error
   const tabPage = mobile && !fullStage && (isBrowseTab(route.path) || isPersonalTab(route.path))
   const tabKey = route.path === '/' ? 'home' : route.path.startsWith('/channel/') ? 'channel' : route.path.startsWith('/me') ? 'library' : 'settings'
   useLayoutEffect(() => {
@@ -568,8 +579,8 @@ function AppContent() {
   const liquidGlassEnabled = mobile && user.state.settings.liquidGlass !== false
   return <div className="app" data-platform={platform} data-mobile={dataAttr(mobile)} data-form-factor={formFactor} data-fullscreen={dataAttr(windowState.fullscreen)} data-topbar={hidePhoneTopbar ? 'none' : showTabs ? 'tabs' : undefined}>
     <LiquidGlassDefs active={liquidGlassEnabled} platform={platform} />
-    {formFactor === 'tablet' && !mobileWatch && <TabletRail path={route.path} />}
-    {!playing && !mobileWatch && !hidePhoneTopbar && <Topbar path={route.path} query={searchQuery} routes={searchRoutes} routeKey={route.key} scrolled={scrolled} hidden={showTabs && !phoneSearchActive && topbarHidden} formFactor={formFactor} onSearchOpenChange={setPhoneSearchOpen} />}
+    {formFactor === 'tablet' && !mobileWatch && !managingRoutes && <TabletRail path={route.path} />}
+    {!playing && !mobileWatch && !managingRoutes && !hidePhoneTopbar && <Topbar path={route.path} query={searchQuery} routes={searchRoutes} routeKey={route.key} scrolled={scrolled} hidden={showTabs && !phoneSearchActive && topbarHidden} formFactor={formFactor} onSearchOpenChange={setPhoneSearchOpen} />}
     {fullStage ? page : tabPage
       ? [...mobileTabs.current].map(([key, cached]) => {
         const active = key === tabKey

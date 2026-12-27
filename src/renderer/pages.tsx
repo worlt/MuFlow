@@ -18,6 +18,7 @@ import { pageMemory, pageMemoryKey } from './page-memory'
 import { usePagedLibrary } from './library'
 import { isMobilePlatform, useDeviceLayout, type FormFactor } from './device'
 import { RouteSettings } from './RouteSettings'
+import { MobileRouteLink } from './MobileRouteList'
 import { AboutNotices } from './AboutNotices'
 import { ReviewsPanel } from './ReviewsPanel'
 
@@ -1006,7 +1007,7 @@ const PlaybackSettings = memo(function PlaybackSettings({ mobile }: { mobile: bo
         <span>{speedLabel(speed)}</span><Icon name="chevron-down" size="sm" />
       </Choice>
     </div>
-    <RouteSettings />
+    {mobile ? <MobileRouteLink /> : <RouteSettings />}
   </section>
 })
 

@@ -1096,7 +1096,7 @@ export class MobilePlaybackService {
     const waitChange = (seen: number) => changeVersion !== seen ? Promise.resolve()
       : new Promise<void>(resolve => { changeWake = resolve })
     const ready: Array<{ source: PlaySource; prepared: PreparedOption; score: DeliveryScore; elapsed: number }> = []
-    const enough = Math.min(qualityRank[quality], qualityRank['1080P'])
+    const enough = qualityRank[quality]
     const probeCandidate = async (candidate: ResolvedOption) => {
       const timeout = preferSourcePriority
         ? Math.min(candidateProbeMs(candidate.source), BUILTIN_DRPY_CANDIDATE_PROBE_MS)

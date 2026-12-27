@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import { memo, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { fmt, t } from '../contract/copy'
 import { extra } from '../copy.extra'
 import type { BuiltInSourceInfo, CustomRoutesSnapshot, RouteLatencyResult } from '../shared/custom-routes'
@@ -8,8 +8,10 @@ import { MAX_ROUTE_BYTES, MAX_ROUTE_NAME } from '../shared/custom-route-constant
 import { inspectDrpyScript } from '../shared/drpy-script'
 import { ErrorState, Icon, Spinner, Tabs } from './components'
 import { isMobilePlatform } from './device'
-import { useBackHandler } from './router'
-import { errorText, useRemote } from './state'
+import { back as leavePage, dismissBackLayer, useBackHandler } from './router'
+import { errorText, useConfirm, useRemote } from './state'
+import { MobileRouteList, RouteMark, RouteSwitch, routeGroupCount, scriptNote, type RouteEntry } from './MobileRouteList'
+import { MobileRouteSites, type SiteSelection } from './MobileRouteSites'
 import type { CloudDriveState } from '../shared/cloud-drives'
 
 type RouteView =
@@ -35,8 +37,17 @@ const titles: Record<RouteView['kind'], string> = {
 export const RouteSettings = memo(function RouteSettings() {
   const routes = window.panda.routes
   const drpy = window.panda.drpy
+  const mobile = isMobilePlatform(window.panda.app.platform)
+  const confirm = useConfirm()
+  const [picked, setPicked] = useState<Set<string>>()
+  const [added, setAdded] = useState<string>()
+  const [query, setQuery] = useState('')
+  const [notice, setNotice] = useState('')
+  const [knownSources, setKnownSources] = useState<BuiltInSourceInfo[]>()
+  const [showProgress, setShowProgress] = useState(false)
+  const listPosition = useRef(0)
   const tvBoxEnabled = Boolean(routes.add)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(mobile)
   const [view, setView] = useState<RouteView>({ kind: 'list' })
   const [updated, setUpdated] = useState<CustomRoutesSnapshot>()
   const [drpyUpdated, setDrpyUpdated] = useState<DrpyRoutesSnapshot>()
@@ -57,7 +68,11 @@ export const RouteSettings = memo(function RouteSettings() {
   const viewKey = view.kind + ('id' in view ? ':' + view.id : '')
 
   const navigate = (next: RouteView) => {
+    if (view.kind === 'list') listPosition.current = body.current?.querySelector('.route-imports')?.scrollTop ?? 0
     setError('')
+    setNotice('')
+    setAdded(undefined)
+    setPicked(undefined)
     setView(next)
   }
   const back = () => {
@@ -66,29 +81,67 @@ export const RouteSettings = memo(function RouteSettings() {
     else if (view.kind === 'drpyRemove') navigate({ kind: 'drpyDetail', id: view.id })
     else if (view.kind === 'removeBuiltIn') navigate({ kind: 'builtIn' })
     else if (view.kind === 'removeDrpyBuiltIn') navigate({ kind: 'drpy' })
-    else if (view.kind === 'drpy' || view.kind === 'drpyDetail' || view.kind === 'add') navigate({ kind: 'list' })
-    else if (view.kind === 'list') setOpen(false)
-    else navigate({ kind: 'list' })
+    else if (view.kind === 'list') {
+      if (mobile) leavePage('/settings')
+      else setOpen(false)
+    } else navigate({ kind: 'list' })
   }
 
   useBackHandler(open, () => { if (!status) back() })
 
+  // Most local switch writes finish in a frame. Keep the controls still during those writes.
   useEffect(() => {
+    if (!mobile || !status) { setShowProgress(false); return }
+    const timer = setTimeout(() => setShowProgress(true), 250)
+    return () => clearTimeout(timer)
+  }, [mobile, status])
+
+  useEffect(() => {
+    if (!mobile) return
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || document.querySelector('[role="dialog"], [role="alertdialog"]')) return
+      event.preventDefault()
+      dismissBackLayer()
+    }
+    document.addEventListener('keydown', onEscape)
+    return () => document.removeEventListener('keydown', onEscape)
+  }, [mobile])
+
+  useLayoutEffect(() => {
     if (!open) return
-    if (body.current) body.current.scrollTop = 0
+    if (body.current) {
+      body.current.scrollTop = 0
+      const imports = body.current.querySelector('.route-imports')
+      if (imports) imports.scrollTop = listPosition.current
+      body.current.querySelector('[data-added]')?.scrollIntoView({ block: 'nearest' })
+    }
     heading.current?.focus({ preventScroll: true })
   }, [open, viewKey])
 
   const changeRoutes = async (operation: () => Promise<CustomRoutesSnapshot>, next?: RouteView, message: string = extra.customRouteWorking) => {
     if (status) return
     setError('')
+    setNotice('')
+    setAdded(undefined)
     setStatus(message)
     try {
-      setUpdated(await operation())
+      const result = await operation()
+      setUpdated(result)
       if (next) {
         if (next.kind === 'detail') config.reload()
         navigate(next)
+        if (mobile && view.kind === 'add') {
+          setQuery('')
+          const entry = result.routes.find(item => !snapshot?.routes.some(route => route.id === item.id))
+          if (entry) setAdded(entry.id)
+          else setNotice(extra.routeUpdated)
+        }
+        if (view.kind === 'edit') {
+          if (selected?.name !== result.routes.find(item => item.id === view.id)?.name) setQuery('')
+          setNotice(extra.customRouteChanged)
+        }
       }
+      return true
     } catch (problem) {
       setError(errorText(problem))
     } finally {
@@ -99,11 +152,23 @@ export const RouteSettings = memo(function RouteSettings() {
   const changeDrpy = async (operation: () => Promise<DrpyRoutesSnapshot>, next?: RouteView, message: string = extra.customRouteWorking, reloadConfig = false) => {
     if (status) return
     setError('')
+    setNotice('')
+    setAdded(undefined)
     setStatus(message)
     try {
-      setDrpyUpdated(await operation())
-      if (reloadConfig) drpyConfig.reload()
+      const result = await operation()
+      setDrpyUpdated(result)
+      if (reloadConfig) {
+        drpyConfig.reload()
+        setNotice(extra.routeUpdated)
+      }
       if (next) navigate(next)
+      if (mobile && view.kind === 'add') {
+        const entry = result.groups.find(item => item.kind !== 'builtin' && !drpySnapshot?.groups.some(group => group.id === item.id))
+        setQuery('')
+        if (entry) setAdded(entry.id)
+        else setNotice(extra.routeUpdated)
+      }
     } catch (problem) {
       setError(errorText(problem))
     } finally {
@@ -129,48 +194,289 @@ export const RouteSettings = memo(function RouteSettings() {
   }
   const hasRemovedBuiltIn = Boolean(snapshot?.builtInRemoved || drpySnapshot?.builtInRemoved)
   const busy = Boolean(status)
-  const routeRow = (id: string | null, name: string, enabled: boolean) => (
-    <div className="setrow" key={id ?? 'built-in'}>
-      <span className="setrow__label route-settings__name">{name}</span>
-      <div className="route-settings__actions">
-        <button type="button" className="btn btn--sm btn--ghost" aria-label={fmt(extra.customRouteViewNamed, { name })} disabled={busy}
-          onClick={() => navigate(id === null ? { kind: 'builtIn' } : { kind: 'detail', id })}>{extra.customRouteView}</button>
-        <button type="button" className="btn btn--sm" disabled={busy}
-          aria-label={fmt(enabled ? extra.customRouteDisableNamed : extra.customRouteEnableNamed, { name })}
-          onClick={() => void changeRoutes(() => routes.setEnabled(id, !enabled))}>
-          {enabled ? extra.customRouteDisable : extra.customRouteEnable}
-        </button>
-      </div>
-    </div>
-  )
-  const userDrpyRow = (group: DrpyGroupSummary) => (
-    <div className="setrow" key={group.id}>
-      <span className="setrow__label route-settings__name">{group.name}</span>
-      <div className="route-settings__actions">
-        <button type="button" className="btn btn--sm btn--ghost" disabled={busy}
-          aria-label={fmt(extra.customRouteViewNamed, { name: group.name })}
-          onClick={() => navigate({ kind: 'drpyDetail', id: group.id })}>{extra.customRouteView}</button>
-        <button type="button" className="btn btn--sm" disabled={busy}
-          aria-label={fmt(group.enabled ? extra.customRouteDisableNamed : extra.customRouteEnableNamed, { name: group.name })}
-          onClick={() => void changeDrpy(() => drpy.setGroupEnabled(group.id, !group.enabled))}>
-          {group.enabled ? extra.customRouteDisable : extra.customRouteEnable}
-        </button>
-      </div>
-    </div>
-  )
-  const feedback = <>
+  const defaults: RouteEntry[] = []
+  const imports: RouteEntry[] = []
+  const removed = []
+  if (drpySnapshot && !drpySnapshot.builtInRemoved) defaults.push({
+    key: 'drpy', script: true, name: extra.drpyLine, enabled: drpySnapshot.enabled,
+    note: scriptNote(drpySnapshot.groups.filter(group => group.kind === 'builtin'), drpySnapshot.enabled),
+    view: () => navigate({ kind: 'drpy' }),
+    toggle: () => void changeDrpy(() => drpy.setEnabled(!drpySnapshot.enabled)),
+  })
+  if (snapshot && !snapshot.builtInRemoved) {
+    const active = knownSources?.filter(source => !snapshot.disabledBuiltInKeys?.includes(source.key)).length
+    defaults.push({
+      key: 'built-in', name: extra.customRouteBuiltIn, enabled: snapshot.builtInEnabled,
+      note: active === 0 ? extra.routeNoSitesOn : knownSources && active !== undefined
+        ? fmt(extra.routeSiteCount, { on: active, total: knownSources.length }) : extra.routeBuiltInHint,
+      view: () => navigate({ kind: 'builtIn' }),
+      toggle: () => void changeRoutes(() => routes.setEnabled(null, !snapshot.builtInEnabled)),
+    })
+  }
+  if (drpySnapshot?.builtInRemoved && drpy.restoreBuiltIn) removed.push({
+    name: extra.drpyLine, restore: () => void changeDrpy(() => drpy.restoreBuiltIn!()),
+  })
+  if (snapshot?.builtInRemoved && routes.restoreBuiltIn) removed.push({
+    name: extra.customRouteBuiltIn, restore: () => void changeRoutes(() => routes.restoreBuiltIn!()),
+  })
+  for (const group of drpySnapshot?.groups ?? []) {
+    if (group.kind === 'builtin') continue
+    imports.push({
+      key: group.id, script: true, name: group.name, enabled: group.enabled, note: scriptNote([group], group.enabled),
+      view: () => navigate({ kind: 'drpyDetail', id: group.id }),
+      toggle: () => void changeDrpy(() => drpy.setGroupEnabled(group.id, !group.enabled)),
+    })
+  }
+  if (tvBoxEnabled) for (const route of snapshot?.routes ?? []) {
+    const child = route.children.find(entry => entry.url === route.childUrl)
+    imports.push({
+      key: route.id, name: route.name, enabled: route.enabled,
+      note: child ? fmt(extra.routeCurrentChild, { name: child.name })
+        : route.children.length ? extra.routeChooseChild : extra.customRouteAddRegular,
+      view: () => navigate({ kind: 'detail', id: route.id }),
+      toggle: () => void changeRoutes(() => routes.setEnabled(route.id, !route.enabled)),
+    })
+  }
+  const ready = !!snapshot && !!drpySnapshot
+  const messages = <>
     {status && <p className="route-settings__feedback setrow__value" role="status">{status}</p>}
+    {notice && mobile && <p className="route-settings__feedback" role="status">{notice}</p>}
     {error && <p className="route-settings__feedback route-settings__feedback--error" role="alert">{error}</p>}
+    {mobile && error === extra.customRouteFormat && <p className="route-note">{extra.routeCheckInput}</p>}
   </>
+  const feedback = mobile ? null : messages
+
+  // Keep the current detail mounted while confirming so Cancel preserves the list and probe results.
+  let removal: { name: string; builtIn: boolean; run(): Promise<unknown> } | undefined
+  if (view.kind === 'builtIn' && routes.removeBuiltIn) {
+    removal = { name: extra.customRouteBuiltIn, builtIn: true, run: () => changeRoutes(() => routes.removeBuiltIn!(), { kind: 'list' }) }
+  } else if (view.kind === 'drpy' && drpy.removeBuiltIn) {
+    removal = { name: extra.drpyLine, builtIn: true, run: () => changeDrpy(() => drpy.removeBuiltIn!(), { kind: 'list' }) }
+  } else if (view.kind === 'detail' && selected && routes.remove) {
+    removal = { name: selected.name, builtIn: false, run: () => changeRoutes(() => routes.remove!(selected.id), { kind: 'list' }) }
+  } else if (view.kind === 'drpyDetail' && selectedDrpy) {
+    removal = { name: selectedDrpy.name, builtIn: false, run: () => changeDrpy(() => drpy.remove(selectedDrpy.id), { kind: 'list' }) }
+  }
+  const requestRemoval = async () => {
+    if (!removal || busy) return
+    const { name, builtIn, run } = removal
+    if (await confirm({
+      title: fmt(builtIn ? extra.routeBuiltInRemoval : extra.customRouteRemoveConfirm, { name }),
+      description: builtIn ? extra.routeRemovalHelp : extra.routeRemoveHelp,
+      confirm: builtIn ? extra.routeRemoveGroup : extra.customRouteRemoveShort,
+      danger: true,
+    })) await run()
+  }
+  const Description = Dialog.Description
+  const content = <div className="route-settings__body" ref={body} onInput={() => { if (error) setError('') }}>
+    {view.kind === 'list' && <>
+      {((initialDrpy.loading && !drpySnapshot) || (initial.loading && !snapshot)) && <Spinner />}
+      {Boolean(initialDrpy.error) && !drpySnapshot && <ErrorState error={initialDrpy.error} retry={initialDrpy.reload} />}
+      {Boolean(initial.error) && !snapshot && <ErrorState error={initial.error} retry={initial.reload} />}
+      {mobile ? <MobileRouteList defaults={defaults} imports={imports} restored={removed} ready={ready}
+        busy={busy} added={added} query={query} search={setQuery} />
+        : [...defaults, ...imports].map(({ key, name, enabled, view, toggle }) => <div className="setrow" key={key}>
+          <span className="setrow__label route-settings__name">{name}</span>
+          <div className="route-settings__actions">
+            <button type="button" className="btn btn--sm btn--ghost" disabled={busy}
+              aria-label={fmt(extra.customRouteViewNamed, { name })} onClick={view}>{extra.customRouteView}</button>
+            <button type="button" className="btn btn--sm" disabled={busy}
+              aria-label={fmt(enabled ? extra.customRouteDisableNamed : extra.customRouteEnableNamed, { name })}
+              onClick={toggle}>{enabled ? extra.customRouteDisable : extra.customRouteEnable}</button>
+          </div>
+        </div>)}
+      {!mobile && hasRemovedBuiltIn && <div className="route-settings__restore">
+        {snapshot?.builtInRemoved && drpySnapshot?.builtInRemoved && !snapshot.routes.length &&
+          !drpySnapshot.groups.some(group => group.kind !== 'builtin') &&
+          <p className="setrow__value">{extra.customRouteAllBuiltInRemoved}</p>}
+        <button type="button" className="btn btn--sm btn--ghost" disabled={busy} onClick={() => void restoreAllBuiltIn()}>
+          {extra.customRouteBuiltInRestore}
+        </button>
+      </div>}
+      {feedback}
+    </>}
+    {view.kind === 'builtIn' && <BuiltInSources
+      snapshot={snapshot} busy={busy} feedback={feedback}
+      onLoaded={setKnownSources}
+      selection={{ picked, pick: next => { setError(''); setPicked(next) } }}
+      onGroupToggle={() => void changeRoutes(() => routes.setEnabled(null, !snapshot?.builtInEnabled))}
+      onBatch={async (keys, enabled) => Boolean(await changeRoutes(() => routes.setBuiltInSourcesEnabled!(keys, enabled)))}
+      onToggleSource={(key, enabled) => void changeRoutes(() => routes.setBuiltInSourceEnabled!(key, enabled))}
+      onDisableMany={keys => void changeRoutes(async () => {
+        let latest = snapshot!
+        for (const key of keys) latest = await routes.setBuiltInSourceEnabled!(key, false)
+        return latest
+      })}
+      onRemoveBuiltIn={routes.removeBuiltIn ? () => navigate({ kind: 'removeBuiltIn' }) : undefined} />}
+    {view.kind === 'removeBuiltIn' && <div className="route-settings__form">
+      <Description className="dialog__desc">{fmt(extra.customRouteBuiltInRemoveConfirm, { name: extra.customRouteBuiltIn })}</Description>
+      {feedback}
+      <div className="dialog__actions">
+        <button type="button" className="btn btn--ghost" disabled={busy} onClick={back}>{t.action.cancel}</button>
+        <button type="button" className="btn btn--danger" disabled={busy}
+          onClick={() => void changeRoutes(() => routes.removeBuiltIn!(), { kind: 'list' })}>{extra.customRouteRemoveShort}</button>
+      </div>
+    </div>}
+    {view.kind === 'drpy' && <DrpyView snapshot={drpySnapshot} loading={initialDrpy.loading} error={initialDrpy.error}
+      retry={initialDrpy.reload} busy={busy} feedback={feedback}
+      onGroupToggle={() => void changeDrpy(() => drpy.setEnabled(!drpySnapshot?.enabled))}
+      onSiteEnabled={(id, enabled) => void changeDrpy(() => drpy.setSiteEnabled(id, enabled))}
+      onRemoveBuiltIn={drpy.removeBuiltIn ? () => navigate({ kind: 'removeDrpyBuiltIn' }) : undefined} />}
+    {view.kind === 'removeDrpyBuiltIn' && <div className="route-settings__form">
+      <Description className="dialog__desc">{fmt(extra.customRouteBuiltInRemoveConfirm, { name: extra.drpyLine })}</Description>
+      {feedback}
+      <div className="dialog__actions">
+        <button type="button" className="btn btn--ghost" disabled={busy} onClick={back}>{t.action.cancel}</button>
+        <button type="button" className="btn btn--danger" disabled={busy}
+          onClick={() => void changeDrpy(() => drpy.removeBuiltIn!(), { kind: 'list' })}>{extra.drpyRemove}</button>
+      </div>
+    </div>}
+    {view.kind === 'drpyDetail' && selectedDrpy && <DrpyDetail group={selectedDrpy}
+      loading={drpyConfig.loading} error={drpyConfig.error} retry={drpyConfig.reload} data={drpyConfig.data}
+      busy={busy} feedback={feedback}
+      onGroupEnabled={(id, enabled) => void changeDrpy(() => drpy.setGroupEnabled(id, enabled))}
+      onSiteEnabled={(id, enabled) => void changeDrpy(() => drpy.setSiteEnabled(id, enabled))}
+      onRefresh={id => void changeDrpy(() => drpy.refresh(id), undefined, extra.routeRefreshing, true)}
+      onRemove={id => navigate({ kind: 'drpyRemove', id })} />}
+    {view.kind === 'add' && <RouteAdd clearError={() => setError('')} regular={tvBoxEnabled} busy={busy} feedback={feedback} cancel={back}
+      saveRoutes={(name, input) => void changeRoutes(() => routes.add!(name, input), { kind: 'list' }, extra.customRouteImporting)}
+      saveDrpy={(name, input) => void changeDrpy(() => drpy.upload(name, input), { kind: 'list' }, extra.customRouteImporting)} />}
+    {view.kind === 'drpyRemove' && selectedDrpy && <div className="route-settings__form">
+      <Description className="dialog__desc">{fmt(extra.drpyRemoveConfirm, { name: selectedDrpy.name })}</Description>
+      {feedback}
+      <div className="dialog__actions">
+        <button type="button" className="btn btn--ghost" disabled={busy} onClick={back}>{t.action.cancel}</button>
+        <button type="button" className="btn btn--danger" disabled={busy}
+          onClick={() => void changeDrpy(() => drpy.remove(selectedDrpy.id), { kind: 'list' })}>{extra.drpyRemove}</button>
+      </div>
+    </div>}
+    {view.kind === 'detail' && selected && mobile && <MobileRouteSites name={selected.name} enabled={selected.enabled}
+      sites={selected.sources.map(source => ({ id: source.key, name: source.name, enabled: source.enabled }))}
+      busy={busy} toggle={() => void changeRoutes(() => routes.setEnabled(selected.id, !selected.enabled))}
+      setSite={() => {}} readOnlySites
+      probe={routes.probeRoute ? () => routes.probeRoute!(selected.id) : undefined}>
+      {selected.children.length > 0 && <label>{extra.customRouteChildLabel}
+        <select className="route-settings__input" value={selected.childUrl ?? ''} disabled={busy}
+          onChange={event => {
+            const url = event.target.value
+            void changeRoutes(() => routes.selectChild!(selected.id, url))
+          }}>
+          <option value="" disabled>{extra.customRouteChild}</option>
+          {selected.children.map(child => <option value={child.url} key={child.url}>{child.name}</option>)}
+        </select>
+      </label>}
+      {selected.children.length > 0 && <p className="route-note">{extra.routeChildHint}</p>}
+      {!config.loading && config.data !== undefined && <details className="route-config">
+        <summary>{extra.routeConfigDetails}</summary>
+        <label>{extra.customRouteConfig}
+          <textarea className="route-settings__input" value={config.data} readOnly rows={4} spellCheck={false} />
+        </label>
+      </details>}
+      {config.loading && <Spinner />}
+      {Boolean(config.error) && <ErrorState error={config.error} retry={config.reload} />}
+      {feedback}
+      <div className="route-bottom__actions">
+        {routes.plugins && <button type="button" className="btn btn--ghost" disabled={busy}
+          onClick={() => navigate({ kind: 'plugins', id: selected.id })}>{extra.tvBoxPlugins}</button>}
+        <button type="button" className="btn btn--primary" disabled={busy || config.loading || config.data === undefined}
+          onClick={() => navigate({ kind: 'edit', id: selected.id })}>{extra.customRouteEdit}</button>
+      </div>
+    </MobileRouteSites>}
+    {view.kind === 'detail' && selected && !mobile && <div className="route-settings__form">
+      <div className="route-sites__head">
+        {mobile && <RouteMark />}
+        <div>
+          <h2 className="route-settings__name">{selected.name}</h2>
+          <p className="route-note">{selected.enabled ? extra.routeSwitchOn : extra.routeSwitchOff}</p>
+        </div>
+        <RouteSwitch name={selected.name} enabled={selected.enabled} disabled={busy}
+          toggle={() => void changeRoutes(() => routes.setEnabled(selected.id, !selected.enabled))} />
+      </div>
+      {config.loading && <Spinner />}
+      {Boolean(config.error) && <ErrorState error={config.error} retry={config.reload} />}
+      {selected.children.length > 0 && <label>{extra.customRouteChildLabel}
+        <select className="route-settings__input" value={selected.childUrl ?? ''} disabled={busy}
+          onChange={event => {
+            const url = event.target.value
+            void changeRoutes(() => routes.selectChild!(selected.id, url))
+          }}>
+          <option value="" disabled>{extra.customRouteChild}</option>
+          {selected.children.map(child => <option value={child.url} key={child.url}>{child.name}</option>)}
+        </select>
+      </label>}
+      {selected.children.length > 0 && <p className="route-note">{extra.routeChildHint}</p>}
+      {!config.loading && config.data !== undefined && <details className="route-config">
+        <summary>{extra.routeConfigDetails}</summary>
+        <label>{extra.customRouteConfig}
+          <textarea className="route-settings__input" value={config.data} readOnly rows={4} spellCheck={false} />
+        </label>
+      </details>}
+      {feedback}
+      <div className="dialog__actions route-settings__detail-actions">
+        {routes.plugins && <button type="button" className="btn btn--ghost" disabled={busy}
+          onClick={() => navigate({ kind: 'plugins', id: selected.id })}>{extra.tvBoxPlugins}</button>}
+        <button type="button" className="btn btn--primary" disabled={busy || config.loading || config.data === undefined}
+          onClick={() => navigate({ kind: 'edit', id: selected.id })}>{extra.customRouteEdit}</button>
+      </div>
+      {!mobile && <button type="button" className="btn btn--ghost route-settings__delete" disabled={busy}
+        aria-label={fmt(extra.drpyRemoveNamed, { name: selected.name })} onClick={() => navigate({ kind: 'remove', id: selected.id })}>
+        <Icon name="trash" size="sm" />{extra.customRouteRemove}
+      </button>}
+    </div>}
+    {view.kind === 'plugins' && selected && <PluginApprovals id={selected.id} manageCloud={() => navigate({ kind: 'cloud', id: selected.id })} />}
+    {view.kind === 'cloud' && selected && <CloudDrives id={selected.id} />}
+    {view.kind === 'edit' && selected && !config.loading && config.data !== undefined &&
+      <RouteForm action={extra.customRouteSave} busy={busy} feedback={feedback} cancel={back}
+        initialName={selected.name} initialInput={config.data}
+        save={(name, input) => void changeRoutes(() => routes.edit!(selected.id, name, input), { kind: 'detail', id: selected.id })} />}
+    {view.kind === 'remove' && selected && <div className="route-settings__form">
+      <Description className="dialog__desc">{fmt(extra.customRouteRemoveConfirm, { name: selected.name })}</Description>
+      {feedback}
+      <div className="dialog__actions">
+        <button type="button" className="btn btn--ghost" disabled={busy} onClick={back}>{t.action.cancel}</button>
+        <button type="button" className="btn btn--danger" disabled={busy}
+          onClick={() => void changeRoutes(() => routes.remove!(selected.id), { kind: 'list' })}>{extra.customRouteRemoveShort}</button>
+      </div>
+    </div>}
+  </div>
+
+  if (mobile) return <main className="route-page" data-view={view.kind} aria-labelledby="route-title">
+    <header className="route-page__bar">
+      <button type="button" className="icon-btn" aria-label={t.action.back} disabled={busy}
+        onClick={() => dismissBackLayer()}><Icon name="arrow-left" /></button>
+      <h1 id="route-title" ref={heading} tabIndex={-1}>
+        {view.kind === 'add' && !tvBoxEnabled ? extra.drpyUploadSubmit : titles[view.kind]}
+      </h1>
+      {view.kind === 'list' && ready && <span className="route-note">{routeGroupCount(snapshot, drpySnapshot)}</span>}
+      {picked ? <button type="button" className="route-page__action" disabled={busy}
+        onClick={() => dismissBackLayer()}>{extra.routeBatchExit}</button>
+        : removal && <button type="button" className="route-page__action" disabled={busy} aria-haspopup="dialog"
+          aria-label={fmt(removal.builtIn ? extra.routeRemoveGroupNamed : extra.drpyRemoveNamed, { name: removal.name })}
+          onClick={() => void requestRemoval()}>
+          {removal.builtIn ? extra.routeRemoveGroup : extra.customRouteRemove}
+        </button>}
+    </header>
+    {((status && showProgress) || error || notice) && <div className="route-message">{messages}</div>}
+    {content}
+    {view.kind === 'list' && <footer className="route-page__footer">
+      <button type="button" className="btn btn--primary" disabled={busy} onClick={() => navigate({ kind: 'add' })}>
+        <Icon name="plus" />{extra.customRouteAddTitle}
+      </button>
+    </footer>}
+  </main>
 
   return <Dialog.Root open={open} onOpenChange={(next, details) => {
     if (busy) { details.cancel(); return }
     if (!next && details.reason === 'escape-key' && view.kind !== 'list') {
       details.cancel()
-      back()
+      dismissBackLayer()
       return
     }
-    if (next) navigate({ kind: 'list' })
+    if (next) {
+      navigate({ kind: 'list' })
+      listPosition.current = 0
+      setQuery('')
+    }
     setOpen(next)
   }} disablePointerDismissal>
     <div className="setrow">
@@ -183,139 +489,15 @@ export const RouteSettings = memo(function RouteSettings() {
         <Dialog.Popup className="dialog route-settings__dialog" initialFocus={heading}>
           <header className="route-settings__header">
             {view.kind !== 'list' && <button type="button" className="icon-btn icon-btn--sm" aria-label={t.action.back} disabled={busy}
-              onClick={back}><Icon name="arrow-left" /></button>}
+              onClick={() => dismissBackLayer()}><Icon name="arrow-left" /></button>}
             <Dialog.Title className="dialog__title" ref={heading} tabIndex={-1}>
-              {view.kind === 'add' && !tvBoxEnabled && isMobilePlatform(window.panda.app.platform) ? extra.drpyUploadSubmit : titles[view.kind]}
+              {titles[view.kind]}
             </Dialog.Title>
             {view.kind === 'list' && <button type="button" className="btn btn--sm btn--primary" disabled={busy}
               onClick={() => navigate({ kind: 'add' })}><Icon name="plus" size="sm" />{extra.customRouteAdd}</button>}
             <Dialog.Close className="icon-btn icon-btn--sm" aria-label={t.action.close} disabled={busy}><Icon name="close" /></Dialog.Close>
           </header>
-          <div className="route-settings__body" ref={body}>
-            {view.kind === 'list' && <>
-              {initialDrpy.loading && !drpySnapshot && <Spinner />}
-              {Boolean(initialDrpy.error) && !drpySnapshot && <ErrorState error={initialDrpy.error} retry={initialDrpy.reload} />}
-              {drpySnapshot && !drpySnapshot.builtInRemoved && <div className="setrow" key="drpy">
-                <span className="setrow__label route-settings__name">{extra.drpyLine}</span>
-                <div className="route-settings__actions">
-                  <button type="button" className="btn btn--sm btn--ghost" disabled={busy}
-                    aria-label={fmt(extra.customRouteViewNamed, { name: extra.drpyLine })}
-                    onClick={() => navigate({ kind: 'drpy' })}>{extra.customRouteView}</button>
-                  <button type="button" className="btn btn--sm" disabled={busy}
-                    aria-label={fmt(drpySnapshot.enabled ? extra.customRouteDisableNamed : extra.customRouteEnableNamed, { name: extra.drpyLine })}
-                    onClick={() => void changeDrpy(() => drpy.setEnabled(!drpySnapshot.enabled))}>
-                    {drpySnapshot.enabled ? extra.customRouteDisable : extra.customRouteEnable}
-                  </button>
-                </div>
-              </div>}
-              {initial.loading && !snapshot && <Spinner />}
-              {Boolean(initial.error) && !snapshot && <ErrorState error={initial.error} retry={initial.reload} />}
-              {snapshot && !snapshot.builtInRemoved && routeRow(null, extra.customRouteBuiltIn, snapshot.builtInEnabled)}
-              {drpySnapshot?.groups.filter(group => group.kind !== 'builtin').map(userDrpyRow)}
-              {tvBoxEnabled && snapshot?.routes.map(route => routeRow(route.id, route.name, route.enabled))}
-              {hasRemovedBuiltIn && <div className="route-settings__restore">
-                {snapshot?.builtInRemoved && drpySnapshot?.builtInRemoved && !snapshot.routes.length &&
-                  !drpySnapshot.groups.some(group => group.kind !== 'builtin') &&
-                  <p className="setrow__value">{extra.customRouteAllBuiltInRemoved}</p>}
-                <button type="button" className="btn btn--sm btn--ghost" disabled={busy} onClick={() => void restoreAllBuiltIn()}>
-                  {extra.customRouteBuiltInRestore}
-                </button>
-              </div>}
-              {feedback}
-            </>}
-            {view.kind === 'builtIn' && <BuiltInSources
-              snapshot={snapshot} busy={busy} feedback={feedback}
-              onToggleSource={(key, enabled) => void changeRoutes(() => routes.setBuiltInSourceEnabled!(key, enabled))}
-              onDisableMany={keys => void changeRoutes(async () => {
-                let latest = snapshot!
-                for (const key of keys) latest = await routes.setBuiltInSourceEnabled!(key, false)
-                return latest
-              })}
-              onRemoveBuiltIn={routes.removeBuiltIn ? () => navigate({ kind: 'removeBuiltIn' }) : undefined} />}
-            {view.kind === 'removeBuiltIn' && <div className="route-settings__form">
-              <Dialog.Description className="dialog__desc">{fmt(extra.customRouteBuiltInRemoveConfirm, { name: extra.customRouteBuiltIn })}</Dialog.Description>
-              {feedback}
-              <div className="dialog__actions">
-                <button type="button" className="btn btn--ghost" disabled={busy} onClick={back}>{t.action.cancel}</button>
-                <button type="button" className="btn btn--danger" disabled={busy}
-                  onClick={() => void changeRoutes(() => routes.removeBuiltIn!(), { kind: 'list' })}>{extra.customRouteRemoveShort}</button>
-              </div>
-            </div>}
-            {view.kind === 'drpy' && <DrpyView snapshot={drpySnapshot} loading={initialDrpy.loading} error={initialDrpy.error}
-              retry={initialDrpy.reload} busy={busy} feedback={feedback}
-              onSiteEnabled={(id, enabled) => void changeDrpy(() => drpy.setSiteEnabled(id, enabled))}
-              onRemoveBuiltIn={drpy.removeBuiltIn ? () => navigate({ kind: 'removeDrpyBuiltIn' }) : undefined} />}
-            {view.kind === 'removeDrpyBuiltIn' && <div className="route-settings__form">
-              <Dialog.Description className="dialog__desc">{fmt(extra.customRouteBuiltInRemoveConfirm, { name: extra.drpyLine })}</Dialog.Description>
-              {feedback}
-              <div className="dialog__actions">
-                <button type="button" className="btn btn--ghost" disabled={busy} onClick={back}>{t.action.cancel}</button>
-                <button type="button" className="btn btn--danger" disabled={busy}
-                  onClick={() => void changeDrpy(() => drpy.removeBuiltIn!(), { kind: 'list' })}>{extra.drpyRemove}</button>
-              </div>
-            </div>}
-            {view.kind === 'drpyDetail' && selectedDrpy && <DrpyDetail group={selectedDrpy}
-              loading={drpyConfig.loading} error={drpyConfig.error} retry={drpyConfig.reload} data={drpyConfig.data}
-              busy={busy} feedback={feedback}
-              onGroupEnabled={(id, enabled) => void changeDrpy(() => drpy.setGroupEnabled(id, enabled))}
-              onSiteEnabled={(id, enabled) => void changeDrpy(() => drpy.setSiteEnabled(id, enabled))}
-              onRefresh={id => void changeDrpy(() => drpy.refresh(id), undefined, extra.customRouteImporting, true)}
-              onRemove={id => navigate({ kind: 'drpyRemove', id })} />}
-            {view.kind === 'add' && <RouteAdd regular={tvBoxEnabled} busy={busy} feedback={feedback} cancel={back}
-              saveRoutes={(name, input) => void changeRoutes(() => routes.add!(name, input), { kind: 'list' }, extra.customRouteImporting)}
-              saveDrpy={(name, input) => void changeDrpy(() => drpy.upload(name, input), { kind: 'list' }, extra.customRouteImporting)} />}
-            {view.kind === 'drpyRemove' && selectedDrpy && <div className="route-settings__form">
-              <Dialog.Description className="dialog__desc">{fmt(extra.drpyRemoveConfirm, { name: selectedDrpy.name })}</Dialog.Description>
-              {feedback}
-              <div className="dialog__actions">
-                <button type="button" className="btn btn--ghost" disabled={busy} onClick={back}>{t.action.cancel}</button>
-                <button type="button" className="btn btn--danger" disabled={busy}
-                  onClick={() => void changeDrpy(() => drpy.remove(selectedDrpy.id), { kind: 'list' })}>{extra.drpyRemove}</button>
-              </div>
-            </div>}
-            {view.kind === 'detail' && selected && <div className="route-settings__form">
-              <h3 className="route-settings__name">{selected.name}</h3>
-              {config.loading && <Spinner />}
-              {Boolean(config.error) && <ErrorState error={config.error} retry={config.reload} />}
-              {!config.loading && config.data !== undefined && <label>{extra.customRouteConfig}
-                <textarea className="route-settings__input" value={config.data} readOnly rows={4} spellCheck={false} />
-              </label>}
-              {selected.children.length > 0 && <label>{extra.customRouteChildLabel}
-                <select className="route-settings__input" value={selected.childUrl ?? ''} disabled={busy}
-                  onChange={event => {
-                    const url = event.target.value
-                    void changeRoutes(() => routes.selectChild!(selected.id, url))
-                  }}>
-                  <option value="" disabled>{extra.customRouteChild}</option>
-                  {selected.children.map(child => <option value={child.url} key={child.url}>{child.name}</option>)}
-                </select>
-              </label>}
-              {feedback}
-              <div className="dialog__actions route-settings__detail-actions">
-                {routes.plugins && <button type="button" className="btn btn--ghost" disabled={busy}
-                  onClick={() => navigate({ kind: 'plugins', id: selected.id })}>{extra.tvBoxPlugins}</button>}
-                <button type="button" className="btn btn--ghost route-settings__delete" disabled={busy}
-                  onClick={() => navigate({ kind: 'remove', id: selected.id })}>{extra.customRouteRemoveShort}</button>
-                <button type="button" className="btn btn--primary" disabled={busy || config.loading || config.data === undefined}
-                  onClick={() => navigate({ kind: 'edit', id: selected.id })}>{extra.customRouteEdit}</button>
-              </div>
-            </div>}
-            {view.kind === 'plugins' && selected && <PluginApprovals id={selected.id} manageCloud={() => navigate({ kind: 'cloud', id: selected.id })} />}
-            {view.kind === 'cloud' && selected && <CloudDrives id={selected.id} />}
-            {view.kind === 'edit' && selected && !config.loading && config.data !== undefined &&
-              <RouteForm action={extra.customRouteSave} busy={busy} feedback={feedback} cancel={back}
-                initialName={selected.name} initialInput={config.data}
-                save={(name, input) => void changeRoutes(() => routes.edit!(selected.id, name, input), { kind: 'detail', id: selected.id })} />}
-            {view.kind === 'remove' && selected && <div className="route-settings__form">
-              <Dialog.Description className="dialog__desc">{fmt(extra.customRouteRemoveConfirm, { name: selected.name })}</Dialog.Description>
-              {feedback}
-              <div className="dialog__actions">
-                <button type="button" className="btn btn--ghost" disabled={busy} onClick={back}>{t.action.cancel}</button>
-                <button type="button" className="btn btn--danger" disabled={busy}
-                  onClick={() => void changeRoutes(() => routes.remove!(selected.id), { kind: 'list' })}>{extra.customRouteRemoveShort}</button>
-              </div>
-            </div>}
-          </div>
+          {content}
         </Dialog.Popup>
       </Dialog.Viewport>
     </Dialog.Portal>
@@ -334,13 +516,14 @@ function LatencyBadge({ result }: { result?: RouteLatencyResult }) {
   return <span className="route-settings__latency" data-tier={tier}>{ms} ms</span>
 }
 
-function DrpyView({ snapshot, loading, error, retry, busy, feedback, onSiteEnabled, onRemoveBuiltIn }: {
+function DrpyView({ snapshot, loading, error, retry, busy, feedback, onGroupToggle, onSiteEnabled, onRemoveBuiltIn }: {
   snapshot?: DrpyRoutesSnapshot
   loading: boolean
   error: unknown
   retry(): void
   busy: boolean
   feedback: ReactNode
+  onGroupToggle(): void
   onSiteEnabled(id: string, enabled: boolean): void
   onRemoveBuiltIn?(): void
 }) {
@@ -351,6 +534,12 @@ function DrpyView({ snapshot, loading, error, retry, busy, feedback, onSiteEnabl
   if (error && !snapshot) return <ErrorState error={error} retry={retry} />
   if (!snapshot) return null
   const groups = snapshot.groups.filter(group => group.kind === 'builtin')
+  if (isMobilePlatform(window.panda.app.platform)) {
+    // Show the configured site name while keeping its host out of the mobile UI.
+    const sites = groups.flatMap(group => group.sites).map(({ id, name, enabled }) => ({ id, name, enabled }))
+    return <MobileRouteSites script enabled={snapshot.enabled} sites={sites} busy={busy}
+      toggle={onGroupToggle} setSite={onSiteEnabled} probe={window.panda.drpy.probeBuiltIn} />
+  }
   const probe = async () => {
     if (probing || !window.panda.drpy.probeBuiltIn) return
     setProbeError('')
@@ -436,6 +625,20 @@ function DrpyDetail({ group, loading, error, retry, data, busy, feedback, onGrou
   onRefresh(id: string): void
   onRemove(id: string): void
 }) {
+  if (isMobilePlatform(window.panda.app.platform)) {
+    return <MobileRouteSites script name={group.name} enabled={group.enabled} sites={group.sites} busy={busy}
+      toggle={() => onGroupEnabled(group.id, !group.enabled)} setSite={onSiteEnabled}
+      probe={window.panda.drpy.probeGroup ? () => window.panda.drpy.probeGroup!(group.id) : undefined}>
+      <details className="route-config">
+        <summary>{extra.routeConfigDetails}</summary>
+        <div className="route-settings__form">
+          <DrpyConfigFields loading={loading} error={error} retry={retry} data={data} url={group.url} />
+        </div>
+      </details>
+      {group.kind === 'remote' && <button type="button" className="btn btn--primary" disabled={busy}
+        aria-label={fmt(extra.drpyRefreshNamed, { name: group.name })} onClick={() => onRefresh(group.id)}>{extra.drpyRefresh}</button>}
+    </MobileRouteSites>
+  }
   return <div className="route-settings__form drpy-detail">
     <div className="drpy-detail__head">
       <div className="drpy-detail__identity">
@@ -488,7 +691,8 @@ function DrpyConfigFields({ loading, error, retry, data, url }: {
   </>
 }
 
-function RouteAdd({ regular, busy, feedback, cancel, saveRoutes, saveDrpy }: {
+function RouteAdd({ clearError, regular, busy, feedback, cancel, saveRoutes, saveDrpy }: {
+  clearError(): void
   regular: boolean
   busy: boolean
   feedback: ReactNode
@@ -504,11 +708,18 @@ function RouteAdd({ regular, busy, feedback, cancel, saveRoutes, saveDrpy }: {
   const active = items.some(item => item.value === mode) ? mode : items[0]!.value
   return <div className="route-settings__add">
     {items.length > 1 && <div className="route-settings__add-tabs">
-      <Tabs variant="plain" items={items} value={active} onChange={setMode} />
+      <Tabs variant="plain" items={items} value={active} onChange={value => {
+        if (!busy && value !== active) { clearError(); setMode(value) }
+      }} />
     </div>}
-    {active === 'regular'
-      ? <RouteForm action={extra.customRouteAdd} busy={busy} feedback={feedback} cancel={cancel} save={saveRoutes} />
-      : <DrpyUpload busy={busy} feedback={feedback} cancel={cancel} save={saveDrpy} />}
+    {regular && <div hidden={active !== 'regular'}>
+      <p className="route-note route-add-hint">{extra.routeAddHint}</p>
+      <RouteForm action={extra.customRouteAdd} busy={busy} feedback={feedback} cancel={cancel} save={saveRoutes} />
+    </div>}
+    <div hidden={active !== 'drpy'}>
+      {regular && <p className="route-note route-add-hint">{extra.routeDrpyHint}</p>}
+      <DrpyUpload busy={busy} feedback={feedback} cancel={cancel} save={saveDrpy} />
+    </div>
   </div>
 }
 
@@ -567,10 +778,19 @@ function DrpyUpload({ busy, feedback, cancel, save }: {
   }}>
     {mobile ? <>
       {picker}
-      {fileName && <p className="drpy-upload__status" role="status">{fileName}</p>}
+      {fileName && <div className="route-file">
+        <span role="status">{fileName}</span>
+        <button type="button" className="icon-btn" aria-label={extra.routeDiscardFile} disabled={busy || reading}
+          onClick={() => changeAddress('')}><Icon name="close" size="sm" /></button>
+      </div>}
       <input type="url" inputMode="url" className="route-settings__input" aria-label={extra.drpyRemoteInput}
         placeholder={extra.drpyRemoteHint} value={fileName ? '' : input} onChange={event => changeAddress(event.target.value)}
         autoCapitalize="off" autoCorrect="off" spellCheck={false} autoComplete="off" disabled={busy || reading} />
+      {input.trim() && !fileName && !remote && <p className="route-note">{extra.routeDrpyUrlHint}</p>}
+      <label>{extra.drpyConfigName}
+        <input className="route-settings__input" value={name} onChange={event => setName(event.target.value)} maxLength={MAX_ROUTE_NAME}
+          autoComplete="off" spellCheck={false} disabled={busy || reading} placeholder={extra.optional} />
+      </label>
     </> : <>
       <section className="drpy-upload__primary" aria-labelledby="drpy-upload-title">
         <div className="drpy-upload__copy">
@@ -606,10 +826,14 @@ function DrpyUpload({ busy, feedback, cancel, save }: {
   </form>
 }
 
-function BuiltInSources({ snapshot, busy, feedback, onToggleSource, onDisableMany, onRemoveBuiltIn }: {
+function BuiltInSources({ snapshot, busy, feedback, onLoaded, onGroupToggle, selection, onBatch, onToggleSource, onDisableMany, onRemoveBuiltIn }: {
   snapshot?: CustomRoutesSnapshot
   busy: boolean
   feedback: ReactNode
+  onLoaded(sources: BuiltInSourceInfo[]): void
+  selection: SiteSelection
+  onGroupToggle(): void
+  onBatch(keys: string[], enabled: boolean): Promise<boolean>
   onToggleSource(key: string, enabled: boolean): void
   onDisableMany(keys: string[]): void
   onRemoveBuiltIn?(): void
@@ -622,11 +846,20 @@ function BuiltInSources({ snapshot, busy, feedback, onToggleSource, onDisableMan
   const [latencies, setLatencies] = useState<Record<string, RouteLatencyResult>>({})
   const [probeError, setProbeError] = useState('')
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set())
+  useEffect(() => {
+    if (sources.data && isMobilePlatform(window.panda.app.platform)) onLoaded(sources.data)
+  }, [sources.data, onLoaded])
   if (sources.loading) return <Spinner />
   if (sources.error) return <ErrorState error={sources.error} retry={sources.reload} />
-  if (!sources.data?.length) return <p className="setrow__value">{extra.customRouteBuiltInEmpty}</p>
   const disabledSet = new Set(snapshot?.disabledBuiltInKeys ?? [])
   const canToggle = Boolean(routes.setBuiltInSourceEnabled && routes.builtInSourceList)
+  if (isMobilePlatform(window.panda.app.platform)) {
+    const sites = (sources.data ?? []).map(({ key, name }) => ({ id: key, name, enabled: !disabledSet.has(key) }))
+    return <MobileRouteSites enabled={Boolean(snapshot?.builtInEnabled)} sites={sites}
+      busy={busy} toggle={onGroupToggle} setSite={onToggleSource} probe={routes.probeBuiltInSources}
+      selection={selection} setMany={routes.setBuiltInSourcesEnabled ? onBatch : undefined} />
+  }
+  if (!sources.data?.length) return <p className="setrow__value">{extra.customRouteBuiltInEmpty}</p>
   const toggleSelect = (key: string) => {
     setSelectedKeys(prev => {
       const next = new Set(prev)

@@ -81,10 +81,12 @@ export async function installMobileBridge(): Promise<PandaBridge> {
   const routeApi: PandaBridge['routes'] = {
     get: () => withRoutes(routes => routes.get()),
     config: id => withRoutes(routes => routes.config(id)),
+    probeRoute: id => withRoutes(routes => routes.probeRoute(id)),
     builtInSources: () => withPlayback(playback => playback.builtInSources()),
     builtInSourceList: () => withPlayback(playback => playback.builtInSourceList()),
     probeBuiltInSources: () => withPlayback(playback => playback.probeBuiltInSources()),
     setBuiltInSourceEnabled: (key, enabled) => withRoutes(routes => routes.setBuiltInSourceEnabled(key, enabled)),
+    setBuiltInSourcesEnabled: (keys, enabled) => withRoutes(routes => routes.setBuiltInSourcesEnabled(keys, enabled)),
     removeBuiltIn: () => withRoutes(routes => routes.removeBuiltIn()),
     restoreBuiltIn: () => withRoutes(routes => routes.restoreBuiltIn()),
     add: (name, input) => withRoutes(routes => routes.add(name, input)),
@@ -108,6 +110,7 @@ export async function installMobileBridge(): Promise<PandaBridge> {
     drpy: {
       get: () => withDrpy(drpy => drpy.get()),
       config: groupId => withDrpy(drpy => drpy.config(groupId)),
+      probeGroup: groupId => withDrpy(drpy => drpy.probeGroup(groupId)),
       setEnabled: enabled => withDrpy(drpy => drpy.setEnabled(enabled)),
       removeBuiltIn: () => withDrpy(drpy => drpy.removeBuiltIn()),
       restoreBuiltIn: () => withDrpy(drpy => drpy.restoreBuiltIn()),

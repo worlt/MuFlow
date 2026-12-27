@@ -29,7 +29,9 @@ export interface CustomRoute {
   sources: CustomSource[]
   childSources: CustomSource[]
 }
-type RouteSummary = Pick<CustomRoute, 'id' | 'name' | 'enabled' | 'children' | 'childUrl'>
+type RouteSummary = Pick<CustomRoute, 'id' | 'name' | 'enabled' | 'children' | 'childUrl'> & {
+  sources: Array<Pick<CustomSource, 'key' | 'name' | 'enabled'>>
+}
 export interface BuiltInSourceInfo {
   key: string
   name: string
@@ -50,10 +52,12 @@ export interface CustomRoutesSnapshot {
 export interface CustomRoutesApi {
   get(): Promise<CustomRoutesSnapshot>
   config?(id: string): Promise<string>
+  probeRoute?(id: string): Promise<RouteLatencyResult[]>
   builtInSources(): Promise<string[]>
   builtInSourceList?(): Promise<BuiltInSourceInfo[]>
   probeBuiltInSources?(): Promise<RouteLatencyResult[]>
   setBuiltInSourceEnabled?(key: string, enabled: boolean): Promise<CustomRoutesSnapshot>
+  setBuiltInSourcesEnabled?(keys: string[], enabled: boolean): Promise<CustomRoutesSnapshot>
   removeBuiltIn?(): Promise<CustomRoutesSnapshot>
   restoreBuiltIn?(): Promise<CustomRoutesSnapshot>
   add?(name: string, input: string): Promise<CustomRoutesSnapshot>
@@ -526,11 +530,11 @@ async function readInput({ address, tryHttp }: ImportAddress, scope: string, rea
   }
 }
 
-async function checkSite(source: CustomSource, read: RouteRead, title = '电影'): Promise<'supported' | 'unsupported' | 'unavailable'> {
+async function checkSite(source: CustomSource, read: RouteRead, title = '电影', signal?: AbortSignal): Promise<'supported' | 'unsupported' | 'unavailable'> {
   if (source.custom.type === 3) return 'supported'
   const probe = catalogueRequest(source.api, source.custom.type, { wd: title.trim().slice(0, 64), pg: '1', pagesize: '1' })
   let response: Awaited<ReturnType<RouteRead>>
-  try { response = await read(probe, { headers: source.custom.headers }) }
+  try { response = await read(probe, { headers: source.custom.headers, signal }) }
   catch (error) {
     // A temporary connection failure does not establish that a site does not serve VOD.
     return error instanceof RouteHttpError && [404, 410].includes(error.status) ? 'unsupported' : 'unavailable'
@@ -770,6 +774,29 @@ export class CustomRoutes implements Omit<CustomRoutesApi, 'builtInSources' | 'b
     return routeConfig(route)
   }
 
+  async probeRoute(id: string): Promise<RouteLatencyResult[]> {
+    await this.queue
+    const route = (await this.load()).routes.find(entry => entry.id === id)
+    if (!route) throw new Error(extra.customRouteMissing)
+    const sources = mergeSources([route.sources, route.childSources])
+    return Promise.all(sources.map(async source => {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 5000)
+      const started = performance.now()
+      try {
+        const status = await checkSite(source, this.readUrl, 'MuFlow 测试', controller.signal)
+        const ok = status === 'supported'
+        return { id: source.key, ok, ms: Math.max(1, Math.round(performance.now() - started)),
+          status: ok ? 'ok' as const : controller.signal.aborted ? 'timeout' as const : 'error' as const }
+      } catch {
+        return { id: source.key, ok: false, ms: Math.max(1, Math.round(performance.now() - started)),
+          status: controller.signal.aborted ? 'timeout' as const : 'error' as const }
+      } finally {
+        clearTimeout(timer)
+      }
+    }))
+  }
+
   add(name: string, input: string): Promise<CustomRoutesSnapshot> {
     const unsupported = this.unsupported()
     if (unsupported) return Promise.reject(unsupported)
@@ -868,11 +895,22 @@ export class CustomRoutes implements Omit<CustomRoutesApi, 'builtInSources' | 'b
   }
 
   setBuiltInSourceEnabled(key: string, enabled: boolean): Promise<CustomRoutesSnapshot> {
-    if (typeof key !== 'string' || !key || key.length > 64) return Promise.reject(new Error(extra.customRouteFormat))
+    return this.setBuiltInSourcesEnabled([key], enabled)
+  }
+
+  setBuiltInSourcesEnabled(keys: string[], enabled: boolean): Promise<CustomRoutesSnapshot> {
+    if (!Array.isArray(keys) || typeof enabled !== 'boolean' ||
+      keys.some(key => typeof key !== 'string' || !key || key.length > 64)) return Promise.reject(new Error(extra.customRouteFormat))
+    const changed = new Set(keys)
     return this.change(async state => {
-      const previous = state.disabledBuiltInKeys ?? []
-      const next = enabled ? previous.filter(item => item !== key) : [...new Set([...previous, key])]
-      if (next.length === previous.length && next.every((item, index) => item === previous[index])) return state
+      const disabled = new Set(state.disabledBuiltInKeys)
+      const before = disabled.size
+      for (const key of changed) {
+        if (enabled) disabled.delete(key)
+        else disabled.add(key)
+      }
+      if (disabled.size === before) return state
+      const next = [...disabled]
       return { ...state, disabledBuiltInKeys: next.length ? next : undefined }
     })
   }
@@ -1002,8 +1040,10 @@ export class CustomRoutes implements Omit<CustomRoutesApi, 'builtInSources' | 'b
       builtInEnabled: state.builtInEnabled,
       ...(state.builtInRemoved ? { builtInRemoved: true } : {}),
       ...(state.disabledBuiltInKeys?.length ? { disabledBuiltInKeys: [...state.disabledBuiltInKeys] } : {}),
-      routes: this.unsupported() ? [] : state.routes.map(({ id, name, enabled, childUrl, children }) => ({
-        id, name, enabled, childUrl, children: children.map(child => ({ ...child })),
+      routes: this.unsupported() ? [] : state.routes.map(route => ({
+        id: route.id, name: route.name, enabled: route.enabled, childUrl: route.childUrl,
+        children: route.children.map(child => ({ ...child })),
+        sources: mergeSources([route.sources, route.childSources]).map(({ key, name, enabled }) => ({ key, name, enabled })),
       })),
     }
   }

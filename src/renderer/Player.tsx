@@ -23,7 +23,7 @@ import { usePlayerGestures } from './player-gestures'
 import { useFullscreenLayout } from './fullscreen-layout'
 import { countBlockedDanmu } from './danmu-engine'
 import { errorText, useCatalogueRevision, useNotify, useRemote, useUser } from './state'
-import { back, dismissBackLayer, episodePath, go, useBackHandler } from './router'
+import { back, dismissBackLayer, episodePath, go, ROUTE_SETTINGS_PATH, useBackHandler } from './router'
 import { availableQualityChoices, bufferedRanges, formatResolution, needsStartupSeek, playbackBuffer, playbackHistory, playbackProgress, qualityLevelIndex, qualityOptionLabel, resolutionQuality, shouldRefreshPlayerClock } from './player-model'
 import { createFrameRateState, sampleFrameRate } from './playback-adaptation'
 import { playbackPreferences as sessionPreferences } from './playback-preferences'
@@ -76,7 +76,7 @@ function PlaybackError({ error, retry, lines, onChangeLine, portalContainer }: {
           items={alternativeItems} onChange={onChangeLine}>
           {extra.chooseLine}<Icon name="chevron-down" size="sm" />
         </SelectMenu>)}
-      {canManageSources && <button type="button" className="btn btn--ghost" onClick={() => go('/settings')}>{extra.sourceManage}</button>}
+      {canManageSources && <button type="button" className="btn btn--ghost" onClick={() => go(ROUTE_SETTINGS_PATH)}>{extra.sourceManage}</button>}
     </div> : <button className="btn" onClick={retry}>{t.action.retry}</button>}
   </div>
 }

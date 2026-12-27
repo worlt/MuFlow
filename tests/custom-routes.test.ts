@@ -4,6 +4,34 @@ import { customLines, parseCustomCatalogue, readCustomCatalogue, resolveCustomEp
 import { CustomRoutes, RouteHttpError, enabledSources, parseRoute, type RouteRead } from '../src/shared/custom-routes'
 
 const base = 'https://catalogue.example.org/repository/'
+test('a batch of built-in changes commits in one write and preserves the previous pool on failure', async () => {
+  let saved: string | null = null
+  let writes = 0
+  let fail = false
+  const storage = { read: () => saved, write: (value: string) => {
+    writes++
+    if (fail) throw new Error('write failed')
+    saved = value
+  } }
+  const offline = async () => { throw new Error('Unexpected request') }
+  const routes = new CustomRoutes(storage, offline)
+  const first = await routes.pool()
+  expect((await routes.setBuiltInSourcesEnabled(['a', 'b', 'a', 'c'], false)).disabledBuiltInKeys).toEqual(['a', 'b', 'c'])
+  expect(first.signal.aborted).toBe(true)
+  await routes.setBuiltInSourcesEnabled(['b', 'c'], false)
+  await expect(routes.setBuiltInSourcesEnabled(['c', ''], true)).rejects.toThrow(extra.customRouteFormat)
+  expect(writes).toBe(1)
+  const current = await routes.pool()
+  fail = true
+  await expect(routes.setBuiltInSourcesEnabled(['a', 'c'], true)).rejects.toThrow(extra.saveError)
+  expect(current.signal.aborted).toBe(false)
+  expect((await routes.get()).disabledBuiltInKeys).toEqual(['a', 'b', 'c'])
+  fail = false
+  await routes.setBuiltInSourcesEnabled(['a', 'c'], true)
+  expect(writes).toBe(3)
+  expect((await new CustomRoutes(storage, offline).get()).disabledBuiltInKeys).toEqual(['b'])
+})
+
 const config = JSON.stringify({ sites: [
   { type: 0, key: 'xml', api: base + 'vod' },
   { type: 3, key: 'spider', api: 'csp_Example' },
@@ -72,6 +100,30 @@ test('imports comment-tolerant sites and a child from the final address of a red
   expect(await routes.pool()).toEqual(original)
   await routes.setEnabled(added.id, true)
   expect((await routes.pool()).sources[0]?.api).toBe(base + 'cms')
+})
+
+test('probes every saved site in a personal route without changing route state', async () => {
+  const storage = {
+    read: () => null,
+    write: () => {},
+  }
+  const reads: string[] = []
+  const routes = new CustomRoutes(storage, async url => {
+    reads.push(url.href)
+    return { url, status: 200, text: JSON.stringify({ list: [{ vod_id: '1', vod_name: '测试影片' }] }) }
+  })
+  const route = (await routes.add('个人线路', JSON.stringify({ sites: [
+    { type: 1, name: '站点一', api: base + 'one' },
+    { type: 1, name: '站点二', api: base + 'two' },
+  ] }))).routes[0]!
+  await routes.setEnabled(route.id, true)
+  reads.length = 0
+  const before = await routes.get()
+  const measured = await routes.probeRoute(route.id)
+  expect(measured).toHaveLength(2)
+  expect(measured.every(result => result.ok && typeof result.ms === 'number')).toBe(true)
+  expect(reads).toHaveLength(2)
+  expect(await routes.get()).toEqual(before)
 })
 
 test('persists independent switches and invalidates playback only after a committed change', async () => {

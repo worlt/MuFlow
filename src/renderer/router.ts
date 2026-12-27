@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { SEARCH_QUERY_MAX } from '../contract/constants'
 
+export const ROUTE_SETTINGS_PATH = '/settings/routes'
+
 type NavigationState = { pandaIndex: number }
 let index = typeof history.state?.pandaIndex === 'number' ? history.state.pandaIndex : 0
 if (!history.state || typeof history.state.pandaIndex !== 'number') {

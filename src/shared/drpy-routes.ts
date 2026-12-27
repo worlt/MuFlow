@@ -38,6 +38,7 @@ export interface DrpyRoutesApi {
   removeBuiltIn?(): Promise<DrpyRoutesSnapshot>
   restoreBuiltIn?(): Promise<DrpyRoutesSnapshot>
   probeBuiltIn?(): Promise<RouteLatencyResult[]>
+  probeGroup?(groupId: string): Promise<RouteLatencyResult[]>
   setGroupEnabled(groupId: string, enabled: boolean): Promise<DrpyRoutesSnapshot>
   setSiteEnabled(siteId: string, enabled: boolean): Promise<DrpyRoutesSnapshot>
   upload(name: string, input: string): Promise<DrpyRoutesSnapshot>
@@ -46,6 +47,7 @@ export interface DrpyRoutesApi {
 }
 export interface DrpyRoutesOptions {
   maxSavedBytes?: number
+  keepSiteSelection?: boolean
 }
 
 interface DrpyStorage {
@@ -171,7 +173,7 @@ export class DrpyRoutes implements DrpyRoutesApi {
   private readonly maxSavedBytes: number
 
   constructor(private readonly storage: DrpyStorage, private readonly readUrl: RouteRead, io?: ManifestStorage,
-    options: DrpyRoutesOptions = {}) {
+    private readonly options: DrpyRoutesOptions = {}) {
     this.builtins = parseDrpyManifest(bundledDrpyManifest)
     this.maxSavedBytes = options.maxSavedBytes ?? MAX_SAVED_BYTES
     if (io) this.manifest = new RemoteManifest({ ...io, bundled: async () => bundledDrpyManifest }, parseDrpyManifest)
@@ -303,7 +305,8 @@ export class DrpyRoutes implements DrpyRoutesApi {
   setEnabled(enabled: boolean): Promise<DrpyRoutesSnapshot> {
     return this.change(state => {
       if (state.enabled === enabled && (!enabled || !state.builtInRemoved)) return state
-      return { ...state, enabled, ...(enabled ? { builtInRemoved: undefined } : {}), disabledSites: [] }
+      return { ...state, enabled, ...(enabled ? { builtInRemoved: undefined } : {}),
+        disabledSites: this.options.keepSiteSelection ? state.disabledSites : [] }
     })
   }
 
@@ -337,6 +340,31 @@ export class DrpyRoutes implements DrpyRoutesApi {
         const ms = Math.max(1, Math.round(performance.now() - started))
         const aborted = controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')
         return { id: site.id, ok: false, ms, status: aborted ? 'timeout' as const : 'error' as const }
+      } finally {
+        clearTimeout(timer)
+      }
+    }))
+  }
+
+  async probeGroup(groupId: string): Promise<RouteLatencyResult[]> {
+    await this.queue
+    const group = this.groups.find(entry => entry.id === groupId && entry.kind !== 'builtin')
+    if (!group) throw new Error(extra.drpyMissing)
+    return Promise.all(group.sites.map(async site => {
+      const target = drpyProbeUrl(site.source)
+      if (!target) return { id: site.id, ok: false, status: 'error' as const }
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 5000)
+      const started = performance.now()
+      try {
+        const response = await this.readUrl(target, { signal: controller.signal })
+        const statusCode = response.status ?? 0
+        const ok = statusCode >= 200 && statusCode < 400
+        return { id: site.id, ok, ms: Math.max(1, Math.round(performance.now() - started)),
+          status: ok ? 'ok' as const : 'error' as const }
+      } catch {
+        return { id: site.id, ok: false, ms: Math.max(1, Math.round(performance.now() - started)),
+          status: controller.signal.aborted ? 'timeout' as const : 'error' as const }
       } finally {
         clearTimeout(timer)
       }

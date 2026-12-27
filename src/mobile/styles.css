@@ -1,5 +1,6 @@
 @import '../renderer/styles/index.css';
 @import '../renderer/app.css';
+@import '../renderer/styles/mobile-routes.css';
 
 /* Older WebViews accept grid gap but ignore it in flex rows. */
 :root[data-no-flex-gap] .app[data-mobile] .field__icon,
@@ -38,7 +39,6 @@
 :root[data-no-flex-gap] .app[data-mobile] .danmu-pop__search > * + *,
 :root[data-no-flex-gap] .app[data-mobile] .section__title-row > * + *,
 :root[data-no-flex-gap] .app[data-mobile] .detail__actions > * + *,
-:root[data-mobile][data-no-flex-gap] .route-settings__header > * + *,
 :root[data-mobile][data-no-flex-gap] .route-settings__actions > * + *,
 :root[data-mobile][data-no-flex-gap] .toast__action,
 :root[data-mobile][data-no-flex-gap] .dialog__actions > * + * { margin-left: var(--sp-2); }
