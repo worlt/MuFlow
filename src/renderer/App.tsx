@@ -281,6 +281,16 @@ function TabletRail({ path }: { path: string }) {
 }
 
 function BottomNav({ path }: { path: string }) {
+  // Android WebView can keep :active long after a tap. Start the return with
+  // the click and ignore that lingering press until the next pointer down.
+  const touchTarget = useRef<HTMLAnchorElement | null>(null)
+  const releaseTap = (event: MouseEvent<HTMLAnchorElement>) => {
+    const tapped = touchTarget.current === event.currentTarget
+    touchTarget.current = null
+    if (!tapped || !event.detail || document.documentElement.dataset.glass !== 'blur') return
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    event.currentTarget.dataset.tapReleased = ''
+  }
   const tabs: Array<{ href: string; label: string; icon: 'home' | 'tv' | 'user' | 'settings'; active: boolean }> = [
     { href: '#/', label: t.nav.home, icon: 'home', active: path === '/' },
     { href: '#/channel/tv', label: extra.navChannels, icon: 'tv', active: path.startsWith('/channel/') },
@@ -295,7 +305,13 @@ function BottomNav({ path }: { path: string }) {
     style={{ '--active-index': Math.max(0, activeIndex) } as CSSProperties}
   >
     <span className="bottom-nav__lens" aria-hidden="true" />
-    {tabs.map(tab => <a className="bottom-nav__item" key={tab.href} href={tab.href} aria-current={tab.active ? 'page' : undefined}>
+    {tabs.map(tab => <a className="bottom-nav__item" key={tab.href} href={tab.href} aria-current={tab.active ? 'page' : undefined}
+      onPointerDown={event => {
+        if (window.panda.app.platform !== 'android') return
+        delete event.currentTarget.dataset.tapReleased
+        touchTarget.current = event.pointerType === 'touch' ? event.currentTarget : null
+      }}
+      onPointerCancel={() => { touchTarget.current = null }} onClick={releaseTap}>
       <Icon name={tab.icon} />
       <span className="bottom-nav__label">{tab.label}</span>
     </a>)}

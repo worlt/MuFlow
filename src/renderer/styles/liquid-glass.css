@@ -255,6 +255,12 @@
       transform 110ms var(--ease-out);
   }
 
+  /* End the outgoing color transition with mobile-tab-release so WebView
+     can stop repainting the old label and icon while the lens glides. */
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile][data-platform='android'][data-form-factor='phone'] .bottom-nav__item:not([aria-current]):not(:active) {
+    transition-duration: 110ms;
+  }
+
   :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav__item .icon {
     filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.65));
   }
@@ -268,8 +274,19 @@
       0 0 12px rgb(var(--bamboo-rgb) / 0.5);
   }
 
-  :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav__item:active {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .bottom-nav__item:active:not([data-tap-released]) {
     transform: scale(0.94);
+  }
+
+  /* BottomNav marks only glass taps with motion enabled. Keep the animation
+     independent of the theme so toggling glass cannot replay an old tap. */
+  .app[data-mobile][data-platform='android'] .bottom-nav__item[data-tap-released] {
+    animation: mobile-tab-release 110ms var(--ease-out);
+  }
+
+  @keyframes mobile-tab-release {
+    from { transform: scale(0.94); }
+    to { transform: none; }
   }
 
   /* ── Tablet Crystal Liquid Glass Navigation Rail ── */

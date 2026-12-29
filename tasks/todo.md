@@ -11,3 +11,4 @@
 - [x] Personal route latency probes and verified 4K playback preference persistence, Android update installed (2026-12-27)
 
 Keep this file at major-phase level. Record phase decisions and the next action in `docs/muflow/SESSION_STATE.md`.
+- [x] Android phone dock feedback alignment. Outgoing label and icon color finish with the 110 ms press release. Verified in Chromium, WebKit, an in-place Android debug APK update, and native-phone navigation checks (2026-12-29). Occasional navigation long frames remain.

@@ -4594,6 +4594,56 @@ test('phone bottom navigation stays current while destination pages render', asy
 })
 
 test('phone bottom navigation reuses visited tab pages without remounting them', async ({ page, browserName }) => {
+test('Android bottom navigation releases a tapped item during the lens glide', async ({ page }) => {
+  await mobileFixture(page, 'android')
+  await page.goto(origin + '/#/')
+  const dock = page.locator('.bottom-nav')
+  await expect(page.locator('html')).toHaveAttribute('data-glass', 'blur')
+  // Compare animation order instead of wall-clock delays on a busy test host.
+  const events = await dock.evaluateHandle(nav => {
+    if (!(nav instanceof HTMLElement)) throw new Error('Missing bottom navigation')
+    const log: string[] = []
+    nav.addEventListener('animationend', event => {
+      if (event.target instanceof Element && event.target.matches('.bottom-nav__item')) {
+        log.push(`${event.animationName}:${event.elapsedTime}`)
+      }
+    })
+    nav.addEventListener('transitionend', event => {
+      if (!(event.target instanceof Element)) return
+      if (event.propertyName === 'transform' && event.target.matches('.bottom-nav__lens')) log.push('lens')
+      if (event.propertyName === 'color' && event.target.matches('.bottom-nav__item:not([aria-current])')) {
+        log.push(`outgoing:${event.elapsedTime}`)
+      }
+    })
+    return log
+  })
+  const settings = dock.locator('a[href="#/settings"]')
+  const home = dock.locator('a[href="#/"]')
+  for (const item of [settings, home, settings]) {
+    await item.tap()
+    await expect(item).toHaveAttribute('aria-current', 'page')
+    await expect.poll(() => events.evaluate(log => log.includes('lens'))).toBe(true)
+    const completed = await events.evaluate(log => log.splice(0))
+    expect(completed.pop()).toBe('lens')
+    expect(completed.sort()).toEqual(['mobile-tab-release:0.11', 'outgoing:0.11'])
+    await expect(item).toHaveCSS('transform', 'none')
+  }
+  await home.press('Enter')
+  await expect(home).toHaveAttribute('aria-current', 'page')
+  await expect.poll(() => events.evaluate(log => log.includes('lens'))).toBe(true)
+  expect(await events.evaluate(log => log.splice(0))).toEqual(['outgoing:0.11', 'lens'])
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await settings.tap()
+  await expect(settings).toHaveAttribute('aria-current', 'page')
+  await expect(settings).toHaveCSS('animation-name', 'none')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.getByRole('switch', { name: extra.liquidGlass }).tap()
+  await expect(page.locator('html')).not.toHaveAttribute('data-liquid-glass', '')
+  await home.tap()
+  await expect(home).toHaveAttribute('aria-current', 'page')
+  await expect(home).toHaveCSS('animation-name', 'none')
+  await events.dispose()
+})
   await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
   await page.goto(`${origin}/#/`)
   const nav = page.locator('.bottom-nav')
