@@ -3,6 +3,15 @@
    Mobile-only styles. Portals outside .app inherit the same tokens via :root[data-mobile].
    ════════════════════════════════════════════════════════════════════ */
 
+@layer reset {
+  /* Override the reset's important [hidden] rule only with native inert.
+     The retained Home must disappear in the same frame as the tab switch. */
+  .app[data-mobile] > .mobile-tab-page[data-keep-layout][hidden][inert] {
+    display: block !important;
+    opacity: 0;
+  }
+}
+
 @layer tokens {
   /* Shared with menus, dialogs and toasts portaled outside the app. */
   :root[data-mobile] {
@@ -190,34 +199,19 @@
     z-index: 1;
   }
 
-  .app[data-mobile] .mobile-tab-page[data-entering] {
+  /* Keep the Home scroll layer stable through the Channel opacity animation. */
+  .app[data-mobile] > .mobile-tab-page[data-keep-layout],
+  .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-topbar='tabs'] > .mobile-tab-page[data-active] {
     z-index: 1;
-    will-change: opacity, transform;
-    animation: mobile-tab-enter 190ms cubic-bezier(0.2, 0.72, 0.22, 1) both;
+    will-change: transform, opacity;
+    /* Reduced motion sets a nonzero transition duration on every element. */
+    transition-property: none;
   }
 
-  .app[data-mobile] .mobile-tab-page[data-exiting] {
-    z-index: 2;
-    pointer-events: none;
-    will-change: opacity, transform;
-    animation: mobile-tab-exit 190ms cubic-bezier(0.2, 0.72, 0.22, 1) both;
-  }
-
-  @keyframes mobile-tab-enter {
-    from { opacity: 0; transform: translate3d(0, 7px, 0); }
-    to { opacity: 1; transform: translate3d(0, 0, 0); }
-  }
-
-  @keyframes mobile-tab-exit {
-    from { opacity: 1; transform: translate3d(0, 0, 0); }
-    to { opacity: 0; transform: translate3d(0, -4px, 0); }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .app[data-mobile] .mobile-tab-page[data-entering],
-    .app[data-mobile] .mobile-tab-page[data-exiting] {
-      animation-duration: 1ms;
-    }
+  /* Library and Settings hide the header. Keep the cached Home's original
+     inset so its scroll content doesn't reflow behind those pages. */
+  .app[data-mobile] > .mobile-tab-page[data-keep-layout] {
+    --bar-h: calc(var(--search-row-h) + var(--channel-row-h) + var(--sat));
   }
 
   .app[data-mobile] .topbar,
@@ -235,7 +229,7 @@
     padding-top: calc(var(--bar-h) + var(--sp-2));
   }
 
-  .app[data-mobile][data-form-factor='phone'][data-topbar='none'] .page {
+  .app[data-mobile][data-form-factor='phone'][data-topbar='none'] .mobile-tab-page:not([data-keep-layout]) .page {
     padding-top: calc(var(--sat) + var(--sp-4));
   }
 
@@ -1074,6 +1068,12 @@
     text-shadow: var(--text-shadow-media);
   }
 
+  /* WebView rasterizes the caption again when Home becomes visible. Keep
+     the contact shadow and use a smaller radius for the wider blur. */
+  .app[data-mobile][data-platform='android'][data-form-factor='phone'] .m-hero__caption {
+    --text-shadow-media: 0 1px 2px rgb(0 0 0 / 0.36), 0 3px 8px rgb(0 0 0 / 0.34);
+  }
+
   .app[data-mobile] .m-hero__title {
     display: -webkit-box;
     overflow: hidden;
@@ -1212,8 +1212,15 @@
     animation: mobile-hero-timer var(--hero-interval) linear forwards;
   }
 
-  .app[data-mobile] .m-hero[data-paused] .m-hero__dot .hero__timer {
+  .app[data-mobile] .m-hero[data-paused] .m-hero__dot .hero__timer,
+  .app[data-mobile][data-platform='android'][data-form-factor='phone'] .mobile-tab-page[hidden] .m-hero__dot .hero__timer {
     animation-play-state: paused;
+  }
+
+  /* Retaining Home keeps its animations alive. Give the current slide a
+     fresh interval on return so autoplay cannot race the navigation. */
+  .app[data-mobile] .mobile-tab-page[data-keep-layout][hidden] .m-hero__dot .hero__timer {
+    animation-name: none;
   }
 
   /* Contained, swipeable tablet feature; shelves remain visible below it. */
@@ -2247,7 +2254,8 @@
     translate: none;
   }
 
-  /* Sort order has its own segmented control above the independent facets. */
+  /* Phone channels use a single sort track. Only the current choice in each
+     row has a fill, with extra transparent space above and below for touch. */
   .app[data-mobile][data-form-factor='phone'] .filters {
     gap: 0;
     padding-inline: 0;
@@ -2286,22 +2294,25 @@
   .app[data-mobile][data-form-factor='phone'] .filters__chips .chip {
     flex: none;
     min-width: 44px;
-    height: 34px;
-    padding: 0 11px;
+    height: 40px;
+    padding: 0 10px;
     justify-content: center;
-    font-size: var(--fs-13);
+    font-size: var(--fs-14);
     font-variant-numeric: tabular-nums;
     color: var(--c-text-2);
-    background: transparent;
-    border-top: 2px solid transparent;
-    border-bottom: 2px solid transparent;
-    border-radius: var(--r-full);
+    background: transparent padding-box;
+    border-block: 6px solid transparent;
+    border-radius: 14px;
+  }
+
+  .app[data-mobile][data-form-factor='phone'] .filters .chip:focus-visible {
+    outline-offset: -2px;
   }
 
   .app[data-mobile][data-form-factor='phone'] .filters__chips .chip[aria-pressed='true'] {
     font-weight: var(--fw-semibold);
     color: var(--c-accent);
-    background: var(--c-accent-soft) padding-box;
+    background-color: var(--c-accent-soft);
   }
 
   .app[data-mobile][data-form-factor='phone'] .filters__row--sort {
@@ -2310,9 +2321,8 @@
   }
 
   .app[data-mobile][data-form-factor='phone'] .filters__row--sort .filters__chips {
-    padding: 3px;
-    background: var(--c-surface);
-    border: 1px solid var(--c-line);
+    padding: 2px 4px;
+    background: rgb(var(--paper-rgb) / 0.06);
     border-radius: var(--r-md);
     -webkit-mask-image: none;
     mask-image: none;
@@ -2320,16 +2330,14 @@
 
   .app[data-mobile][data-form-factor='phone'] .filters__row--sort .chip {
     flex: 1;
-    height: 34px;
-    font-size: var(--fs-14);
-    border: none;
-    border-radius: 8px;
+    font-weight: var(--fw-medium);
+    border-block-width: 2px;
+    border-radius: var(--r-sm);
   }
 
   .app[data-mobile][data-form-factor='phone'] .filters__row--sort .chip[aria-pressed='true'] {
-    color: var(--c-text);
-    background: var(--c-fill-2);
-    box-shadow: inset 0 0 0 1px rgb(var(--paper-rgb) / 0.08), var(--sh-surface);
+    color: #b7f2d3;
+    background-color: rgb(var(--bamboo-rgb) / 0.16);
   }
 
   /* ── Phone Search Tabs ── */
@@ -4950,6 +4958,36 @@
     animation: fade-in var(--dur-2) var(--ease-out);
   }
 
+  /* Keep the incoming page's touch coordinates stable. Transforming an
+     ancestor of the chip rows can interrupt the first horizontal swipe.
+     The dock stays outside this fade and the previous tab is already hidden. */
+  @keyframes mobile-tab-arrive {
+    from { opacity: 0.78; }
+    to { opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .app[data-mobile][data-platform='android'][data-form-factor='phone'] > .mobile-tab-page:is([data-tab='channel'], [data-tab='settings'])[data-active] {
+      animation: mobile-tab-arrive var(--dur-2) var(--ease-out);
+    }
+
+    /* WebView 131 repaints the Settings viewport when the fade layer is
+       released. Keep it until Settings leaves the screen. */
+    .app[data-mobile][data-platform='android'][data-form-factor='phone'] > .mobile-tab-page[data-tab='settings'][data-active] {
+      will-change: opacity;
+    }
+
+    /* Avoid restarting child entrances when a cached Channel or Settings page
+       becomes visible. The page-level fade owns the incoming motion. */
+    .app[data-mobile][data-platform='android'][data-form-factor='phone'] > .mobile-tab-page:is([data-tab='channel'], [data-tab='settings']) :is(
+      .page__head, .settings__body .setgroup__label, .filters__row--sort,
+      .page > .fade-in > .grid > .card:nth-child(-n + 6),
+      .page > .grid > .card[data-id]:nth-child(-n + 6)
+    ) {
+      animation: none;
+    }
+  }
+
   .app[data-mobile] :is(.player__top, .player__bottom, .player__shade) {
     will-change: opacity, transform;
     transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
@@ -5000,7 +5038,9 @@
   }
 
   .app[data-mobile] .bottom-nav__item:active {
-    opacity: 0.6;
+    /* Keep the dock from flashing dark while a touch is being handed to the
+       hash router. The active tab already changes its lens and text color. */
+    opacity: 1;
     transition-duration: 0s;
   }
 

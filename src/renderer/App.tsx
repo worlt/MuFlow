@@ -220,16 +220,27 @@ function Topbar({ path, query, routes, routeKey, scrolled, hidden, formFactor, o
     const sync = () => {
       const current = nav.current?.querySelector<HTMLElement>('[aria-current=page]')
       if (!current || !indicator.current) return
-      indicator.current.style.setProperty('--x', `${current.offsetLeft}px`)
-      indicator.current.style.setProperty('--w', `${current.offsetWidth}px`)
-      if (formFactor !== 'desktop' && nav.current && (current.offsetLeft < nav.current.scrollLeft ||
-          current.offsetLeft + current.offsetWidth > nav.current.scrollLeft + nav.current.clientWidth)) {
-        nav.current.scrollLeft = current.offsetLeft + (current.offsetWidth - nav.current.clientWidth) / 2
+      // Measure before changing the indicator. Interleaving these reads and
+      // writes forces WebView to recalculate styles several times per switch.
+      const left = current.offsetLeft
+      const width = current.offsetWidth
+      const scrollLeft = nav.current!.scrollLeft
+      const viewportWidth = nav.current!.clientWidth
+      indicator.current.style.setProperty('--x', `${left}px`)
+      indicator.current.style.setProperty('--w', `${width}px`)
+      if (formFactor !== 'desktop' && (left < scrollLeft || left + width > scrollLeft + viewportWidth)) {
+        nav.current!.scrollLeft = left + (width - viewportWidth) / 2
       }
     }
     const observer = new ResizeObserver(sync)
-    if (nav.current) observer.observe(nav.current)
-    sync(); void document.fonts.ready.then(sync)
+    if (nav.current) {
+      // ResizeObserver delivers its initial measurement after layout and before
+      // paint. Reading here during the route commit would synchronously lay out
+      // the entire newly visible cached page. Watch the links too so loaded
+      // fonts update the indicator even when the navigation width stays fixed.
+      observer.observe(nav.current)
+      nav.current.querySelectorAll('a').forEach(link => observer.observe(link))
+    }
     return () => observer.disconnect()
   }, [path, formFactor])
   const categories = showCategories &&
@@ -318,8 +329,9 @@ function BottomNav({ path }: { path: string }) {
   </nav>
 }
 
-function PageScroll({ children, pageKey, onScroll }: { children: ReactNode; pageKey: string; onScroll: (top: number) => void }) {
+function PageScroll({ children, pageKey, onScroll, active = true }: { children: ReactNode; pageKey: string; onScroll: (top: number) => void; active?: boolean }) {
   const viewport = useRef<HTMLDivElement>(null)
+  const resize = useRef<ResizeObserver | null>(null)
   const viewportId = useId()
   const content = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLDivElement>(null)
@@ -333,6 +345,7 @@ function PageScroll({ children, pageKey, onScroll }: { children: ReactNode; page
     const track = bar.current
     const handle = thumb.current
     if (!el || !track || !handle) return
+    const tab = el.closest<HTMLElement>('.mobile-tab-page')
     const memory = pageMemory.get(pageKey)
     const mobile = isMobilePlatform(window.panda?.app.platform)
     const desired = memory?.top ?? 0
@@ -340,6 +353,9 @@ function PageScroll({ children, pageKey, onScroll }: { children: ReactNode; page
     let restored = desired === 0
     let focusRestored = !href
     const sync = () => {
+      // Cached tabs still receive resize notifications when hidden. They must
+      // not measure layout or replace the visible page's scroll/header state.
+      if (tab?.hidden) return
       const delta = el.scrollHeight - el.clientHeight
       if (!restored && delta >= desired) { el.scrollTop = desired; restored = true }
       if (restored && !focusRestored && href) {
@@ -356,6 +372,7 @@ function PageScroll({ children, pageKey, onScroll }: { children: ReactNode; page
       track.setAttribute('aria-valuenow', String(el.scrollTop))
     }
     const observedScroll = () => {
+      if (tab?.hidden) return
       if (restored) pageMemory.saveScroll(pageKey, el.scrollTop)
       if (mobile && restored && focusRestored) return onScroll(el.scrollTop)
       sync()
@@ -366,18 +383,26 @@ function PageScroll({ children, pageKey, onScroll }: { children: ReactNode; page
     }
     const touched = () => { restored = true; focusRestored = true }
     const leave = onRouteLeave(() => {
+      if (tab?.hidden) return
       const focused = el.contains(document.activeElement) ? document.activeElement?.closest('a[href]') : null
       if (restored) pageMemory.savePosition(pageKey, el.scrollTop, focused?.getAttribute('href') ?? undefined)
     })
-    const observer = new ResizeObserver(sync)
-    observer.observe(el)
-    if (content.current) observer.observe(content.current)
+    resize.current = new ResizeObserver(sync)
     el.scrollTop = desired
     sync()
     el.addEventListener('scroll', observedScroll, { passive: true }); el.addEventListener('wheel', touched, { passive: true })
     el.addEventListener('pointerdown', touched, { passive: true }); el.addEventListener('keydown', touched)
-    return () => { leave(); observer.disconnect(); el.removeEventListener('scroll', observedScroll); el.removeEventListener('wheel', touched); el.removeEventListener('pointerdown', touched); el.removeEventListener('keydown', touched); if (timer.current) clearTimeout(timer.current) }
+    return () => { leave(); resize.current = null; el.removeEventListener('scroll', observedScroll); el.removeEventListener('wheel', touched); el.removeEventListener('pointerdown', touched); el.removeEventListener('keydown', touched); if (timer.current) clearTimeout(timer.current) }
   }, [pageKey])
+  useLayoutEffect(() => {
+    // Re-observing on activation restores the header from the real scroll
+    // position after the cached page becomes visible again.
+    const observer = resize.current
+    if (!active || !observer || !viewport.current) return
+    observer.observe(viewport.current)
+    if (content.current) observer.observe(content.current)
+    return () => observer.disconnect()
+  }, [pageKey, active])
   return <div className="scroll scroll--page"><div className="scroll__viewport" ref={viewport} id={viewportId} tabIndex={0} role="region" aria-label={extra.pageScroll}><div ref={content}>{children}</div></div>
     <div className="scroll__bar" ref={bar} hidden={!overflow} role="scrollbar" aria-orientation="vertical" aria-label={extra.pageScroll} aria-controls={viewportId} aria-valuemin={0} aria-valuemax={0} aria-valuenow={0} tabIndex={0} data-scrolling={dataAttr(scrolling)} onKeyDown={event => {
       const el = viewport.current
@@ -407,8 +432,6 @@ function AppContent() {
   const route = useRoute()
   const scrollKey = pageMemoryKey(route.path, route.query)
   const mobileTabs = useRef(new Map<string, { page: ReactNode; scrollKey: string }>())
-  const previousTabKey = useRef<string | null>(null)
-  const [exitingTabKey, setExitingTabKey] = useState<string | null>(null)
   const user = useUser()
   const notify = useNotify()
   const automaticChecks = useRef({ app: false, upstream: false })
@@ -567,44 +590,37 @@ function AppContent() {
   else if (/^\/person\/\d+$/.test(route.path)) page = <PersonPage id={route.path.slice(8)} key={route.path} />
   else if (route.path === '/search') page = !searchQuery ? <SearchHome routes={searchRoutes} />
     : searchRoutes ? <RouteSearchPage key={searchQuery} query={searchQuery} pageKey={scrollKey} /> : <SearchPage key={searchQuery} query={searchQuery} />
-  else if (['/me', '/me/favorites', '/me/history'].includes(route.path)) page = <LibraryPage historyTab={route.path === '/me/history'} />
+  else if (['/me', '/me/favorites', '/me/history'].includes(route.path)) page = <LibraryPage historyTab={route.path === '/me/history'} cacheKey={scrollKey} />
   else if (route.path === '/settings') page = <SettingsPage tablet={formFactor === 'tablet'} />
   else page = <main className="page"><EmptyState text={extra.pageNotFound}><a className="btn" href="#/">{t.nav.home}</a></EmptyState></main>
   const fullStage = (Boolean(playing) || mobileWatch || managingRoutes) && user.ready && !user.error
-  const tabPage = mobile && !fullStage && (isBrowseTab(route.path) || isPersonalTab(route.path))
+  const tabPage = mobile && user.ready && !user.error && !fullStage && (isBrowseTab(route.path) || isPersonalTab(route.path))
   const tabKey = route.path === '/' ? 'home' : route.path.startsWith('/channel/') ? 'channel' : route.path.startsWith('/me') ? 'library' : 'settings'
-  useLayoutEffect(() => {
-    if (!tabPage) {
-      previousTabKey.current = null
-      setExitingTabKey(null)
-      return
-    }
-    const previous = previousTabKey.current
-    previousTabKey.current = tabKey
-    if (previous && previous !== tabKey) setExitingTabKey(previous)
-  }, [tabKey, tabPage])
-  useEffect(() => {
-    if (!exitingTabKey) return
-    const timer = window.setTimeout(() => setExitingTabKey(null), 190)
-    return () => window.clearTimeout(timer)
-  }, [exitingTabKey])
   if (tabPage) {
-    mobileTabs.current.set(tabKey, { page, scrollKey })
+    const cached = mobileTabs.current.get(tabKey)
+    // Keep the React element identity for a revisited route. The tab DOM is
+    // already retained, and replacing its child on every route render made
+    // MemoPageScroll and the active page tree do work even on a warm revisit.
+    if (!cached || cached.scrollKey !== scrollKey) mobileTabs.current.set(tabKey, { page, scrollKey })
     while (mobileTabs.current.size > 4) mobileTabs.current.delete(mobileTabs.current.keys().next().value!)
   } else mobileTabs.current.clear()
   const liquidGlassEnabled = mobile && user.state.settings.liquidGlass !== false
-  return <div className="app" data-platform={platform} data-mobile={dataAttr(mobile)} data-form-factor={formFactor} data-fullscreen={dataAttr(windowState.fullscreen)} data-topbar={hidePhoneTopbar ? 'none' : showTabs ? 'tabs' : undefined}>
+  return <div className="app" data-platform={platform} data-mobile={dataAttr(mobile)} data-form-factor={formFactor} data-active-tab={tabPage ? tabKey : undefined}
+    data-settings-active={tabPage && tabKey === 'settings' ? '' : undefined}
+    data-fullscreen={dataAttr(windowState.fullscreen)} data-topbar={hidePhoneTopbar ? 'none' : showTabs ? 'tabs' : undefined}>
     <LiquidGlassDefs active={liquidGlassEnabled} platform={platform} />
     {formFactor === 'tablet' && !mobileWatch && !managingRoutes && <TabletRail path={route.path} />}
     {!playing && !mobileWatch && !managingRoutes && !hidePhoneTopbar && <Topbar path={route.path} query={searchQuery} routes={searchRoutes} routeKey={route.key} scrolled={scrolled} hidden={showTabs && !phoneSearchActive && topbarHidden} formFactor={formFactor} onSearchOpenChange={setPhoneSearchOpen} />}
     {fullStage ? page : tabPage
       ? [...mobileTabs.current].map(([key, cached]) => {
         const active = key === tabKey
-        const exiting = key === exitingTabKey && !active
-        return <div key={key} className="mobile-tab-page" data-active={active ? '' : undefined}
-          data-entering={active && exitingTabKey ? '' : undefined} data-exiting={exiting ? '' : undefined}
-          hidden={!active && !exiting} aria-hidden={!active} inert={!active}>
-        <MemoPageScroll pageKey={cached.scrollKey} onScroll={handlePageScroll}>{cached.page}</MemoPageScroll>
+        // Only Home can stay laid out. Channel and Library use intersection
+        // observers for paging, and older WebViews need display:none for focus.
+        const keepLayout = key === 'home' && isPhone && platform === 'android' && 'inert' in HTMLElement.prototype
+        return <div key={key} className="mobile-tab-page" data-tab={key} data-active={active ? '' : undefined}
+          data-keep-layout={dataAttr(keepLayout)}
+          hidden={!active} aria-hidden={!active} inert={!active}>
+        <MemoPageScroll pageKey={cached.scrollKey} onScroll={handlePageScroll} active={active}>{cached.page}</MemoPageScroll>
       </div>
       })
       : <MemoPageScroll pageKey={scrollKey} onScroll={handlePageScroll}>{page}</MemoPageScroll>}

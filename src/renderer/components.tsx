@@ -205,19 +205,26 @@ export function Tabs({ items, value, onChange, variant = '' }: { items: readonly
   const el = useRef<HTMLDivElement>(null)
   const indicator = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
+    const tabs = el.current
+    if (!tabs || !indicator.current) return
+    const page = tabs.closest<HTMLElement>('.mobile-tab-page')
     const sync = () => {
-      const active = el.current?.querySelector<HTMLElement>('[data-active]')
-      if (active && indicator.current) {
-        indicator.current.style.setProperty('--active-tab-left', `${active.offsetLeft}px`)
-        indicator.current.style.setProperty('--active-tab-width', `${active.offsetWidth}px`)
-      }
+      // A hidden cached page reports zero sizes. Keep the last position until
+      // ResizeObserver measures the visible tab again on return.
+      if (page?.hidden || !indicator.current) return
+      const active = tabs.querySelector<HTMLElement>('[data-active]')
+      if (!active) return
+      const left = active.offsetLeft
+      const width = active.offsetWidth
+      indicator.current.style.setProperty('--active-tab-left', `${left}px`)
+      indicator.current.style.setProperty('--active-tab-width', `${width}px`)
     }
     sync()
     const observer = new ResizeObserver(sync)
-    if (el.current) observer.observe(el.current)
+    observer.observe(tabs)
     void document.fonts.ready.then(sync)
     return () => observer.disconnect()
-  }, [value, items])
+  }, [value, items, variant])
   return <div ref={el} className={`tabs${variant ? ` tabs--${variant}` : ''}`} role="tablist" onKeyDown={event => {
     navigateTabs(event, items.findIndex(item => item.value === value), items.length, next => onChange(items[next].value))
   }}>

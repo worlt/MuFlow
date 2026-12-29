@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, memo, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useOptimistic, useRef, useState, type ReactNode } from 'react'
 import { Switch } from '@base-ui/react/switch'
 import type { ChannelFilters, ChannelQuery, ChannelSort, HistoryEntry, HomeFeed, MediaItem, MediaType, Page, RankBoard, Settings } from '../contract/types'
 import { DEFAULT_DANMU, QUALITIES, SPEEDS } from '../contract/constants'
@@ -12,7 +12,7 @@ import { Cast, ContinueCard, dataAttr, EmptyState, EpisodeCells, EpisodeRangeBar
 import { EpisodePicker, EpisodePreview } from './MobileEpisodes'
 import { MobilePlayerPicker } from './MobilePlayerPicker'
 import { errorText, useCatalogueRevision, useConfirm, useNotify, useRemote, useUser } from './state'
-import { back, dismissBackLayer, go, useBackHandler, useRoute } from './router'
+import { back, dismissBackLayer, go, useBackHandler } from './router'
 import { playbackPreferences } from './playback-preferences'
 import { pageMemory, pageMemoryKey } from './page-memory'
 import { usePagedLibrary } from './library'
@@ -466,7 +466,7 @@ function FilterRows({ filters, query, onChange, formFactor }: {
   const tablet = formFactor === 'tablet'
   const hasFilters = Boolean(query.genre || query.region || query.year)
   const rows = <div className="filters">
-    {formFactor === 'phone' && <div className="filters__row filters__row--sort" role="group" aria-label={t.channel.sortHot}>
+    {formFactor === 'phone' && <div className="filters__row filters__row--sort" role="group" aria-label={extra.channelSort}>
       <div className="filters__chips">
         {channelSorts.map(({ value, label }) => (
           <button key={value} className="chip" aria-pressed={query.sort === value} onClick={() => onChange({ sort: value })}>{label}</button>
@@ -542,7 +542,9 @@ function PagedGrid({ load, cacheKey, empty }: { load: (cursor?: string) => Promi
   const items = pages.flatMap(page => page.items).filter(item => { if (seen.has(item.id)) return false; seen.add(item.id); return true })
   if (!items.length && !next) return <EmptyState text={t.channel.empty}>{empty}</EmptyState>
   return <div className="fade-in"><div className="grid grid--poster">{items.map(item => <MediaCard item={item} key={item.id} />)}</div>
-    {moreError ? <ErrorState error={moreError} retry={() => void loadMore()} /> : next ? <div ref={sentinel}><Spinner /></div> : <p className="list-end">{t.channel.end}</p>}
+    {moreError ? <ErrorState error={moreError} retry={() => void loadMore()} /> : next
+      ? <div ref={sentinel} aria-hidden={!moreLoading}><Spinner /></div>
+      : <p className="list-end">{t.channel.end}</p>}
   </div>
 }
 
@@ -910,8 +912,7 @@ export function SearchPage({ query }: { query: string }) {
   </main>
 }
 
-export function LibraryPage({ historyTab }: { historyTab: boolean }) {
-  const route = useRoute()
+export function LibraryPage({ historyTab, cacheKey }: { historyTab: boolean; cacheKey: string }) {
   const { state, dispatch } = useUser()
   const confirm = useConfirm()
   const notify = useNotify()
@@ -921,7 +922,7 @@ export function LibraryPage({ historyTab }: { historyTab: boolean }) {
     try { await dispatch({ type: 'history:clear' }); notify(t.toast.cleared) } catch (error) { notify(errorText(error)) }
   }
   return <main className="page"><h1 className="sr-only">{historyTab ? t.me.history : t.me.favorites}</h1><header className="page__head"><Tabs variant="title" value={historyTab ? 'history' : 'favorites'} items={[{ value: 'favorites', label: t.me.favorites }, { value: 'history', label: t.me.history }]} onChange={value => go(value === 'history' ? '/me/history' : '/me', { replace: true })} /><div className="page__tools">{historyTab && state.history.length > 0 && <button className="text-btn" onClick={() => void clear()}>{t.action.clear}</button>}</div></header>
-    <LibraryResults key={route.key} cacheKey={pageMemoryKey(route.path, route.query)} ids={ids} historyTab={historyTab} history={state.history} />
+    <LibraryResults key={cacheKey} cacheKey={cacheKey} ids={ids} historyTab={historyTab} history={state.history} />
   </main>
 }
 
@@ -1010,6 +1011,24 @@ const PlaybackSettings = memo(function PlaybackSettings({ mobile }: { mobile: bo
     {mobile ? <MobileRouteLink /> : <RouteSettings />}
   </section>
 })
+
+function LiquidGlassSwitch() {
+  const { state, dispatch } = useUser()
+  const notify = useNotify()
+  // Move only the thumb while the native store writes the backup and the
+  // preference. The app material still follows the last successful write.
+  const [checked, setChecked] = useOptimistic(state.settings.liquidGlass !== false)
+  const toggle = () => startTransition(async () => {
+    const liquidGlass = !checked
+    setChecked(liquidGlass)
+    try { await dispatch({ type: 'settings', patch: { liquidGlass } }) }
+    catch (error) { notify(errorText(error)) }
+  })
+  return <button type="button" role="switch" className="switch" aria-label={extra.liquidGlass}
+    aria-checked={checked} data-checked={dataAttr(checked)} onClick={toggle}>
+    <span className="switch__thumb" />
+  </button>
+}
 
 export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boolean }) {
   const { state, dispatch } = useUser()
@@ -1129,11 +1148,7 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
           <span className="setrow__label">{extra.liquidGlass}</span>
           <span className="setrow__hint">{extra.liquidGlassHint}</span>
         </div>
-        <button type="button" role="switch" className="switch" aria-label={extra.liquidGlass}
-          aria-checked={state.settings.liquidGlass !== false} data-checked={dataAttr(state.settings.liquidGlass !== false)}
-          onClick={() => void dispatch({ type: 'settings', patch: { liquidGlass: !(state.settings.liquidGlass !== false) } }).catch(error => notify(errorText(error)))}>
-          <span className="switch__thumb" />
-        </button>
+        <LiquidGlassSwitch />
       </div>
     </section>}
     <section className="setgroup setgroup--data">

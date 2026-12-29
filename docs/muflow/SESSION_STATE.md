@@ -1,6 +1,6 @@
 # MuFlow session state
 
-**Updated** 2026-12-26
+**Updated** 2026-12-28
 
 ## Current state
 
@@ -176,14 +176,14 @@ Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo
 - Designed and implemented a zero-dependency **Liquid Glass UI** system for MuFlow Android phones/tablets and iPad/iPhone while keeping desktop CSS completely untouched (all rules strictly scoped under `:root[data-mobile]` / `.app[data-mobile]`).
 - Three-tier progressive optical engine (`src/renderer/liquid-glass.tsx`):
   - `refract`: Capable Chromium WebViews (`Chrome/Android WebView >= 110`) mount cached sRGB SDF-bevel PNG displacement maps (`#muflow-lg-dock`, `#muflow-lg-orb`) for live `backdrop-filter: ... url(#...)` convex rim refraction on the floating bottom dock and circular play lenses.
-  - `blur`: Universal hardware-accelerated frosted glass (`backdrop-filter` + `-webkit-backdrop-filter`) for iOS/iPadOS `WKWebView 15+` (avoiding WebKit's `backdrop-filter: url(#svg)` drop) and Android WebView 90‚Ä?09.
+  - `blur`: Universal hardware-accelerated frosted glass (`backdrop-filter` + `-webkit-backdrop-filter`) for iOS/iPadOS `WKWebView 15+` (avoiding WebKit's `backdrop-filter: url(#svg)` drop) and Android WebView 90ÔøΩ?09.
   - `solid`: High-contrast opaque fallback for legacy WebViews (`< Chrome 90`) and users with `prefers-reduced-transparency: reduce` or `prefers-contrast: more`, listening live to media query changes.
 - Material system and interactions (`src/renderer/styles/liquid-glass.css`, `src/renderer/styles/index.css`, `src/renderer/App.tsx`, `src/mobile/index.html`):
   - Obsidian ambient studio light field, Fresnel specular catch-light rims, diagonal liquid sheen gradients, and grounded float shadows.
   - Floating Liquid Glass bottom dock with a spring-animated gliding active lens (`.bottom-nav__lens` via `--active-index`), luminous top-bar scrolled frost & search capsule, frosted hero pagination capsule (preserving full touch targets), convex glass play orbs, tablet glass navigation rail, dark-crystal elevated cards/settings/filters, liquid glass switches/pills/buttons, frosted sheets/dialogs/toasts, and lightweight player overlays (keeping `.danmu-pop` free of live blur over `<video>`).
 - Verification and builds:
   - Visually audited 8 rendered high-DPI phone & iPad screenshots in headless Chrome (Home top/scrolled, Channel, Settings, Search sheet, iPad Home/Channel/Settings) and refined glass translucency, checked-switch contrast, and dock grid alignment.
-  - `npm.cmd run typecheck`, `npm.cmd run check:rules`, `git diff --check`, and Vitest (`tests/liquid-glass.test.ts`, `tests/mobile-shared.test.ts`, `tests/mobile-back-navigation.test.ts` ‚Ä?3 files, 17 tests) passed.
+  - `npm.cmd run typecheck`, `npm.cmd run check:rules`, `git diff --check`, and Vitest (`tests/liquid-glass.test.ts`, `tests/mobile-shared.test.ts`, `tests/mobile-back-navigation.test.ts` ÔøΩ?3 files, 17 tests) passed.
   - Playwright mobile E2E regressions in installed Chrome passed (9/9 tests, including legacy Android WebView 52 fallback, reduced-motion carousel, filter swipes, narrow phone, search, tablet home/channel/search, and phone landscape detail).
   - `npm.cmd run build:mobile` (static JS 150,865 bytes), `npm.cmd run sync:mobile:android` (276 assets), and `npm.cmd run sync:mobile:ios` (276 assets) passed; Android Gradle `testDebugUnitTest lintRelease assembleRelease assembleDebug` verified.
   - Committed as `f6aea2a` (`feat(mobile): add Liquid Glass UI material system and optics engine`) on `codex/package-ios-unsigned-20261224` and pushed to `worlt/MuFlow`.
@@ -199,12 +199,12 @@ Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo
 - Eliminated tab-switch and scroll frame drops (`src/renderer/liquid-glass.tsx`, `src/renderer/styles/liquid-glass.css`):
   - Replaced SVG `<feDisplacementMap>` in `backdrop-filter: url(#...)` (which triggered mobile GPU readback stalls on tab switches and scrolls) with a single-pass GPU-accelerated `blur` + `saturate` optical pipeline.
   - Promoted the gliding active lens (`.bottom-nav__lens`) and floating chrome to GPU-composited `transform`/`opacity` animations with lightweight shadows and zero layout thrash.
-- Added an instant, restart-free **Ê∂≤ÊÄÅÁéªÁí?UI** toggle under **Â§ñËßÇ** in mobile/tablet Settings (`src/contract/types.ts`, `src/contract/constants.ts`, `src/shared/user-state.ts`, `src/copy.extra.ts`, `src/renderer/pages.tsx`, `src/renderer/App.tsx`, `src/renderer/styles/mobile.css`):
+- Added an instant, restart-free **Ê∂≤ÊÄÅÁéªÔøΩ?UI** toggle under **Â§ñËßÇ** in mobile/tablet Settings (`src/contract/types.ts`, `src/contract/constants.ts`, `src/shared/user-state.ts`, `src/copy.extra.ts`, `src/renderer/pages.tsx`, `src/renderer/App.tsx`, `src/renderer/styles/mobile.css`):
   - Defaults to enabled (`liquidGlass: true`), persists on-device, and toggles `:root[data-liquid-glass]` synchronously via `useLayoutEffect` in a single frame with no restart, no DOM remounts, and zero layout disruption.
   - Balanced tablet Settings two-column grid (`setgroup--appearance`, `setgroup--data`, `setgroup--about`) so all cards align cleanly.
 - Verification and builds:
   - Visually audited updated phone and iPad screenshots in headless Chrome (`02-phone-home-scrolled.png`, `04-phone-settings.png`, `04c-phone-settings-off.png`, `08-ipad-settings.png`).
-  - `npm.cmd run typecheck`, `npm.cmd run check:rules`, `git diff --check`, and Vitest (`tests/liquid-glass.test.ts`, `tests/mobile-shared.test.ts`, `tests/mobile-back-navigation.test.ts` ‚Ä?3 files, 16 tests) passed.
+  - `npm.cmd run typecheck`, `npm.cmd run check:rules`, `git diff --check`, and Vitest (`tests/liquid-glass.test.ts`, `tests/mobile-shared.test.ts`, `tests/mobile-back-navigation.test.ts` ÔøΩ?3 files, 16 tests) passed.
   - Playwright mobile E2E regressions in installed Chrome passed (15 passed across core mobile/tablet flows plus `phone continue target`).
   - `npm.cmd run build:mobile`, `npm.cmd run sync:mobile:android` (276 assets), `npm.cmd run sync:mobile:ios` (276 assets), and Android Gradle `testDebugUnitTest lintRelease assembleRelease assembleDebug` passed.
   - Committed as `0de90c9` (`feat(mobile): refine Liquid Glass translucency, smoothness, and settings toggle`) on `codex/package-ios-unsigned-20261224` and pushed to `worlt/MuFlow`.
@@ -231,7 +231,7 @@ Continue MuFlow at C:\D\A_code\MuFlow. Read AGENTS.md, tasks/plan.md, tasks/todo
 
 - Android now uses the native rotate-and-scale window transition. Removed the extra CSS shrink/restore step that had separated the motion into a pause and a scale. Fullscreen details stay visible until the landscape viewport arrives, then hide with the page. Exit keeps them covered until portrait returns.
 - Avoided repeated immersive-window work during rotation. System bars are hidden only when insets report them visible, and the Android back-gesture exclusion rectangles are updated only when their bounds change.
-- On the explicitly authorized Android phone, ran six enter/exit cycles with a generated silent 4 fps test clip. The same video element stayed mounted and playback time advanced. No JavaScript long tasks were recorded during the six transitions. Animation-frame gaps of about 115‚Ä?49 ms aligned with Android orientation changes. Direct native requests without rotation took 26‚Ä?9 ms in one eight-request sample. Graphics frame statistics varied between runs under screen recording, so they do not establish a stable frame-rate improvement by themselves.
+- On the explicitly authorized Android phone, ran six enter/exit cycles with a generated silent 4 fps test clip. The same video element stayed mounted and playback time advanced. No JavaScript long tasks were recorded during the six transitions. Animation-frame gaps of about 115ÔøΩ?49 ms aligned with Android orientation changes. Direct native requests without rotation took 26ÔøΩ?9 ms in one eight-request sample. Graphics frame statistics varied between runs under screen recording, so they do not establish a stable frame-rate improvement by themselves.
 - The debug APK was installed without clearing app data. The device was returned to MuFlow Home. No global device display or animation settings were changed.
 - `npm run build:mobile`, Android asset sync, `npx vitest run tests/mobile-back-navigation.test.ts` (4/4), the focused Playwright mobile rotation and double-tap regressions (7 passed), and Android Gradle `assembleDebug testDebugUnitTest lintRelease` passed. The mobile build retains its existing HLS chunk-size warning.
 - At the time of this Android-only checkpoint, typecheck reported five issues in `src/main/playback/service.ts`, `src/renderer/RouteSettings.tsx`, and `src/shared/drpy-routes.ts`. They were later corrected in the working tree and verified with a clean typecheck.
@@ -273,17 +273,17 @@ Continue MuFlow at C:\D\A_code\MuFlow. Mobile route search and its located regre
 ```
 
 
-## œﬂ¬∑À—À˜¥Ú∞¸”Î Android  µª˙—È ’£¨2026-12-26
+## ÔøΩÔøΩ¬∑ÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩ Android  µÔøΩÔøΩÔøΩÔøΩÔøΩ’£ÔøΩ2026-12-26
 
-- µ±«∞“∆∂Ø WebBundle “—÷ÿΩ®≤¢Õ¨≤ΩµΩ Android°¢iOS œÓƒø°£“∆∂Ø∂À Vitest 53 ∏ˆŒƒº˛°¢505 œÓ»´≤øÕ®π˝°£“∆∂Ø∂À Chromium/WebKit E2E π≤ 188 œÓ£¨168 œÓÕ®π˝°¢20 œÓ∞¥∆ΩÃ®Ãıº˛Ã¯π˝°£¿‡–ÕºÏ≤È°¢πÊ‘ÚºÏ≤È°¢∞Ê±æºÏ≤È∫Õ diff ºÏ≤Èæ˘Õ®π˝°£
-- Android Gradle µƒ testDebugUnitTest°¢lintRelease°¢assembleRelease°¢assembleDebug æ˘Õ®π˝°£debug APK “—”√ adb install -r ∏≤∏«∞≤◊∞µΩ”√ªß ⁄»®µƒ Android 15  ÷ª˙£¨Œ¥«Â≥˝”¶”√ ˝æ›£¨MuFlow ±£≥÷«∞Ã®‘À––°£’Ê µœﬂ¬∑À—À˜“≥√Êø…«–ªªœﬂ¬∑∑÷◊È£¨≤¢¥”Œﬁæ°◊ ‘¥œ‘ æ 20 ÃıΩ·π˚°£¥À¥Œ≤È—Ø « Avatar£¨»Ù∏…π´ø™‘¥º”‘ÿ ß∞‹£¨∑µªÿµƒ≤ø∑÷ƒ⁄»›“≤Œ¥∆•≈‰≤È—Ø¥ °£ µª˙À—À˜¥ “—±£¡Ù‘⁄◊ÓΩ¸À—À˜º«¬º÷–°£µ±«∞ MuFlow Ω¯≥Ã√ª”–º«¬ºµΩ AndroidRuntime ±¿¿£°£
-- —È ’≤˙ŒÔŒª”⁄ .tmp/packages/route-search-acceptance-20261226/°£Android debug APK SHA-256 Œ™ 640690b35ee7972bcbf953f6daaa4af6aab7bce04c438a36a1f5a495f16c2025°£Android release APK SHA-256 Œ™ 6d1953ae527e3d01e03ab649d6858793ed695777918d05061c23b35cf955edbc£¨±£≥÷Œ¥«©√˚◊¥Ã¨°£
-- iOS IPA SHA-256 Œ™ bafa9a45357c09dd328481095edf410d762b5f715e819e4afd977a04b8b92d48°£±æª˙√ª”– Xcode£¨“Ú¥ÀΩ´µ±«∞ 277 ∏ˆ WebBundle Œƒº˛◊∞»Î¥À«∞ macOS CI —È÷§µƒ iOS ‘≠…˙∞¸£¨À˘”– WebBundle Õ‚µƒ IPA Ãıƒøæ˘÷◊÷Ω⁄±£≥÷≤ª±‰°£IPA ZIP ”Î bundle ‘™ ˝æ›ºÏ≤ÈÕ®π˝°£∏√∞¸Œ¥«©√˚£¨“≤Œ¥∞≤◊∞µΩ iPad°£ÕÍ’˚‘≠…˙÷ÿΩ®∫Õ∏ˆ»À«©√˚∞≤◊∞»‘–Ë macOS/Xcode ”Î”√ªßøÿ÷∆µƒ Apple «©√˚ª∑æ≥°£
-- ¥À¬÷Œ¥Ã·Ωª°¢Õ∆ÀÕ°¢«©√˚ªÚ∑¢≤º°£¥À«∞Œ¥Ã·Ωªπ§◊˜«¯∏ƒ∂Øæ˘±£¡Ù°£
+- ÔøΩÔøΩ«∞ÔøΩ∆∂ÔøΩ WebBundle ÔøΩÔøΩÔøΩÿΩÔøΩÔøΩÔøΩÕ¨ÔøΩÔøΩÔøΩÔøΩ AndroidÔøΩÔøΩiOS ÔøΩÔøΩƒøÔøΩÔøΩÔøΩ∆∂ÔøΩÔøΩÔøΩ Vitest 53 ÔøΩÔøΩÔøΩƒºÔøΩÔøΩÔøΩ505 ÔøΩÔøΩ»´ÔøΩÔøΩÕ®ÔøΩÔøΩÔøΩÔøΩÔøΩ∆∂ÔøΩÔøΩÔøΩ Chromium/WebKit E2E ÔøΩÔøΩ 188 ÔøΩÓ£¨168 ÔøΩÔøΩÕ®ÔøΩÔøΩÔøΩÔøΩ20 ÔøΩÓ∞¥∆ΩÃ®ÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÕºÔøΩÈ°¢ÔøΩÔøΩÔøΩÔøΩÔøΩÈ°¢ÔøΩÊ±æÔøΩÔøΩÔøΩÔøΩ diff ÔøΩÔøΩÔøΩÔøΩÕ®ÔøΩÔøΩÔøΩÔøΩ
+- Android Gradle ÔøΩÔøΩ testDebugUnitTestÔøΩÔøΩlintReleaseÔøΩÔøΩassembleReleaseÔøΩÔøΩassembleDebug ÔøΩÔøΩÕ®ÔøΩÔøΩÔøΩÔøΩdebug APK ÔøΩÔøΩÔøΩÔøΩ adb install -r ÔøΩÔøΩÔøΩ«∞ÔøΩ◊∞ÔøΩÔøΩÔøΩ√ªÔøΩÔøΩÔøΩ»®ÔøΩÔøΩ Android 15 ÔøΩ÷ªÔøΩÔøΩÔøΩŒ¥ÔøΩÔøΩÔøΩ”¶ÔøΩÔøΩÔøΩÔøΩÔøΩ›£ÔøΩMuFlow ÔøΩÔøΩÔøΩÔøΩ«∞Ã®ÔøΩÔøΩÔøΩ–°ÔøΩÔøΩÔøΩ µÔøΩÔøΩ¬∑ÔøΩÔøΩÔøΩÔøΩ“≥ÔøΩÔøΩÔøΩÔøΩ–ªÔøΩÔøΩÔøΩ¬∑ÔøΩÔøΩÔøΩÈ£¨ÔøΩÔøΩÔøΩÔøΩÔøΩﬁæÔøΩÔøΩÔøΩ‘¥ÔøΩÔøΩ æ 20 ÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÀ¥Œ≤ÔøΩ—ØÔøΩÔøΩ AvatarÔøΩÔøΩÔøΩÔøΩ…πÔøΩÔøΩÔøΩ‘¥ÔøΩÔøΩÔøΩÔøΩ ßÔøΩ‹£ÔøΩÔøΩÔøΩÔøΩÿµƒ≤ÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩ“≤Œ¥∆•ÔøΩÔøΩÔøΩ—ØÔøΩ °ÔøΩ µÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩ—±ÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩ¬ºÔøΩ–°ÔøΩÔøΩÔøΩ«∞ MuFlow ÔøΩÔøΩÔøΩÔøΩ√ªÔøΩ–ºÔøΩ¬ºÔøΩÔøΩ AndroidRuntime ÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩ
+- ÔøΩÔøΩÔøΩ’≤ÔøΩÔøΩÔøΩŒªÔøΩÔøΩ .tmp/packages/route-search-acceptance-20261226/ÔøΩÔøΩAndroid debug APK SHA-256 Œ™ 640690b35ee7972bcbf953f6daaa4af6aab7bce04c438a36a1f5a495f16c2025ÔøΩÔøΩAndroid release APK SHA-256 Œ™ 6d1953ae527e3d01e03ab649d6858793ed695777918d05061c23b35cf955edbcÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩŒ¥«©ÔøΩÔøΩ◊¥Ã¨ÔøΩÔøΩ
+- iOS IPA SHA-256 Œ™ bafa9a45357c09dd328481095edf410d762b5f715e819e4afd977a04b8b92d48ÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩ√ªÔøΩÔøΩ XcodeÔøΩÔøΩÔøΩÔøΩÀΩÔøΩÔøΩÔøΩ«∞ 277 ÔøΩÔøΩ WebBundle ÔøΩƒºÔøΩ◊∞ÔøΩÔøΩÔøΩ«∞ macOS CI ÔøΩÔøΩ÷§ÔøΩÔøΩ iOS ‘≠ÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩ WebBundle ÔøΩÔøΩÔøΩ IPA ÔøΩÔøΩƒøÔøΩÔøΩÔøΩÔøΩÔøΩ÷Ω⁄±ÔøΩÔøΩ÷≤ÔøΩÔøΩ‰°£IPA ZIP ÔøΩÔøΩ bundle ‘™ÔøΩÔøΩÔøΩ›ºÔøΩÔøΩÕ®ÔøΩÔøΩÔøΩÔøΩÔøΩ√∞ÔøΩŒ¥«©ÔøΩÔøΩÔøΩÔøΩ“≤Œ¥ÔøΩÔøΩ◊∞ÔøΩÔøΩ iPadÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩ‘≠ÔøΩÔøΩÔøΩÿΩÔøΩÔøΩÕ∏ÔøΩÔøΩÔøΩ«©ÔøΩÔøΩÔøΩÔøΩ◊∞ÔøΩÔøΩÔøΩÔøΩ macOS/Xcode ÔøΩÔøΩÔøΩ√ªÔøΩÔøΩÔøΩÔøΩ∆µÔøΩ Apple «©ÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩ
+- ÔøΩÔøΩÔøΩÔøΩŒ¥ÔøΩ·ΩªÔøΩÔøΩÔøΩÔøΩÔøΩÕ°ÔøΩ«©ÔøΩÔøΩÔøΩÚ∑¢≤ÔøΩÔøΩÔøΩÔøΩÔøΩ«∞Œ¥ÔøΩ·ΩªÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩƒ∂ÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩÔøΩ
 
-### ∫Û–¯
+### ÔøΩÔøΩÔøΩÔøΩ
 
-ºÃ–¯ MuFlow at C:\D\A_code\MuFlow. Preserve the existing uncommitted changes. Mobile route-search tests, Android APK builds, and Android phone smoke checks passed. Review .tmp/packages/route-search-acceptance-20261226/ for the debug APK, unsigned release APK, and unsigned IPA. Live providers had partial failures and one source returned unrelated results for Avatar. The current unsigned IPA contains the latest 277-file WebBundle, with native IPA entries reused byte-for-byte from the latest verified macOS CI package. A native Xcode rebuild and any iPad signing or installation remain outstanding.
+ÔøΩÔøΩÔøΩÔøΩ MuFlow at C:\D\A_code\MuFlow. Preserve the existing uncommitted changes. Mobile route-search tests, Android APK builds, and Android phone smoke checks passed. Review .tmp/packages/route-search-acceptance-20261226/ for the debug APK, unsigned release APK, and unsigned IPA. Live providers had partial failures and one source returned unrelated results for Avatar. The current unsigned IPA contains the latest 277-file WebBundle, with native IPA entries reused byte-for-byte from the latest verified macOS CI package. A native Xcode rebuild and any iPad signing or installation remain outstanding.
 
 ## Mobile route search and Android installation, 2026-12-26
 
@@ -416,6 +416,403 @@ Continue MuFlow at `C:/D/A_code/MuFlow` and preserve all existing worktree chang
 - Typecheck, rule-literal checks, 31 DRPY unit tests, and the focused Chromium/WebKit regressions passed. The mobile build and Android debug build succeeded.
 - Reinstalled the update with `adb install -r` on `ZXDMIBT4D66D9DGI`. All 277 packaged Web assets and the APK signature verified. App data was preserved, and the app was not launched.
 - Saved the APK at `.tmp/packages/route-management-site-names-20261226/MuFlow-Android-1.2.16-debug.apk`. SHA-256 is `727B436FB2BDE52EAB2A8DA8464E36DA321D8E5E03C9E426ED600B1DB7C48B8C`.
+
+## Mobile and tablet Liquid Glass controls
+
+- Fixed a cascade conflict in `src/renderer/styles/liquid-glass.css`. The ordinary mobile page styles had been overriding the glass backgrounds on settings, filters and watch controls. Page materials now share the pages layer and preserve the original border widths and touch targets.
+- The first visual pass had hard perimeter reflections and an overly bright convex switch thumb. On 2026-12-27, removed panel-sized radial highlights, softened the contour to a single inset edge, restored a discreet poster-card edge, and reduced the switch-thumb specular surface. Card labels keep a small local blur. Interactive controls use a restrained edge highlight.
+- Added compiled-style checks in `e2e/mobile.spec.ts` for phones and tablets, including opt-out, stable sizes, high contrast, filter selection and history card playback. The return test now distinguishes the route page from settings and waits for the list between Back actions. The size test waits for the asynchronous version label.
+- The final mobile build passed. Typecheck, rule guard, four glass unit tests and 24 focused Chromium/WebKit cases passed after the softer material revision. Android and iOS sync each verified 276 Web assets. Updated phone and tablet fixture comparisons are under `.tmp/glass-check/`. Real-device appearance has not been tested.
+- Next step is to review settings, filters and history on a real Android screen once the user authorizes device access. No real device, native package, signing or publication was involved in this change.
+
+
+## Unified mobile Liquid Glass and Android review, 2026-12-27
+
+- Unified switch track and thumb materials across the mobile app. Shared mobile surface and button materials now include route-management pages, with all overrides gated by the global Liquid Glass preference so turning it off restores the original styles.
+- Added Chromium and WebKit coverage for Settings and route management. Verified the enabled material, off-state restoration, unchanged switch dimensions and panel layout properties. Six focused E2E cases, four Liquid Glass unit tests, typecheck, rule guard and diff checks passed.
+- Synced and built the Android debug app. The APK contains 277 verified Web assets and passed signature verification. Installed with adb install -r on the previously authorized Android phone. Version remains 1.2.16, first-install time is unchanged, and app data was preserved.
+- Reviewed Settings, route overview and route detail on the phone. Also disabled Liquid Glass and confirmed route management returned to its original opaque surfaces, then restored the preference. Screenshots are in `.tmp/glass-check/device-unified-settings.png`, `.tmp/glass-check/device-unified-routes.png`, `.tmp/glass-check/device-unified-route-detail.png`, and `.tmp/glass-check/device-glass-disabled-routes.png`.
+- APK SHA-256: A7F9EBCD3C2662D2CE368C60D49A33975689CCED9A615C6C062183D57A615D16. No signing release, publication or Git push was performed.
+
+## Switch specular highlight refinement, 2026-12-27
+
+- Reworked the shared mobile switch to use the bottom-nav lens rim, with a sharper upper catch-light and clearer specular bands on the thumb. Removed backdrop blur from both track and thumb to avoid the frosted appearance. The global preference still gates the material.
+- Added Chromium/WebKit regression assertions that the switch track and thumb have no backdrop filter. Four focused E2E cases passed. Mobile build, typecheck, rule guard, and `git diff --check` passed.
+- Rebuilt and installed Android debug APK with `adb install -r` on the previously authorized phone. Opened Settings and visually reviewed the enabled switches. Screenshot: `.tmp/glass-check/glass-settings-polished.png`.
+- App data was preserved. The new APK is the standard debug output at `android/app/build/outputs/apk/debug/app-debug.apk`. No release signing or publication was done.
+
+## Switch color correction, 2026-12-27
+
+- Replaced the muddy translucent checked track with a vivid mint-green glass gradient and stronger green edge glow. Shifted the thumb reflection from gray-blue to bright mint while keeping a sharp white specular edge. Shared selectors continue to cover settings and route-management switches.
+- Verified the installed Settings screen on Android. Screenshot: `.tmp/glass-check/glass-settings-vivid.png`.
+- Mobile production build, typecheck, rule-literal guard and four Chromium/WebKit liquid-glass regressions passed. Android debug build succeeded and was installed in place with `adb install -r`.
+
+## Switch glass material balance, 2026-12-27
+
+- Removed the opaque checked-state green gradient and strong outer glow after on-device review showed a lit-plastic appearance. The switch now uses a lower-opacity mint tint over the existing surface, directional lens reflection, and a restrained bright rim. The thumb uses a translucent mint cast with a narrow specular highlight.
+- Kept backdrop filters disabled on the switch and thumb. This avoids haze on the small control while making the underlying surface visible through its tint.
+- Focused Chromium/WebKit tests passed (4/4), including Liquid Glass opt-out restoration. Typecheck and diff checks passed. Rebuilt and installed the Android debug app in place, then reviewed `.tmp/glass-check/glass-settings-lens.png` on device.
+
+## Switch highlight and brightness refinement, 2026-12-27
+
+- Increased checked-track mint transmission and sharpened its upper specular reflection and rim while keeping the low-opacity tint and restrained outer reflection. Increased the thumb's clear white highlight and lower-edge reflection for a more glossy surface.
+- Verified on the Android Settings screen. Screenshot: `.tmp/glass-check/glass-settings-highlight.png`.
+- Four focused Chromium/WebKit tests, typecheck, mobile production build, Android debug build and in-place installation passed. No app data reset.
+
+## Unified Liquid Glass surface pass, 2026-12-27
+
+- Extended the existing mobile-only Liquid Glass material system so regular icon buttons, selects, filter pills, tabs, episode controls, search suggestions, route-search rails and cards, rank rows, cast portraits, settings, search sheets and mobile watch panels follow the bottom navigation lens and rim.
+- Kept primary and danger actions semantically distinct. Small switches keep their sharp directional reflections without backdrop blur so they stay clear on Android WebView. The solid capability tier retains painted reflections and the same hierarchy, while the existing preference still removes every override in one frame.
+- Added regression assertions for route-search cards and rail buttons, search suggestions, line sheets and route switches. Updated the route-manager material assertion to reflect the intentional no-blur switch treatment.
+- npm.cmd run typecheck passed. npm.cmd run build:mobile passed with the existing HLS chunk-size warning. The focused Liquid Glass, search, route-search, route-manager, player-card and tablet tests passed in Chromium and WebKit, 26 cases total. git diff --check passed.
+- Browser visual inspection through the CUA channel was unavailable because the browser access host was unavailable. This pass has no new real-device review, package installation, signing, publication or Git push.
+
+### Next session
+
+Continue MuFlow at C:/D/A_code/MuFlow and preserve the existing uncommitted changes. Review the updated search, cards and sheets on a real Android screen after the user authorizes device access. No desktop styling was changed because the Liquid Glass scope remains Android phone, Android tablet and iPhone/iPad mobile UI.
+## Liquid Glass re-review, 2026-12-27
+
+- Rechecked the mobile-only stylesheet and compiled behavior. All 106 root-level selector rules include the mobile gate, and the Liquid Glass opt-out remains covered.
+- Chromium and WebKit passed 14 focused cases for cards, route picker, Settings, route management, channel filters, route-search cards and phone suggestions. The four Liquid Glass unit tests passed. TypeScript typecheck and the mobile production build passed.
+- `git diff --check` passed. No phone or iPad was operated, so the latest search/card/sheet appearance still lacks a new real-device visual review.
+- The current checkout is on `codex/package-ios-unsigned-20261224`, while the older session-state summary says `muflow`. The branch was left unchanged.
+
+## Liquid Glass correction after user review, 2026-12-27
+
+- Restored the original Liquid Glass capsule and focus rim on the mobile search field, and restored the glass finish on recent-search chips. Hot-search rows remain unframed and plain. This corrects the previous pass, which removed styling from more of search than requested.
+- Restored Liquid Glass to each route-search rail button while leaving the rail container transparent and without an outer frame. Kept the active button treatment distinct. A first browser run caught a CSS layer-order conflict, which was fixed by placing the rail rule in the mobile pages layer.
+- Increased checked-switch track brightness and the upper specular reflection, without reintroducing the diagonal stripe or backdrop blur.
+- `npm.cmd run build:mobile`, `npm.cmd run typecheck`, and `git diff --check` passed. The focused mobile E2E set passed 8/8 across Chromium and WebKit for switch appearance and opt-out, route-search rail/buttons, search-field and hot-search appearance, and recent-search chips.
+- Synced Android assets and ran `testDebugUnitTest lintRelease assembleDebug` successfully. Installed the debug APK in place on the previously authorized Android phone. Version remains 1.2.16 / code 16, the first-install timestamp is unchanged, and app data was preserved. APK SHA-256: `0EB6826E3AB46F06ABBB1A21A60F04AE75299067D843E86696AD96CC368CC9F5`.
+- Reviewed enabled Liquid Glass on-device. Screenshots: `.tmp/glass-check/muflow-settings-final.png`, `.tmp/glass-check/muflow-search-final.png`, and `.tmp/glass-check/muflow-route-search-final.png`. Search field and recent chips retain their glass treatment, hot-search rows have no added frames, the route-search rail has glass buttons with no outside frame, and the switches are visibly brighter. The preference remains on.
+- No release signing, publication, or Git push was performed.
+
+
+## Switch brightness follow-up, 2026-12-27
+
+- Responded to the user's report that the switch was still too dim. Increased the checked track tint to `rgb(92 220 160 / 0.9)` and raised the upper and lower specular reflections while preserving the no-diagonal-stripe treatment and fixed dimensions.
+- Mobile production build, focused switch E2E in Chromium and WebKit (2/2), typecheck, and diff whitespace check passed. Synced Android assets, built the debug APK, and installed it in place. The first-install timestamp remains `2026-12-24 11:55:15`.
+- Reviewed the enabled switch on the phone. Screenshot: `.tmp/glass-check/muflow-switch-brighter.png`. App data was preserved. No signing or publication was performed.
+
+
+## Switch material softened after plastic appearance feedback, 2026-12-27
+
+- Reduced the checked track fill from the high-opacity bright revision to `rgb(96 215 160 / 0.68)`, restored the shared accent rim, and softened the interior reflections. This keeps the brighter mint cast while allowing more of the dark surface through.
+- Mobile build, switch E2E on Chromium and WebKit (2/2), typecheck, and `git diff --check` passed. Rebuilt and installed Android debug APK in place. Screenshot: `.tmp/glass-check/muflow-switch-glass-balanced.png`. First-install time remains `2026-12-24 11:55:15`. APK SHA-256: `47B96B3D4BF3E28D971090E5FD52BE2B19203AC834E60A4495A5FAA1938DA731`.
+
+
+## Switch transparency follow-up, 2026-12-27
+
+- Reduced the checked track tint opacity to `0.42` so more of the Settings surface shows through. Kept the soft lens reflection and shared rim. No added blur or striped reflection.
+- Mobile build, Chromium and WebKit switch E2E (2/2), typecheck, and `git diff --check` passed. Synced and rebuilt the Android debug APK, then installed it in place on the authorized phone. Screenshot: `.tmp/glass-check/muflow-switch-more-transparent.png`. App data and first-install time were preserved. APK SHA-256: `FA99F9F573655777F5EEAA59FC4673A5DC71450A02EB04E8A6B2C9D85640D54D`.
+
+
+## Switch saturation and transparency follow-up, 2026-12-27
+
+- Raised the checked-track mint saturation to rgb(0 238 145 / 0.56) and removed the extra pale overlay, retaining the existing lens rim and directional highlight. The switch and thumb keep backdrop blur disabled.
+- Recovered e2e/mobile.spec.ts from ordered local session patches after an accidental encoding write, preserving the existing test changes. Updated the track-alpha assertion to 0.56.
+- npm.cmd run typecheck passed. Focused Liquid Glass E2E passed 4/4 in Chromium and WebKit. npm.cmd run build:mobile and Android testDebugUnitTest lintRelease assembleDebug passed. Android assets verified 276 files.
+- Installed the debug APK in place on the previously authorized Android phone. The package remains version 1.2.16 / code 16, and first-install time remains 2026-12-24 11:55:15. Settings screenshot: .tmp/glass-check/muflow-switch-saturated-transparent.png. App data was preserved.
+- No release signing or publication was performed.
+
+
+## Switch opacity adjustment, 2026-12-27
+
+- Raised checked-track tint opacity from 0.56 to 0.62 so the switch reads more solid than the bottom dock while retaining the saturated mint tint and lens reflection. The dock itself is unchanged.
+- Typecheck passed, and focused Liquid Glass E2E passed 4/4 in Chromium and WebKit after rebuilding the mobile bundle.
+- Android testDebugUnitTest, lintRelease, and assembleDebug passed. Installed the APK in place and reviewed the Settings screen. Screenshot: .tmp/glass-check/muflow-switch-less-clear-than-dock.png. First-install time remains 2026-12-24 11:55:15.
+
+
+## Switch dock-reference refinement, 2026-12-27
+
+- Reworked the checked switch into a deeper emerald lens with a restrained top catch-light, darker lower reflection, and a softer thumb rim. Kept the switch more solid than the dock and left dock/search styling unchanged.
+- Fixed the final unlayered blur-mode switch tint override that had been restoring the earlier color over the layered component rule.
+- Chromium and WebKit Liquid Glass switch tests passed (2/2). Mobile build and typecheck passed. Android testDebugUnitTest, lintRelease, and assembleDebug passed. Reinstalled the debug app in place on the authorized phone and reviewed Settings. Screenshot: .tmp/glass-check/muflow-switch-dock-reference.png.
+- Liquid Glass opt-out and switch dimensions remain covered by the focused browser test. No release signing, publication, or Git push was performed.
+
+
+## Switch transparency follow-up, 2026-12-27
+
+- Reduced the checked track tint to rgb(0 202 138 / 0.5) and the thumb tint to rgb(116 225 178 / 0.24). Lowered the thumb's pale gradient and edge reflections so the dark surface and track color read through while preserving the top catch-light.
+- Chromium and WebKit focused Liquid Glass tests passed (2/2), including opt-out restoration and unchanged dimensions. Mobile build and typecheck passed. Android testDebugUnitTest, lintRelease, and assembleDebug passed. Installed in place on the authorized phone and reviewed Settings. Screenshot: .tmp/glass-check/muflow-switch-more-transparent.png.
+- No release signing, publication, or Git push was performed.
+
+
+## Switch mint and white-glass thumb refinement, 2026-12-27
+
+- Reduced the checked-track mint tint to 0.52 opacity to keep the active state easy to see while lowering the uniform, plastic-looking fill. The track retains the same bottom-navigation lens gradient and rim.
+- Changed the thumb to a translucent cool-white lens with the existing directional highlight and rim, so it reads clearly against the mint track. Dimensions and Liquid Glass opt-out behavior are unchanged.
+- Mobile production build and focused Chromium/WebKit Liquid Glass test passed (2/2). Typecheck and git diff --check passed. Synced Android assets, assembled and installed the debug APK in place on the previously authorized phone. First-install time stayed 2026-12-24 11:55:15.
+- On-device Settings screenshot: .tmp/glass-check/muflow-switch-white-glass.png. App data was preserved. No release signing, publication, or Git push was performed.
+
+
+## Switch track matched to mobile dock accent, 2026-12-27
+
+- Replaced the switch track?s saturated cyan-green with the mobile bamboo accent token (122 225 177) at 0.58 opacity. This aligns its hue with the bottom navigation and keeps the white translucent-glass thumb.
+- Mobile build, Chromium/WebKit switch regression (2/2), typecheck, and git diff --check passed. Synced Android assets, assembled and installed the debug APK in place on the authorized phone. First-install time remains 2026-12-24 11:55:15.
+- Reviewed the Settings screen on-device. Screenshot: .tmp/glass-check/muflow-switch-bottom-color.png. App data was preserved. No release signing, publication, or Git push was performed.
+
+
+## Switch brighter mint and crystal rim, 2026-12-27
+
+- Raised the checked track?s mobile bamboo tint opacity from 0.58 to 0.68, increased the cool-white thumb tint to 0.9, and added inset-offset hairline white outlines for a clearer glass edge. The same styling applies in solid-contrast mode and preserves control dimensions.
+- Mobile build, focused Chromium/WebKit switch regression (2/2), typecheck, and git diff --check passed. Synced Android assets, assembled and installed the debug APK in place on the authorized phone. First-install time remains 2026-12-24 11:55:15.
+- Reviewed Settings on-device. Screenshot: .tmp/glass-check/muflow-switch-brighter-edged.png. App data was preserved. No release signing, publication, or Git push was performed.
+
+
+## Android bottom-navigation performance investigation, 2026-12-27
+
+- Continued on the connected Xiaomi 22041216C / Android 15 phone. Android display diagnostics report 1080 ? 2460 and a 60 Hz active render rate. The existing debug app was installed in place. First-install time and app data were preserved.
+- Kept the mobile and tablet no-overlap page switch, bounded tab-page cache, page scroll restoration, and Android painted-glass settings overrides. Reverted a native-Android-only uncached rendering experiment because warmed channel revisits reached 215?297 ms frame gaps. Kept no permanent GPU-layer promotion or global animation/shadow removal from diagnostic CSS overrides.
+- Added `docs/muflow/ANDROID_NAV_PERF.md` as the durable measurement ledger. It identifies `.tmp/nav-perf/` as local ignored scratch and describes the harness, trace findings, and uncertainty.
+- Focused mobile Chromium/WebKit regression selection passed 12/12 after correcting `evaluateAll` argument forwarding and the platform-specific switch-style assertion. `npm.cmd run typecheck` passed. `npm.cmd run build:mobile`, Android sync (276 verified Web assets), Android `:app:assembleDebug`, and in-place install passed. `git diff --check` passed.
+- Same-process measurements varied between runs, and thermal-service cached CPU/GPU readings conflict with current HAL readings. Trace events point toward GPU-command and raster synchronization costs but do not identify a single proven CSS culprit. No zero-dropped-frame or stable performance claim is made.
+- Next, use `HANDOFF.md` to continue with rested-device repeated per-route baselines and short route-specific traces, then test only one measured Android material/compositor adjustment at a time. Preserve the mobile cache, scroll state, iPad materials, user data, and the existing desktop/TV boundaries.
+
+## Bottom-navigation cache identity and opt-out feedback, 2026-12-27
+
+- Fixed the warm mobile tab cache so a route with the same logical `pageMemoryKey` keeps its original React element identity. The previous code retained the tab wrapper but replaced the active page element on every `AppContent` render, which still drove `MemoPageScroll` and the page subtree on revisits. Loading and error states are excluded from the retained-tab path so a spinner or recovery page cannot become the permanent cached page.
+- Kept the no-overlap page switch and bounded four-tab cache. Removed the bottom-dock press opacity reduction in the non-Liquid-Glass path, so a tapped item no longer flashes to 60 percent opacity before returning to its normal navigation appearance. The browser regression test holds the item during `:active` and checks opacity remains 1.
+- `npm.cmd run typecheck` passed. The focused mobile Chromium and WebKit selection passed 6/6, covering cached navigation, Liquid Glass opt-out restoration, control dimensions, and the no-darkening dock press state.
+- `npm.cmd run build:mobile` passed. Android sync verified 276 Web assets. Android `:app:assembleDebug` passed and the debug APK was installed in place without clearing app data.
+- The final controlled Android run used three warmed Home, Channel, Library, and Settings cycles after a separate warm-up. The maximum frame gaps by route were Home 66.6, 66.7, and 83.4 ms, Channel 164.9, 183.2, and 230.7 ms, Library 33.3, 33.4, and 49.4 ms, and Settings 33.1, 82.3, and 82.4 ms. `gfxinfo` recorded 314 frames, 18.15 percent janky frames, a 73 ms 90th percentile, and 4 missed vsync events. This is a final device sample, not a controlled before-and-after claim.
+- The short WebView trace and diagnostic material variants still point to GPU command submission and raster synchronization. Keeping hidden pages visible, adding grid `content-visibility`, disabling dock animation, and keeping hidden pages in permanent visibility all failed to produce a repeatable improvement, so none of those experiments were retained.
+- The remaining Channel spikes are unresolved on this 60 Hz Android WebView and need route-specific trace work or a rested-device repeated run before another production material change. No refresh-rate override, thermal override, global motion suppression, signing, publication, or Git push was performed.
+
+
+### Route-specific continuation, 2026-12-27
+
+- Captured warmed Home -> Channel and Library -> Channel traces. One click dispatch reached 21.5 ms. GPU traces contained shared-image creation around 19-26 ms and a command task around 49 ms, alongside raster and image-decode work. No single cause is proven.
+- Channel exposed 496 descendants, 30 complete poster images, and 9 images in the viewport. The cached DOM and image resources do not guarantee resident GPU textures while the page is hidden.
+- A temporary no-lens-transition comparison showed overlapping p90 values at 27.4 and 27.6 ms. No CSS change was retained. ADB-tap and WebView hash-route samples both continued to show long frames. ADB input uses the live WebView event path and frame gaps are observed in-page.
+- The Android 15 device selects Android System WebView 131.0.6778.260 and an ARM Mali-G610 MC6. Chrome Android stable 159 was announced on December 17, 2026 with stability and performance improvements. No system WebView update was performed because it affects other apps. A same-condition re-test after an authorized official update is the next strongest diagnostic.
+- Current thermal HAL readings remain around 24-26 C while cached service entries still show old high values and status 3. Continue to report these separately.
+
+
+### Channel indicator layout follow-up, 2026-12-27
+
+- The user declined an Android System WebView update. Keep system WebView unchanged and continue MuFlow-only work.
+- `Topbar` in `src/renderer/App.tsx` now batches indicator geometry reads before style writes. Its initial sync is scheduled from `ResizeObserver` after layout, and the observer watches both the category container and its links.
+- Focused Chromium/WebKit mobile regression tests passed 8/8. TypeScript and mobile build passed. Android sync verified 276 assets, debug assembly passed, and the APK was installed in place. First-install timestamp remained 2026-12-24 11:55:15.
+- Six post-change route traces measured Home -> Channel click dispatch at 18.12-18.67 ms and maximum Layout at 5.24-5.50 ms. Library -> Channel measured 19.02-20.18 ms and 5.28-5.43 ms. Earlier reference traces are too few for a precise before/after estimate.
+- End-to-end frame samples remain noisy and show no stable improvement. p90 medians were 25.1 -> 37.7 ms for Home -> Channel and 26.8 -> 30.0 ms for Library -> Channel across the latest comparison. Maximum gaps remained about 115-271 ms, and GPU command waits reached large values. Do not report the navigation as fixed.
+- Temporary no-lens and page-entrance-animation overrides did not support a production animation change. The bottom dock opt-out no-dimming behavior remains covered.
+
+### Android navigation poster/filter continuation, 2026-12-27
+
+- User declined Android System WebView update. Continued only inside MuFlow and retained phone data.
+- Corrected temporary A/B probes kept the production BottomNav lens animation. Home -> Channel still showed 99-316 ms maximum requestAnimationFrame gaps and Library -> Channel 232-330 ms. No image, mask, gradient, shadow, entrance-animation, or containment treatment reliably beat run variance.
+- Hiding only the channel filter panel reduced one block to Home -> Channel 32.9-66.2 ms and Library -> Channel 66.1-94.3 ms maxima. It removes needed controls, so this is a localization clue and not a production candidate.
+- New short traces recorded click dispatch at 18.95/18.67 ms and one GPU command wait at 112.9 ms. The trace did not tie that wait to a filter/sort control. The GPU/raster long-tail cause remains unresolved.
+- Focused Chromium/WebKit regressions passed 6/6, including cached tab page reuse and dock opacity after disabling Liquid Glass. Typecheck and diff check passed. No new production code or APK install in this continuation.
+- A direct device no-glass probe restored the original preference and observed opacity 1. Android WebView did not report :active in the pointerdown handler, so the physical held-touch comparison remains incomplete.
+- Continue with filtered trace ownership analysis. Do not claim the navigation is smooth or update shared WebView.
+
+## UI-wide navigation follow-up, 2026-12-27
+
+- Three warmed, interleaved Home -> Me, Home -> Settings, and Home -> Channel samples show 29.3-66.1 ms maxima for Me, 82.2-89.0 ms for Settings, and 264.1-363.4 ms for Channel. Me's first sample is an outlier. Channel remains the strongest repeatable long-frame case, while the user's broader UI-switch stutter is supported by Settings samples.
+- Same-harness route traces show GPU command waits up to 129.35 ms on Settings and 180.12 ms on Channel. Renderer-main-thread longest RunTask values were 21.18 ms and 31.15 ms respectively. Channel included a 23.78 ms click EventDispatch and 13.24 ms UpdateLayoutTree. These events overlap and do not establish a single cause.
+- Android System WebView, display mode, app data, installed package, and production source were unchanged. No experimental CSS was retained. Full values and artifact names are recorded in `docs/muflow/ANDROID_NAV_PERF.md`.
+- Next, investigate whether a lower-overhead compositor or raster trace can attribute the waits to a stable layer. Retain no visual change without repeated, visible-preserving gains outside measurement noise.
+## Time-valid trace mapping check, 2026-12-27
+
+- A diagnostic CDP harness requested node descriptions as PaintImage trace events arrived. Channel had 422 PaintImage events across 153 node IDs, with 137 IDs resolved and 16 failures. The visible mappings included hero and card images, while filter-chip classes were not prominent in that marked window.
+- Settings had 53 PaintImage events over 29 IDs, with only 2 IDs resolved and 27 failures. Its surface attribution remains insufficient. This harness adds CDP work during tracing, so its GPU maxima (99.5 ms Channel, 75.8 ms Settings) are diagnostic and not comparable to the rAF baseline.
+- No production edits were made. The mapping does not prove a poster cause or rule out filters. Details and limitations are in `docs/muflow/ANDROID_NAV_PERF.md`.
+- Next, correlate valid Channel image mappings with the exact GPU-wait time range and seek less intrusive layer ownership for Settings. Keep any experimental optimization out of production unless controlled visible-preserving reruns beat measurement noise.
+- The instrumented longest GPU interval overlapped 16 raster Flush events and no PaintImage event on Channel. Settings overlapped 14 raster Flush events and one `card__media` PaintImage. This supports raster synchronization, but the rendering owner remains unproven.
+## Hidden Library tab route work fix, 2026-12-27
+
+- Removed `LibraryPage`'s subscription to the global route. The hidden cached Library page no longer rerenders for unrelated tab switches or remounts `LibraryResults` under an unrelated route key. Results now use the same `pageMemoryKey` already used for the tab cache. Switching between favorites and history still updates the key.
+- A focused DOM-identity regression fails on the rebuilt old implementation and passes on the fix. Chromium/WebKit focused navigation checks passed 6/6 after adding an initial-cache-ready wait to stabilize the existing test.
+- Typecheck, mobile build, Android 276-asset sync, debug assembly, and in-place install passed. `firstInstallTime` is unchanged at 2026-12-24 11:55:15.
+- Two post-fix three-sample phone blocks have Channel median maximum frame gap 264.35 ms versus 300 ms in the preceding three-sample block. Settings and Me results are noisy and Channel still reached 316.7 ms. Keep the fix as removal of confirmed redundant hidden-page work, while treating the frame-pacing impact as promising but unconfirmed. Details are in `docs/muflow/ANDROID_NAV_PERF.md`.
+- Next, repeat identical route-order sampling after the device rests, then inspect the remaining Channel GPU/raster wait. Do not claim UI stutter is resolved.
+## Hidden cached-page scroll work fix, 2026-12-28
+
+- Fixed `PageScroll` callbacks in `src/renderer/App.tsx` so a hidden cached page does not perform scroll-layout reads, update the active page's shared topbar state, or overwrite its saved route-leave position.
+- Added three production-fixture E2E regressions in `e2e/mobile.spec.ts`. Before rebuilding `dist-mobile/`, the hidden layout-read and position-restoration checks failed against the old bundle. After the mobile build, focused Chromium/WebKit checks passed 6/6 and the wider phone-navigation selection passed 12/12.
+- Typecheck, mobile build, 276-file Android asset sync, Android debug assembly, and in-place `adb install -r` passed. First install remains 2026-12-24 11:55:15, confirming retained app data. WebView remains 131.0.6778.260 and the display remains at 60 Hz.
+- Interleaved three-cycle phone measurements remain noisy. Old/new median maximum frame gaps were Me 66.1/66.0 ms, Settings 131.8/99.0 ms, and Channel 164.8/247.7 ms. The new Channel samples ranged 181.4-248.1 ms. No stable end-to-end gain is established, and the reported stutter remains unresolved.
+- Offscreen chip `display:none` and `visibility:hidden` diagnostic variants did not beat run noise and were removed. Keep all filter controls and visual treatments.
+- Next, continue investigating visible-preserving Channel renderer/GPU activation cost with narrow traces. Keep System WebView, display state, and device data unchanged. Do not claim the issue is fixed.
+
+## Android frame-stage and shared navigation animation check, 2026-12-28
+
+- Completed nine warmed, interleaved Home-to-Me, Home-to-Settings, and Home-to-Channel captures with Android `gfxinfo framestats`. Official median janky-frame rates were 28.00% for Me (range 21.43-32.26%), 23.81% for Settings (20.83-32.00%), and 25.93% for Channel (17.86-29.17%). Median p90 frame times were 93 ms, 150 ms, and 109 ms. These short samples show stutter across destinations, with broad variance and no single app cause identified. Data: `.tmp/nav-perf/ui-framestats-stages-1798433200814.json`.
+- `Number Slow issue draw commands` ranged from 5-10 for Me, 5-8 for Settings, and 5-7 for Channel. Sampled draw, GPU, and UI intervals vary and can overlap. The helper's `jankyByTimestamp` field is a raw timestamp-delta count, not Android's official jank count.
+- Ran three interleaved samples per destination with the production bottom-nav lens transition and three with a temporary runtime-only `transition:none` override. Median official jank changed from 13.33% to 26.67% on Me, 28.57% to 31.25% on Settings, and 33.33% to 45.45% on Channel. Median p90 also worsened with the override on Settings and Channel. Samples are noisy and do not justify altering the production lens. The override was removed after the run. Data: `.tmp/nav-perf/gfx-lens-ab-latest.json`.
+- Rechecked the installed package after sampling. MuFlow remains version 1.2.16/code 16, first-install timestamp 2026-12-24 11:55:15. Android System WebView remains 131.0.6778.260 and the device peak refresh preference remains 60 Hz. App data was preserved.
+- `npm.cmd run typecheck` passed. Focused mobile Chromium/WebKit navigation and cached-scroll checks passed 10/10. `git diff --check` passed with existing LF/CRLF warnings.
+- No new production optimization is justified by this evidence. Keep the verified hidden-page callback, retained Library page identity, and layout-read ordering fixes. UI switching long frames remain unresolved.
+
+## Bottom dock transparency restored, 2026-12-28
+
+- Restored the translucent Android Liquid Glass dock tint after the opaque fallback showed no repeatable navigation gain. Android backdrop sampling remains disabled. The installed WebView reports `rgba(10, 14, 22, 0.1)` for the dock background and `backdrop-filter: none`.
+- Typecheck and mobile production build passed. Focused Chromium/WebKit navigation checks passed 6/6. Android assets synced (276), debug APK assembled and installed in place. First-install timestamp stayed 2026-12-24 11:55:15, preserving app data. WebView and 60 Hz display mode are unchanged.
+
+## Bottom dock readability adjustment, 2026-12-28
+
+- The fully transparent trial was difficult to read, so the final Android Liquid Glass dock uses a readable translucent background `rgb(20 23 30 / 0.62)`. The moving lens and rim remain. Android backdrop sampling remains disabled.
+- Rebuilt, synced 276 Android Web assets, assembled and installed the debug APK in place. Device verification reports computed dock color `rgba(20, 23, 30, 0.62)` and `backdrop-filter: none`. First-install timestamp remains 2026-12-24 11:55:15.
+
+## Bottom dock contrast increase, 2026-12-28
+
+- User feedback found the 62% translucent background still too faint. Increased the Android Liquid Glass dock background to `rgb(20 23 30 / 0.78)` while keeping the lens, rim, and disabled backdrop blur.
+- Rebuilt and installed on the phone. The computed style is `rgba(20, 23, 30, 0.78)` with `backdrop-filter: none`. Android app first-install timestamp is unchanged. Mobile Chromium/WebKit bottom-navigation checks passed 6/6 and `git diff --check` passed.
+
+## Phone channel sort and filters, 2026-12-28
+
+- The phone layout in `src/renderer/styles/mobile.css` uses one dark track for ÊúÄÁÉ≠ / ÊúÄÊñ∞ / È´òÂàÜ and plain text for inactive choices in Á±ªÂûã / Âú∞Âå∫ / Âπ¥‰ªΩ. Each current choice has a mint fill and stronger type. Hit areas are 40 CSS px tall, up from 34. The phone filters no longer receive the shared panel, chip highlights or backdrop blur from `liquid-glass.css`. The tablet controls, channel navigation and bottom dock keep their materials.
+- `FilterRows` in `src/renderer/pages.tsx` uses `extra.channelSort` for the sort group's accessible name. `e2e/mobile.spec.ts` checks the compiled phone styles and selection changes. The new check failed against the old glass panel. After the rebuild, the focused Chromium/WebKit run had 15 passes and one Android-only swipe test skipped on WebKit. That test passed in Chromium. After correcting the test's element type handling, typecheck and both phone filter tests passed.
+- Mobile build, sync of 276 Android assets, debug assembly and in-place installation passed. The original first-install time was unchanged. Verified all four selections together on the phone and restored ÊúÄÁÉ≠ and ÂÖ®ÈÉ®. The local comparison is `.tmp/channel-design/channel-comparison.png`.
+- Keep the phone filter styling when resuming the separate navigation investigation. No frame pacing measurements were taken for this visual change.
+
+## Home rankings, 2026-12-28
+
+- In `src/renderer/styles/liquid-glass.css`, mobile ranking lists keep the phone panel and selected tab materials. Rows use a separator from the title column through the score and a mint fill on press. Ranks below the top three use the secondary text color. The same rules apply to the tablet columns and the shared anime list. Liquid Glass off, desktop and the tablet hero sidebar are unchanged.
+- In `e2e/mobile.spec.ts`, the phone and tablet checks reproduced the old row gradients and shadows. A WebKit return from the movie detail page also left a hover fill on a different row. Touch-only layouts now suppress that fill. The rebuilt mobile bundle passed the eight focused Chromium/WebKit checks, including narrow titles, missing scores, board switching, detail return, tablet rotation and the glass preference.
+- Typecheck, mobile build, Android sync (276 assets) and offline debug assembly passed. Local fixture previews at 320, 390, 686 and 1143 CSS px are in `.tmp/rank-design/`. See `.tmp/rank-design/ranking-comparison.png` for the phone comparison. No physical device was accessed. Next, review on Android if authorized.
+
+## Liquid Glass switch and Android phone transitions, 2026-12-28
+
+- `LiquidGlassSwitch` in `src/renderer/pages.tsx` responds during the local write and rolls back on failure. `LiquidGlassDefs` in `src/renderer/liquid-glass.tsx` defers Android activation until the thumb finishes or cancels, and suppresses simultaneous unrelated color transitions. `App.tsx` exposes the active tab. `styles/liquid-glass.css` fades only Settings lighting. `styles/mobile.css` adds a short incoming fade for Android phone Channel and Settings. Keep the previous page hidden. A translated viewport interfered with horizontal filter swipes.
+- Passed typecheck, four Liquid Glass unit checks, the mobile build, Android sync of 276 Web assets, offline `:app:assembleDebug`, verification of all 277 packaged entries including integrity metadata, and APK v2 signature verification. The focused `e2e/mobile.spec.ts` selection passed 39 checks. The Chromium-only touch swipe check passed and was skipped in WebKit. Coverage includes storage failure, rapid inputs, leaving mid-slide, reduced motion, hidden cached tabs, scrolling, and tablet layout.
+- Installed `android/app/build/outputs/apk/debug/app-debug.apk` with `adb install -r`. The phone APK hash matched the build, version 1.2.16/code 16 and original first-install time were preserved, and Liquid Glass was restored to on. No system WebView or display changes.
+- See [Android navigation performance](ANDROID_NAV_PERF.md) for the two final eight-pair runs. Median maximum frame gaps on activation went from 131.2 ms to 49.3 and 57.7 ms. Closing changed from 63.4 ms to 28.7 and 28.8 ms. Individual long frames remain. Next, investigate raster work when showing Home and Channel, retaining the swipe and reduced-motion checks.
+
+## Mobile readability and episode selection, 2026-12-28
+
+- In `src/renderer/styles/liquid-glass.css`, removed the shared reflections on generic buttons, icon buttons, tabs and content wrappers. The dock, switches, search field, route search rail, phone filters and home rankings retain their dedicated treatments. The user preference remains available.
+- The detail preview and picker have no outer glass frame. The current episode uses dark text on solid mint, including both spans in a titled episode. The full list has an opaque background. Credits, review status, search results, library tabs and route lists use simpler surfaces. Dark backgrounds behind menus, playback messages and toasts improve contrast over moving content.
+- The old generic button selector overrode the fill for Ê∑ªÂä†Á∫øË∑Ø, Ê∑ªÂä†, Êí≠Êîæ and ÈáçËØï. The form also redefines `--c-accent` for its tabs. Primary actions now use the route footer's `--bamboo-400` with `--c-on-accent`. Disabled submit buttons have a separate slate fill. Batch checkmarks follow the native checkbox state again.
+- `e2e/mobile.spec.ts` covers the compiled cascade, numbered and titled episodes, jump, fullscreen, tablet, selection state, enabled and disabled actions, and overlay readability. The original build failed four focused Chromium checks. An intermediate build produced white instead of mint on the enabled form in both engines. After fixing the color source, the final focused run passed 67 tests with three Android-only cases skipped in WebKit and passed in Chromium.
+- Passed typecheck, four Liquid Glass unit checks, mobile build, Android asset sync (276), offline debug assembly, APK v2 verification, and verification of all 277 packaged Web entries. Local fixture previews cover 320, 390 and 820 CSS px in both engines. The 390 px Chromium sample for Ê∑ªÂä†Á∫øË∑Ø changed from approximately 1.09 to 12.40 contrast, using the text and dominant local background pixels. See `.tmp/clarity/MuFlow-comparison.png`.
+- The local APK is `android/app/build/outputs/apk/debug/app-debug.apk`. No physical device was accessed for this pass. Next, with explicit device authorization, check the inline episode row, the full list and route actions on Android. Navigation performance remains a separate investigation.
+
+## Mobile button Liquid Glass follow-up, 2026-12-28
+
+- `src/renderer/styles/liquid-glass.css` now gives mobile secondary `.btn` and `.icon-btn` controls the painted Liquid Glass material. Primary actions remain solid bamboo, danger actions retain their warning fill, and disabled actions keep an opaque slate surface with readable text. Selected and pressed secondary controls use the mint lens state. The poster-specific `.btn--glass` treatment remains separate.
+- The route page receives a final scoped override because `mobile-routes.css` loads after the shared glass layer. The Android preference-change state suppresses unrelated button color interpolation so the switch and dock can finish their own motion without a page-wide flash. The glass-off and increased-contrast tiers remain free of the new blur-tier material.
+- `src/renderer/MobileEpisodes.tsx` marks the episode-jump submit action as `btn--primary`. The first full run found that its old generic class let the new secondary selector override its mint fill. The corrected long-series tests pass on Chromium and WebKit, with the legacy WebKit case skipped by its existing platform condition.
+- Added button material assertions to `e2e/mobile.spec.ts`, including Settings secondary actions, the route-page back button, primary add actions and the glass preference toggle. The full mobile suite passed 220 tests with 20 platform skips and zero failures. The focused route and glass selection passed 6 tests. The screenshot gallery passed 8 configurations across 320, 390, 820 and 1180 CSS px in Chromium and WebKit. Final captures show zero document overflow and preserve the sampled primary-action contrast at 12.40.
+- `npm.cmd run typecheck`, `npm.cmd test -- tests/liquid-glass.test.ts` with 4 passing tests, `npm.cmd run build:mobile`, `npm.cmd run sync:mobile:android`, offline Android `:app:assembleDebug`, APK v2 verification and `node scripts/mobile-bundle.mjs verify-apk android/app/build/outputs/apk/debug/app-debug.apk` passed. The bundle contains 277 verified Web entries. The APK was built locally and was not installed or tested on a physical device. Android navigation performance remains a separate unresolved investigation.
+- Review artifacts are `.tmp/selective/buttons-final-board.png`, `.tmp/selective/mobile-buttons-final.log` and `.tmp/selective/buttons-final-*`. The next authorized visual check is the paused player, inline episode controls and both route-add states on Android. Do not update the shared WebView or change the existing navigation performance experiments while doing that check.
+
+## Selective Liquid Glass and bright video, 2026-12-28
+
+- In `src/renderer/styles/liquid-glass.css`, added low-contrast inset reflections to Êî∂Ëóè, ÂÖ®ÈÉ®ÈÄâÈõÜ, Ë∑≥ÈõÜ, the active episode range, the selected route filter and import mode, and the search result's ËØ¶ÊÉÖ link. These controls use painted highlights without backdrop sampling. The 32 px visual treatment for ÂÖ®ÈÉ®ÈÄâÈõÜ and Ë∑≥ÈõÜ retains a 44 px touch target. Only the normal glass tier receives these highlights.
+- Kept the episode strip and list containers free of glass, the full sheet opaque, and the current episode and primary actions solid mint. Disabled batch actions now have a readable secondary label. Play and remove icons use a dark tint over artwork. The inline player uses a control-height gradient with brighter episode and duration text while controls are visible. No navigation, filter layout, persistence, player logic or native-shell changes.
+- Four focused Chromium checks in `e2e/mobile.spec.ts` failed against the previous bundle. After the changes, `npm.cmd run typecheck`, `npm.cmd test -- tests/liquid-glass.test.ts` (4 passed), `npm.cmd run build:mobile` and the full `node node_modules/@playwright/test/cli.js test -c playwright.mobile.config.ts --reporter=list --workers=2` passed. Of 240 cases, 220 passed and 20 were skipped on the non-target engine. No failures.
+- The local fixture gallery at `.tmp/selective/MuFlow-preview.html` contains 20 states for each of eight Chromium and WebKit configurations, with widths of 320, 390, 820 and 1180 CSS px. Both engines passed gallery navigation and sizing checks. Separate captures cover glass off (80), Chromium increased contrast (40) and a silent white video (24). The 304 final captures showed no document overflow or horizontal clipping of the sampled actions. See `.tmp/selective/MuFlow-comparison.png`. For the paused white clip at 390 px in Chromium, sampling the play glyph center and its immediate backing at the same coordinates before and after gave about 1.07 and 5.51 contrast. The primary route action and current episode retained 12.40 contrast. These measurements apply only to the sampled pixels.
+- `npm.cmd run sync:mobile:android` verified 276 assets. An initial Gradle log path was relative to the wrong directory and the previous APK failed the Web asset check. Rerunning from the repository root with JDK 21 and `.\android\gradlew.bat -p android --offline :app:assembleDebug` succeeded. APK v2 verification and `node scripts/mobile-bundle.mjs verify-apk android/app/build/outputs/apk/debug/app-debug.apk` passed for all 277 packaged entries. No device was connected or operated. Next, with explicit authorization, review the local APK on Android with a bright paused video, long series and both route add states. Navigation performance remains separate.
+
+## Android on-device Liquid Glass acceptance, 2026-12-28
+
+- Installed the authorized latest local debug build with `adb install -r` after `apksigner verify --verbose` passed APK v2 and `node scripts/mobile-bundle.mjs verify-apk android/app/build/outputs/apk/debug/app-debug.apk` verified 277 entries. The installed SHA-256 matched the local APK before and after inspection. Version 1.2.16 / 16 and the original first-install timestamp stayed unchanged.
+- On Android 15, checked Home and rankings, Channel and horizontal filters, Library, Settings, switch feedback, menus, both search modes, actor detail, route management and the player. Secondary actions had painted highlights and inset rims. Android native long press confirmed the mint back-button state. The regular and DRPY add forms kept distinct disabled and enabled actions. Neither address was submitted.
+- For privacy, used temporary storage and media responses at the network and bridge boundaries in the installed WebView for the playback, search, library and batch cases. The actual renderer and player decoded a silent white clip. Checked the favorite state, line and speed menus, danmu settings, a numbered strip and the opaque full picker. Missing episode 421 disabled playback. Jumping to 309 succeeded and the selection survived returning from actor details and entering and exiting landscape fullscreen. Sampled contrast was 5.45 to 1 for the central play glyph, 12.40 to 1 for the current episode and enabled primary actions, and 8.47 to 1 for disabled add and jump actions.
+- See [Android navigation performance](ANDROID_NAV_PERF.md) for the four warmed loops without recording, the two separately instrumented traversals and the limitations of the historical comparison. Page visibility and lens placement passed. Home and Channel still reached 165.3 and 113.5 ms between rAF callbacks. Investigate first-visible raster work next.
+- Local evidence is in `.tmp/accept-1228/MuFlow-review.html` (37 screenshots and embedded video) and `.tmp/accept-1228/MuFlow-Android.mp4`. The separate recording used empty in-memory personal data. The final recording decoded and played successfully. The report passed local Chromium layout and image checks at 320, 393, 820 and 1360 px. Cold restart confirmed normal Home, no fixture, no playback and the saved Liquid Glass preference on. Temporary device recordings and ADB forwards were removed. No production code, WebView or display setting changed.
+
+## Android navigation performance follow-up, 2026-12-28
+
+- Repeated the installed Android build with native ADB taps at the device's unchanged 60 Hz rate. The candidate retained the previous Home or Channel surface as an offscreen laid-out page during direct browse-tab switches. The preceding package and candidate package were measured with the same warmed route harness.
+- The candidate did not produce a stable gain. In the full-route blocks, Home median maximum gaps were 165.6 ms before and 166.6 ms with the candidate. Channel medians were 114.9 ms before and 132.1 ms with the candidate. In separate Home and Channel blocks, Home changed from 99.0 to 38.4 ms in one block and from 132.2 to 115.2 ms in another, while Channel changed from 41.2 to 58.1 ms and from 97.4 to 126.8 ms. The mixed results are within the observed run spread, and the retained surface has a higher memory and raster cost. The candidate was removed from `src/renderer/App.tsx` and `src/renderer/styles/mobile.css`.
+- The final source still retains the bounded mobile tab cache, React page identity on warm revisits, inert hidden tabs, hidden-page `PageScroll` guards, scroll restoration, channel-indicator read batching and all current Liquid Glass materials. Hidden cached pages return to `display: none` and remain outside layout and focus.
+- After the removal, `npm.cmd run typecheck`, `npm.cmd run build:mobile`, the focused navigation selection in `e2e/mobile.spec.ts` with 14 Chromium/WebKit passes, `npm.cmd run sync:mobile:android`, offline Android `:app:assembleDebug`, APK v2 verification and `node scripts/mobile-bundle.mjs verify-apk android/app/build/outputs/apk/debug/app-debug.apk` passed. The APK contained 277 verified Web entries.
+- The final APK was installed in place with `adb install -r`. It is version 1.2.16 / code 16. `firstInstallTime` remains 2026-12-24 11:55:15. The device remains on Android System WebView 131.0.6778.260 and 60 Hz. The saved Liquid Glass preference remained enabled. The dock computed to `rgba(20, 23, 30, 0.78)` with `backdrop-filter: none`.
+- The final three-cycle full-route sample is `.tmp/revisit/finalNav.json`. Route median maximum gaps were Home 133.3 ms, Channel 29.0 ms, Library 49.4 ms and Settings 49.6 ms. Route maxima were 181.5, 33.3, 65.9 and 65.9 ms. The separate Home and Channel sample is `.tmp/revisit/finalPair.json`. Its medians were Home 164.9 ms and Channel 33.4 ms, with Home reaching 181.4 ms. These short samples show that Channel was quiet in this run while Home retained a long tail. They do not establish a fixed or dropped-frame-free navigation path.
+- No Android System WebView update, refresh-rate change, thermal override, app-data reset, signing, publication or Git push was performed. The next investigation is a narrow Home first-visible raster or GPU trace after device rest. Keep new material and layer changes diagnostic until repeated measurements show a visible-preserving gain.
+
+## Home raster follow-up, 2026-12-28
+
+- Continued from the retained-surface reversion without changing production code. The phone stayed at 60 Hz and current HAL CPU and GPU readings were cool at about 24 C. Cached thermal readings remain internally inconsistent.
+- Four warmed Channel to Home runs reached 103.4, 132.1, 132.3 and 132.1 ms maximum rAF gaps. Gfxinfo reported two janky frames in every run and zero slow bitmap uploads. Three short traces reached 116.1, 99.2 and 132.1 ms and showed GPU command spans of about 74, 139 and 169 ms. The trace recorded 67 Home `PaintImage` records, including images below the first viewport, but it did not prove a unique image or CSS owner.
+- Interleaved runtime A/B tests for Home section `content-visibility`, hero slide `content-visibility` and removal of hero track `will-change` did not produce a stable visible-preserving gain. All overrides were removed. No APK was rebuilt or installed in this continuation.
+- The current source remains the conservative version with bounded tab caching, inert hidden pages, scroll restoration, batched channel indicator reads and the existing Liquid Glass materials. The navigation issue is still open. See `docs/muflow/ANDROID_NAV_PERF.md` for the detailed numbers and scratch evidence paths.
+
+### Next session
+
+Do not repeat the three rejected Home CSS candidates. Keep the current source and APK. Continue only with a new trace attribution method or an explicitly authorized official Android System WebView update. Do not claim the navigation is fixed or dropped-frame-free.
+
+## SurfaceFlinger producer attribution follow-up, 2026-12-28
+
+- Captured eight warmed interleaved Home and Channel navigation samples with local Perfetto frame and frame-timeline data paired with the in-page rAF sampler. The installed APK, app data, 60 Hz display mode and WebView 131.0.6778.260 stayed unchanged.
+- Home page maximum rAF gaps were 165.1, 198.5, 160.1 and 198.4 ms, with main MuFlow surface `QUEUE` maximum gaps of 84.8, 111.2, 59.7 and 116.2 ms. Their medians were 181.8 and 98.0 ms.
+- Channel page maximum rAF gaps were 115.6, 115.6, 100.0 and 99.3 ms, with main surface `QUEUE` maximum gaps of 27.4, 23.3, 150.9 and 24.7 ms. Their medians were 107.8 and 26.0 ms. The 150.9 ms Channel queue interval is an outlier, so the route distinction is incomplete.
+- The SurfaceFlinger main layer, app `Choreographer`, `WebViewFunctor::drawGl` and missed-frame markers show that some long frames reach the Android WebView producer and surface queue. They do not assign the cost to one image or CSS owner. No source optimization was retained.
+- Temporary device files and the ADB forward were removed. The app was returned to Home. No build, installation, WebView update, app-data reset, display change or thermal override occurred during this continuation.
+
+### Next action
+
+Keep the current source and APK. Avoid more speculative material, layer or content-visibility changes. Continue only with a lower-overhead WebView compositor attribution trace or an explicitly authorized official WebView update. The Android navigation issue remains unresolved and no zero-drop-frame claim is warranted.
+
+## Android Home caption raster and return timing, 2026-12-28
+
+- The current installed debug APK is 1.2.16 / 16, SHA-256 prefix `DA84497A64E0`. Replaced the preceding `13D584DD23F3` package in place. The first-install timestamp stayed unchanged. WebView 131.0.6778.260 and 60 Hz were preserved. The final phone check showed normal Home, Liquid Glass enabled, no diagnostic override and no remaining capture files or forwards.
+- Matched transient WebView content layers to raster tasks and decoder flushes during the first MuFlow buffer production interval. The animated Home caption took 23.1‚Äì43.8 ms in the original four traces and 1.1‚Äì1.7 ms in the final four. The Android phone rule for `.m-hero__caption` in `src/renderer/styles/mobile.css` keeps the contact shadow and tightens the far shadow. The same file explicitly pauses the cached Home carousel timer while hidden. No dock, page-cache or scroll changes.
+- Extended the mobile carousel case in `e2e/mobile.spec.ts` for the Android and iOS shadow styles, direction animation and timer restart. The old Android bundle failed the shadow check. The first rebuild exposed the existing hidden-timer failure. Final typecheck, mobile build, 25 focused Chromium/WebKit tests (one platform skip), sync of 276 assets, offline debug assembly, APK v2 and all 277 packaged entries passed. See `.tmp/nav-perf/MuFlow-caption.png` for the fixture comparison.
+- On the installed package, temporarily restoring the old shadow in six interleaved cycles per condition gave median maximum frame gaps of 99.0 ‚Üí 66.0 ms from Channel to Home and 132.7 ‚Üí 82.5 ms from Settings to Home. Home ‚Üí Channel regressed from 37.2 to 66.3 ms. A second four-tab run confirmed the direction of both effects. Home still reached 166.7 ms. See [the measurement ledger](ANDROID_NAV_PERF.md) for the control runs and the conflicting Android jank counts.
+
+### Next action
+
+Keep the caption change and check Home ‚Üí Channel first-buffer stalls against the dock label and background layers. Use the matched trace technique and verify any candidate in both directions and the four-tab cycle. Preserve the lens, tint, scroll restoration, swipe behavior and the user's decision to keep the current WebView. The navigation issue remains open.
+
+## Android bottom navigation, direct gradients and stable shadows, 2026-12-28
+
+The authorized phone now runs MuFlow 1.2.16 / 16 debug, SHA-256 prefix `347E2F6945DB`. It replaced the intermediate direct-gradient package `F923C9F19208` in place. Both builds retained app data and first-install time. The final hash matched the local APK. System WebView 131.0.6778.260, 60 Hz and thermal settings are unchanged. Finished on Home with the original scroll offset and Liquid Glass enabled. No temporary override, capture file from the probes or ADB forward remains.
+
+- In `src/renderer/styles/liquid-glass.css` the Android dock and lens use the same gradient stops as their shared tokens, declared directly to avoid rerasterizing both on a tab change. Removed the two Settings-only box shadows that resized the layers. Settings now uses the normal deeper dock and lens shadows. Kept its lighter icon and text styling, 78% tint, motion, press response and opt-out.
+- In `e2e/mobile.spec.ts` the two new cases check gradient equivalence, resistance to token changes, lens alignment, stable shadow geometry and the lighter Settings icon treatment. Both cases failed as expected on their respective old bundles. Final typecheck, mobile build, 31 focused Chromium/WebKit checks with one platform skip, fixture comparison at widths 320 and 393, Android sync (276 assets), JDK 21 offline debug assembly, v2 verification and 277 packaged entries passed. A native swipe moved the Channel filter by 266.2 CSS px. Home preserved its 500 px scroll position. All four tabs had one visible page, inert hidden pages and a centered lens.
+- In six warmed native-tap circuits per condition on the final APK, temporarily restoring the previous variable gradients and Settings shadows produced a p90 of 116.7 ms for the per-switch maximum rAF gaps. The installed styling measured 66.5 ms. The single largest gap fell from 132.1 to 98.3 ms and Android jank from 62/368 to 56/392 frames. Median Android p90 for Library ‚Üí Settings rose from 71 to 83 ms. The Home return still had nine intervals over 50 ms. Controlled measurements show partial improvement. Smooth navigation remains open.
+- In separate traces the first three buffers arrived earlier on Home, Channel and Library. In all four Channel samples and two Home samples, the second buffer took much longer to produce than the first. These traces cannot tell whether the first frame showed the destination. See [the measurement ledger](ANDROID_NAV_PERF.md) for the controls, adverse results and reproducible local analyses. No broad visual simplification, permanent item layers, remote tracking, release action or shared runtime change was introduced.
+
+### Next action
+
+Read the latest section of `HANDOFF.md` at the top. Attribute the first two production windows separately with low-overhead tracing and verify whether the destination itself is visible in the first frame. Check Library ‚Üí Settings p90 with a warmed same-condition control. Keep the current build until there is a measured improvement that preserves appearance and behavior.
+
+## Android Settings fade, 2026-12-28
+
+- The current Android debug build is MuFlow 1.2.16 / 16, SHA-256 prefix `474EFAFC0C28`. Installed in place over `347E2F6945DB` on the authorized phone. The package hash matched, first-install time stayed unchanged and app data was preserved. WebView 131.0.6778.260, 60 Hz and thermal settings were unchanged.
+- In `src/renderer/styles/mobile.css` the active Android phone Settings page keeps its opacity layer hint during and after the existing 180 ms fade. Hidden and reduced-motion pages have no hint. In `e2e/mobile.spec.ts` the incoming-page regression checks all three states. Both engines caught the previous behavior. Typecheck, mobile build, focused Chromium/WebKit (37 passed, one platform skip), eight pixel-identical Settings fixture comparisons, sync of 276 Android assets, JDK 21 offline debug assembly, v2 verification and 277 packaged entries passed. The phone passed a 266.2 px horizontal filter swipe, 500 px Home scroll restoration, carousel resumption, lens alignment and hidden-page checks.
+- In matched traces after installing, Settings had five early viewport flushes in either condition. The second batch of five flushes (27.7 ms median combined) disappeared in all four installed samples. Temporarily restoring the old CSS in six warmed native-tap circuits per condition gave 77 vs 63 ms median Android p90 on Library ‚Üí Settings and 14/90 vs 9/91 janky frames there. Across the circuit Android counted 71/385 vs 53/395 janky frames. The p90 of maximum rAF gaps stayed 66.1 ms and the Home peak rose from 66.7 to 81.9 ms. The separate Settings ‚Üí Library p90 regression was sensitive to the order of the comparison. See [the measurement ledger](ANDROID_NAV_PERF.md) for the reverse order, first presentation limits and rejected trials.
+- Some first presentations precede destination raster work. On the previous APK, matching the first two production windows and later frames to new content layers showed shared image creation overlapping a median 79.8 ms on Home and 38.0 ms on Channel. The first eligible buffer is a timing bound. It cannot certify which pixels were displayed. Smooth navigation remains open.
+
+### Next action
+
+Read the current section at the top of `HANDOFF.md`. Compare the first eligible Home buffer after Channel vs Settings under the same conditions. In two final Channel ‚Üí Home samples, production was short with no shared image creation overlap, but presentation still took about 142 ms from click. Split queue-to-presentation from production before another change. Both the Home stacking and caption layer trials have been discarded. The phone is on normal Home at zero scroll with Liquid Glass on, the timer running, the lens centered and no probe or forward left behind. Keep the current WebView and all user data.
+
+## Android navigation, scheduling and cached tab indicators, 2026-12-28
+
+- Local debug 1.2.16 / 16 APK `F0F4CCB35631` includes two corrections. `PagedGrid` in `src/renderer/pages.tsx` exposes loading status only during pagination. `Tabs` in `src/renderer/components.tsx` skips hidden geometry reads and preserves the selected indicator position. On the installed original, hiding Library reset the measured width from 40 px to zero. Holding that width in a temporary trial removed a transient layer on both returns. This did not measurably improve overall navigation. No fixed width or performance override shipped in the local build.
+- Regressions in `e2e/mobile.spec.ts` failed on the preceding bundles in Chromium and WebKit. Typecheck, mobile build, 43 focused checks with one WebKit platform skip, Android asset sync (276), offline JDK 21 debug assembly, v2 signature and 277 packaged assets passed. Five checks against the extracted APK Web assets passed twice per engine (20/20). The actual new APK has not been installed.
+- The authorized phone stays on `474EFAFC0C28` with WebView 131.0.6778.260 and 60 Hz. Use `.tmp/nav-perf/installed-pre.ps1` for that hash. The new-build sentinel check correctly failed on the old phone package. The original build's four-tab review then passed a 265.5 px filter swipe, 500 px scroll restoration, single visible page, hidden inert pages and centered lens. Home was restored to zero scroll with the carousel running, glass on, no temporary overrides, forwards or matching traces.
+- The matched Android scheduling and WebView evidence is in [the navigation ledger](ANDROID_NAV_PERF.md). On four warmed circuits the longest Home WebView draw took a median 128.7 ms with only 1.9 ms of RenderThread CPU. The GPU thread woke RenderThread after its longest sleep in all 16 selected draws. The combined traces locate substantial waits inside shared image creation and separate CPU-heavy raster outliers. Two independent Home ‚Üí Channel blocks show longer sleeps after dock item flushes for equal-sized images. This association does not establish a cause. Discarded the repeated caption, grouped Library entrance and play-button shadow changes. The final untraced rAF control still peaked at 82.3 ms on Home.
+
+### Next action
+
+Read the top of `HANDOFF.md`. In trace `1798462299071` the two slowest Settings ‚Üí Home returns already took 94.9 and 88.4 ms from the active-page mark to the first raster task. The other two took 25.5 and 25.1 ms. Separate renderer scheduling from rendering work during this interval. Keep the current materials and device baseline until a targeted improvement repeats across both directions and full circuits. Frame pacing remains open.
+
+## Android Home layout and carousel, 2026-12-28
+
+The preceding scheduling investigation and the interrupted timer comparison are complete. See [the navigation ledger](ANDROID_NAV_PERF.md) for the two controlled timer tests and the full 16-circuit block.
+
+- On Android phones with native inert support, `AppContent` and `mobile.css` keep only Home laid out while hidden. The wrapper is transparent, inert and inaccessible, and keeps the browse header inset. The extra retained layout can use more memory. The temporary display-none control vs the installed layout on C2A11DBFD9FC gave 82.6 vs 66.0 ms p90 of per-switch maximum rAF gaps, but the peak rose to 122.7 ms. The separate Settings selector change has no demonstrated speedup. Both the Library indicator and idle pagination status corrections reached the phone with this package.
+- In FCE446D15CAD, `mobile.css` cancels the hidden Home carousel clock. The same slide gets its full seven seconds on return, which can keep it selected longer during rapid switching. `openPhoneCarousel` in `e2e/mobile.spec.ts` covers this alongside swipe and reduced motion. Typecheck, mobile build, focused tests (45 passed, one platform skip), Android sync and debug assembly, v2 verification, all 277 Web entries and 36/36 checks of the extracted bundle passed. The in-place install preserved the original installation time. The phone passed a natural advance at about seven seconds, a 266.2 CSS px filter swipe and 500 px scroll restoration.
+- In each near-expiry comparison all eight old returns advanced early and none of the eight fresh intervals did. The second block used no added rAF callbacks. Median longest native span in the later window fell from 60.9 to 39.8 ms. The normal four-tab block measured 90/507 vs 90/522 Android janky frames, excluding one previous-timer Home sample with invalid timestamps. There were five rAF gaps over 50 ms in each condition. This fixes early autoplay, with no general frame pacing claim.
+
+## Android phone dock release, 2026-12-28
+
+- Installed MuFlow 1.2.16 / 16 debug `3D08F64346CF` over FCE446D15CAD on the authorized phone. The local and installed hashes match. First installation, WebView 131.0.6778.260 and 60 Hz stayed unchanged. Final checks confirmed Home at scroll zero, normal carousel and lens, glass on at 78%, no temporary override or ADB forward.
+- Android WebView held the dock's active scale after the click. In `src/renderer/App.tsx`, `BottomNav` records the touched link on pointerdown and handles a matching click when normal motion and the blur-tier glass theme are enabled. `src/renderer/styles/liquid-glass.css` starts the original 110 ms scale return with the click. Canceled touches and keyboard activation do not start this animation. Kept the native link, lens and press scale.
+- The test in `e2e/mobile.spec.ts` failed on both engines before the fix. Typecheck, mobile build and 47 focused Chromium/WebKit checks passed with one platform skip. Android sync (276), JDK 21 offline debug assembly, v2 verification and all 277 packaged entries passed. Extracted APK checks passed 40/40, repeated after adding the explicit opt-out assertion. Device review verified all four pages, a 274.5 px horizontal swipe, 500 px scroll restoration, fade, hidden pages, idle pagination, lens and natural carousel advance.
+- Across four warmed same-APK comparisons (60 switches per condition), median pointerup to release completion fell from 305.3 to 172.6 ms. The release finished before the lens on 60/60 installed switches vs 2/60 with previous styles. These are event times, not presentation times. The tapped full circuit gave Android jank of 40/264 vs 32/258 with p90 of maximum rAF gaps of 66.7 vs 77.4 ms. The paired route test still reached 153.8 ms entering Channel. A separate repeat showed longer Channel ? Home gaps. See [the ledger](ANDROID_NAV_PERF.md) for the trials, adverse results and exact commands. General smoothness remains open.
+
+### Next action
+
+Follow the current section at the top of `HANDOFF.md`. Distinguish long issue-to-submit work from the later GPU completion wait on the first two Home frames. Compare Channel and Settings origins on the installed build and verify the Library ? Settings regression. Keep the current press behavior, slide interval, device settings and data.
+
 ## Android phone outgoing dock color, 2026-12-29
 
 - Installed MuFlow 1.2.16 / 16 debug `B3B0B2513CFA` in place over 3D08F64346CF. Local and installed hashes match. First installation, 60 Hz and WebView 131.0.6778.260 are unchanged. Use `.tmp/nav-perf/color-pre.ps1` before each authorized phone test. Older preflights check superseded packages.

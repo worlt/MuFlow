@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -550,6 +550,13 @@ test('mobile continue-watching cards open inline and auto-play without fullscree
   const card = page.locator(`[data-id="${work}"] .card__link`)
   await expect(card).toBeVisible()
   await expect(card).toHaveAttribute('href', `#/detail/${work}`)
+  const play = page.locator(`[data-id="${work}"] .card__play--center`)
+  await expectMediaGlass(play)
+  await expectMediaGlass(page.locator(`[data-id="${work}"] .card__remove .icon`))
+  expect(await play.evaluate(node => {
+    const style = getComputedStyle(node)
+    return style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter') || 'none'
+  })).toBe('none')
   await card.tap()
 
   await expect(page.locator('.mobile-watch')).toBeVisible()
@@ -586,6 +593,67 @@ test('mobile loading stays animated while the player waits for media', async ({ 
   } finally { held.open() }
 })
 
+async function expectFlatSurface(element: Locator) {
+  await expect(element).toHaveCSS('background-image', 'none')
+  await expect(element).toHaveCSS('box-shadow', 'none')
+}
+
+async function expectMediaGlass(element: Locator) {
+  await expect(element).toHaveCSS('background-image', /gradient\(/)
+  await expect(element).toHaveCSS('background-color', 'rgba(10, 14, 22, 0.66)')
+}
+
+async function expectInsetGlass(element: Locator) {
+  await expect(element).toHaveCSS('background-image', /gradient\(/)
+  await expect(element).toHaveCSS('box-shadow', /inset/)
+  await expect(element).toHaveCSS('backdrop-filter', 'none')
+}
+
+// Check both sides of the contrast pair. The old glass rule kept the dark ink
+// but replaced the mint fill with a nearly transparent gradient.
+async function expectMintAction(element: Locator) {
+  await expectFlatSurface(element)
+  await expect(element).toHaveCSS('background-color', 'rgb(122, 225, 177)')
+  await expect(element).toHaveCSS('color', 'rgb(9, 11, 16)')
+  await expect(element).toHaveCSS('opacity', '1')
+}
+
+test('titled episodes keep the number and title readable in the preview, sheet and tablet list', async ({ page, browserName }) => {
+  const { sources } = await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android')
+  sources.splice(1)
+  await page.route(origin + '/__panda/fetch', route => {
+    const url = new URL(route.request().postDataJSON().url)
+    if (url.pathname.endsWith('/1001')) return route.fulfill({ json: {
+      id: '1001', title: '回归影片', type: 'tv', year: '2023', episodes_count: 2,
+    } })
+    if (url.hostname !== 'a.fixture.example.org') return route.fallback()
+    return route.fulfill({ json: { list: [{
+      vod_id: '10', vod_name: '回归影片', type_name: '电视剧', vod_year: '2023', vod_play_from: 'fixture',
+      vod_play_url: '海岸的清晨$https://media.fixture.example.org/a.mp4#山间的夜晚$https://media.fixture.example.org/b.mp4',
+    }] } })
+  })
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto(origin + '/#/detail/' + work)
+  const checkCurrent = async (scope: string) => {
+    const current = page.locator(scope + ' .eplist__item[data-current]')
+    await expect(current.locator('.eplist__title')).toHaveText('海岸的清晨')
+    await expectMintAction(current)
+    await expect(current.locator('.eplist__num')).toHaveCSS('color', 'rgb(9, 11, 16)')
+    await expect(current.locator('.eplist__title')).toHaveCSS('color', 'rgb(9, 11, 16)')
+  }
+  await checkCurrent('.episode-strip')
+  const all = page.getByRole('button', { name: extra.allEpisodes })
+  await expectInsetGlass(all)
+  await expect(all).toHaveCSS('color', 'rgb(193, 255, 225)')
+  await expect(all).toBeInViewport({ ratio: 1 })
+  expect((await all.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await all.tap()
+  await checkCurrent('.episode-sheet')
+  await page.locator('.episode-sheet .icon-btn').tap()
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await checkCurrent('.watch-eps .eplist--cols')
+})
+
 for (const legacy of [false, true]) test(`long mobile series keep the current episode in view and support swiping, jumping and the fullscreen picker${legacy ? ' without WeakRef' : ''}`, async ({ page, browserName }) => {
   test.skip(legacy && browserName !== 'chromium', 'Android WebView')
   test.setTimeout(45_000)
@@ -617,6 +685,13 @@ for (const legacy of [false, true]) test(`long mobile series keep the current ep
   await expect(strip.locator('[data-current]')).toHaveText('308')
   await expect(strip.locator('[data-current]')).toBeInViewport({ ratio: 1 })
   await expect(strip.locator('.ep')).toHaveCount(50)
+  await expectFlatSurface(page.locator('.mobile-watch__info'))
+  await expectFlatSurface(page.locator('.review-status > .setrow'))
+  await expectFlatSurface(strip)
+  await expect(strip).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expectMintAction(strip.locator('[data-current]'))
+  await expectFlatSurface(strip.getByRole('link', { name: '第309集' }))
+  await expect(strip.getByRole('link', { name: '第309集' })).toHaveCSS('color', 'rgb(246, 247, 250)')
   if (browserName === 'chromium') {
     const box = (await strip.boundingBox())!
     const left = { x: 36, y: box.y + box.height / 2 }
@@ -634,6 +709,7 @@ for (const legacy of [false, true]) test(`long mobile series keep the current ep
   const video = page.locator('video')
   const heading = page.locator('.player__ep')
   await expect(heading).toHaveText('第309集')
+  await expect(heading).toHaveCSS('color', 'rgba(246, 247, 250, 0.92)')
   await expect.poll(() => video.evaluate((node: HTMLVideoElement) => node.readyState), { timeout: 15000 }).toBeGreaterThanOrEqual(2)
   // The short clip preloads 310 immediately. Verify the cached sources actually
   // start in both directions, including the player's own first-frame verdict.
@@ -653,13 +729,22 @@ for (const legacy of [false, true]) test(`long mobile series keep the current ep
   await page.getByRole('button', { name: extra.allEpisodes }).tap()
   await expect(sheet.getByRole('tab', { selected: true })).toHaveText('301-350')
   await expect(sheet.locator('.ep')).toHaveCount(50)
+  await expect(sheet).toHaveCSS('background-color', 'rgb(19, 23, 32)')
+  await expectFlatSurface(sheet.locator('.episode-picker__body'))
+  await expectInsetGlass(sheet.getByRole('tab', { selected: true }))
+  await expectFlatSurface(sheet.getByRole('tab', { selected: false }).first())
+  await expectInsetGlass(sheet.getByRole('button', { name: '跳集' }))
+  await expectMintAction(sheet.locator('[data-current]'))
   await expect(sheet.locator('[data-current]')).toBeInViewport({ ratio: 1 })
   const picture = (await video.boundingBox())!
   await expect.poll(async () => (await sheet.boundingBox())!.y).toBeCloseTo(picture.y + picture.height, 0)
   await sheet.getByRole('tab', { name: '401-450' }).tap()
+  await expectInsetGlass(sheet.getByRole('tab', { name: '401-450' }))
+  await expectFlatSurface(sheet.getByRole('tab', { name: '301-350' }))
   await expect(sheet.locator('.ep')).toHaveCount(49)
   await expect(heading).toHaveText('第309集')
   await sheet.getByRole('button', { name: '跳集' }).tap()
+  await expect(sheet.getByRole('button', { name: '取消' })).toHaveCSS('color', 'rgb(193, 255, 225)')
   const input = sheet.getByRole('textbox')
   const play = sheet.getByRole('button', { name: '播放' })
   for (const invalid of ['0', '874', '3.5', '421']) {
@@ -668,6 +753,7 @@ for (const legacy of [false, true]) test(`long mobile series keep the current ep
     await expect(sheet.getByRole('status')).toBeVisible()
   }
   await input.fill('873')
+  await expectMintAction(play)
   await play.tap()
   await expect(sheet).toBeHidden()
   await expect(heading).toHaveText('第873集')
@@ -679,6 +765,7 @@ for (const legacy of [false, true]) test(`long mobile series keep the current ep
   const drawer = page.locator('.player__panel')
   await expect(drawer.getByRole('tab', { selected: true })).toHaveText('851-873')
   await expect(drawer.locator('.ep')).toHaveCount(23)
+  await expectMintAction(drawer.locator('[data-current]'))
   await expect(drawer.locator('[data-current]')).toBeInViewport({ ratio: 0.99 })
   await drawer.getByRole('tab', { name: '351-400' }).tap()
   await drawer.getByRole('link', { name: '第400集' }).tap()
@@ -1158,12 +1245,15 @@ test('mobile route picker opens from the right and scrolls through every line', 
   await page.route(`${host.origin}/__panda/seg/test-token?*`, route => route.continue())
 
   await openInlinePlayer(page, host.origin)
+  await expectMediaGlass(page.locator('.player__bigplay'))
   const video = page.locator('video.player__video')
   await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState), { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
 
   await page.getByRole('button', { name: extra.line, exact: true }).tap()
   const sheet = page.locator('.line-sheet')
   await expect(sheet).toBeVisible()
+  await expect(sheet).toHaveCSS('background-image', /gradient\(/)
+  await expect(sheet).toHaveCSS('background-color', browserName === 'chromium' ? 'rgb(19, 23, 32)' : 'rgba(19, 23, 32, 0.94)')
   expect(await sheet.evaluate(element => Boolean(element.closest('.app')))).toBe(true)
 
   const geometry = await playerBox(page, '.line-sheet')
@@ -1444,6 +1534,7 @@ test('a narrow phone keeps the reduced-motion source warning on one line and out
   const notice = page.locator('.player__source-notice-pill')
   await expect(notice).toBeVisible({ timeout: 15_000 })
   await expect(notice).toHaveText(extra.compactSourceAdNotice)
+  await expect(notice).toHaveCSS('background-color', 'rgba(20, 23, 30, 0.95)')
   const bounds = (await notice.boundingBox())!
   expect(bounds.x).toBeGreaterThanOrEqual(0)
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(320)
@@ -1814,13 +1905,228 @@ const openSettings = async (page: Page) => {
   await expectSettingsReady(page)
 }
 
+test('liquid glass reaches page controls and toggles without resizing them', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android')
+  await page.goto(origin + '/#/settings')
+  const root = page.locator('html')
+  const toggle = page.getByRole('switch', { name: extra.liquidGlass })
+  const dockLens = page.locator('.bottom-nav__lens')
+  const secondaryButton = page.locator('.settings__body .btn--sm:not(.btn--primary)').first()
+  await expect(dockLens).toHaveCount(1)
+  const controls = page.locator('.settings__body').locator('.setgroup, .select, .btn--sm, .switch, .switch__thumb')
+  const sizes = () => controls.evaluateAll(nodes => nodes.map(node => [node.clientWidth, node.clientHeight]))
+  const matchesDockLens = () => toggle.evaluate(node => {
+    const dock = document.querySelector('.bottom-nav__lens')!
+    const track = getComputedStyle(node)
+    const thumb = getComputedStyle(node.querySelector('.switch__thumb')!)
+    const lens = getComputedStyle(dock)
+    return track.backgroundImage === lens.backgroundImage
+      && track.boxShadow === lens.boxShadow
+      && thumb.backgroundImage === lens.backgroundImage
+      && thumb.boxShadow === lens.boxShadow
+  })
+  const reflections = () => controls.evaluateAll(nodes => nodes.every(node => {
+    const style = getComputedStyle(node)
+    const separateLight = node.matches('.app[data-platform="android"][data-form-factor="phone"] .setgroup')
+    const light = separateLight ? getComputedStyle(node, '::before') : style
+    return light.backgroundImage.includes('gradient(') && light.opacity === '1' && style.boxShadow.includes('inset')
+  }))
+  await expect(toggle).toBeChecked()
+  await expect(root).toHaveAttribute('data-glass', 'blur')
+  // The async version label changes the height of the tablet About group.
+  await expect(page.locator('.settings__body .about__version')).toBeVisible()
+  // Read the compiled cascade. A components rule can lose to the ordinary pages layer.
+  await expect.poll(reflections).toBe(true)
+  await expect(toggle).toHaveCSS('backdrop-filter', 'none')
+  await expect(toggle.locator('.switch__thumb')).toHaveCSS('backdrop-filter', 'none')
+  await expect(toggle).toHaveCSS('background-color', 'rgba(122, 225, 177, 0.68)')
+  await expect(toggle).toHaveCSS('outline-style', 'solid')
+  await expect(toggle.locator('.switch__thumb')).toHaveCSS('background-color', 'rgba(248, 252, 255, 0.9)')
+  await expect(toggle.locator('.switch__thumb')).toHaveCSS('outline-style', 'solid')
+  await expectInsetGlass(secondaryButton)
+  if (browserName === 'webkit') expect(await matchesDockLens()).toBe(true)
+  else expect(await toggle.evaluate(node => getComputedStyle(node).boxShadow.includes('inset'))).toBe(true)
+  const original = await sizes()
+  await toggle.tap()
+  await expect(root).not.toHaveAttribute('data-liquid-glass', '')
+  await expect(page.locator('.settings__body .setgroup').first()).toHaveCSS('background-image', 'none')
+  await expect(toggle.locator('.switch__thumb')).toHaveCSS('background-image', 'none')
+  await expect(secondaryButton).toHaveCSS('background-image', 'none')
+  expect(await sizes()).toEqual(original)
+  const dockItem = page.locator('.bottom-nav__item').first()
+  const dockBox = (await dockItem.boundingBox())!
+  await dockItem.evaluate(element => element.addEventListener('click', event => event.preventDefault(), { once: true }))
+  await page.mouse.move(dockBox.x + dockBox.width / 2, dockBox.y + dockBox.height / 2)
+  await page.mouse.down()
+  await expect(dockItem).toHaveCSS('opacity', '1')
+  await page.mouse.up()
+  await toggle.tap()
+  await expect(root).toHaveAttribute('data-glass', 'blur')
+  await expect.poll(reflections).toBe(true)
+  await expectInsetGlass(secondaryButton)
+  if (browserName === 'webkit') expect(await matchesDockLens()).toBe(true)
+  else expect(await toggle.evaluate(node => getComputedStyle(node).boxShadow.includes('inset'))).toBe(true)
+  expect(await sizes()).toEqual(original)
+  if (browserName === 'chromium') {
+    await page.emulateMedia({ contrast: 'more' })
+    await expect(root).toHaveAttribute('data-glass', 'solid')
+    await expect(toggle).toHaveCSS('background-color', 'rgba(122, 225, 177, 0.68)')
+    await expect(toggle.locator('.switch__thumb')).toHaveCSS('background-color', 'rgba(248, 252, 255, 0.9)')
+    await expect(toggle.locator('.switch__thumb')).toHaveCSS('background-image', /linear-gradient\(/)
+    expect(await sizes()).toEqual(original)
+  }
+})
+
+test('liquid glass switch responds before storage finishes and recovers from a failed write', async ({ page }) => {
+  const { files, failures } = await mobileFixture(page, 'android')
+  const off = initialUserState()
+  off.settings.liquidGlass = false
+  files.set(primary, JSON.stringify(off))
+  await page.goto(origin + '/#/settings')
+  const toggle = page.getByRole('switch', { name: extra.liquidGlass })
+  const root = page.locator('html')
+  await expect(toggle).not.toBeChecked()
+  const held = gate()
+  await page.route('**/__panda/storage/user-state', async route => {
+    if (route.request().method() === 'PUT') await held.wait
+    await route.fallback()
+  })
+  failures.write = true
+  try {
+    await toggle.tap()
+    await expect(toggle).toBeChecked({ timeout: 1500 })
+    await expect(root).not.toHaveAttribute('data-liquid-glass', '')
+  } finally {
+    held.open()
+  }
+  await expect(page.getByText(extra.saveError, { exact: true })).toBeVisible()
+  await expect(toggle).not.toBeChecked()
+  await expect(root).not.toHaveAttribute('data-liquid-glass', '')
+  failures.write = false
+  await toggle.tap()
+  await expect(root).toHaveAttribute('data-liquid-glass', '')
+  await expect(toggle).toBeChecked()
+  expect(JSON.parse(files.get(primary)!).settings.liquidGlass).toBe(true)
+})
+
+test('Android liquid glass activation moves the thumb without repainting other control colors on every frame', async ({ page }) => {
+  const { files } = await mobileFixture(page, 'android')
+  const off = initialUserState()
+  off.settings.liquidGlass = false
+  files.set(primary, JSON.stringify(off))
+  await page.goto(origin + '/#/settings')
+  const toggle = page.getByRole('switch', { name: extra.liquidGlass })
+  await expect(toggle).not.toBeChecked()
+  const dock = page.locator('.bottom-nav__item').first()
+  const transitions = await toggle.evaluate(async el => {
+    if (!(el instanceof HTMLButtonElement)) throw new Error('Missing appearance switch')
+    const colors: string[] = []
+    const lights = new Set<string>()
+    const thumb = el.querySelector('.switch__thumb')!
+    let moved = false
+    let movingAtPaint = false
+    const observe = (event: TransitionEvent) => {
+      const target = event.target as HTMLElement
+      if (target === thumb && event.propertyName === 'transform') moved = true
+      if (event.propertyName === 'opacity' && event.pseudoElement === '::before') lights.add(target.classList[0])
+      if (!el.contains(target) && target.closest('.settings__body, .bottom-nav')
+          && ['background-color', 'color'].includes(event.propertyName)) colors.push(target.className)
+    }
+    document.addEventListener('transitionrun', observe)
+    await new Promise<void>(resolve => {
+      const observer = new MutationObserver(() => {
+        if (!document.documentElement.hasAttribute('data-liquid-glass')) return
+        movingAtPaint = thumb.getAnimations().some(animation => animation.playState === 'running')
+        observer.disconnect()
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      })
+      observer.observe(document.documentElement, { attributeFilter: ['data-liquid-glass'] })
+      el.click()
+    })
+    document.removeEventListener('transitionrun', observe)
+    return { colors, lights: [...lights].sort(), moved, movingAtPaint }
+  })
+  expect(transitions.colors).toEqual([])
+  expect(transitions.lights).toEqual(['app', 'setgroup'])
+  expect(transitions.moved).toBe(true)
+  expect(transitions.movingAtPaint).toBe(false)
+  await expect(dock).toHaveCSS('transition-property', /color/)
+  const lighting = () => page.locator('.app, .setgroup--appearance').evaluateAll(nodes =>
+    nodes.map(node => getComputedStyle(node, '::before').opacity))
+  await expect.poll(lighting).toEqual(['1', '1'])
+  await toggle.tap()
+  await expect.poll(lighting).toEqual(['0', '0'])
+  await expect(toggle).not.toBeChecked()
+})
+
+test('Android liquid glass keeps the last tap during a pending write and honors reduced motion', async ({ page }) => {
+  const { files, writes } = await mobileFixture(page, 'android')
+  const settings = initialUserState()
+  settings.settings.liquidGlass = false
+  files.set(primary, JSON.stringify(settings))
+  await page.goto(origin + '/#/settings')
+  const toggle = page.getByRole('switch', { name: extra.liquidGlass })
+  await expect(toggle).not.toBeChecked()
+  const held = gate()
+  await page.route('**/__panda/storage/user-state', async route => {
+    if (route.request().method() === 'PUT') await held.wait
+    await route.fallback()
+  })
+  try {
+    await toggle.tap()
+    await expect(toggle).toBeChecked()
+    await toggle.tap()
+    await expect(toggle).not.toBeChecked()
+  } finally {
+    held.open()
+  }
+  await expect.poll(() => writes.filter(key => key === primary).length).toBe(2)
+  expect(JSON.parse(files.get(primary)!).settings.liquidGlass).toBe(false)
+  await expect(page.locator('html')).not.toHaveAttribute('data-liquid-glass', '')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await toggle.tap()
+  await expect(page.locator('html')).toHaveAttribute('data-liquid-glass', '')
+  await expect(page.locator('html')).not.toHaveAttribute('data-glass-changing', '')
+  await expect(toggle).toBeChecked()
+  // motion.css clamps transitions to 0.01 ms. Engines serialize the seconds
+  // differently, including scientific notation.
+  const duration = await page.locator('.setgroup--appearance').evaluate(node =>
+    parseFloat(getComputedStyle(node, '::before').transitionDuration))
+  expect(duration).toBeLessThanOrEqual(0.00001)
+  await page.reload()
+  await expect(toggle).toBeChecked()
+  await expect(page.locator('html')).toHaveAttribute('data-glass', 'blur')
+})
+
+test('Android liquid glass finishes a saved change if Settings is hidden mid-slide', async ({ page }) => {
+  const { files } = await mobileFixture(page, 'android')
+  const settings = initialUserState()
+  settings.settings.liquidGlass = false
+  files.set(primary, JSON.stringify(settings))
+  await page.goto(origin + '/#/settings')
+  const toggle = page.getByRole('switch', { name: extra.liquidGlass })
+  await expect(toggle).not.toBeChecked()
+  // Give the navigation a deterministic opportunity to cancel the slide.
+  await page.addStyleTag({ content: '.setgroup--appearance .switch__thumb { transition-duration: 5s !important }' })
+  await toggle.tap()
+  await expect.poll(() => JSON.parse(files.get(primary)!).settings.liquidGlass).toBe(true)
+  await expect(page.locator('html')).not.toHaveAttribute('data-liquid-glass', '')
+  await page.locator('.bottom-nav a[href="#/me"]').tap()
+  await expect(page.locator('.app')).toHaveAttribute('data-active-tab', 'library')
+  await expect(page.locator('html')).toHaveAttribute('data-liquid-glass', '', { timeout: 2000 })
+  await expect(page.locator('html')).not.toHaveAttribute('data-glass-changing', '')
+  expect(await page.locator('.app').evaluate(node => getComputedStyle(node, '::before').content)).toBe('none')
+  await page.locator('.bottom-nav a[href="#/settings"]').tap()
+  await expect(toggle).toBeChecked()
+})
+
 test('focused settings controls and nested Back work on WebViews without WeakRef', async ({ page }) => {
   await mobileFixture(page, 'android')
   await page.setViewportSize({ width: 320, height: 685 })
   await page.addInitScript(() => { Reflect.deleteProperty(window, 'WeakRef') })
   await openSettings(page)
   const manage = page.getByRole('link', { name: extra.routeManageTitle, exact: true })
-  const manager = page.getByRole('main')
+  const manager = page.locator('main.route-page')
   const back = async () => expect(await page.evaluate(() => window.__pandaHandleBack?.())).toBe('handled')
   for (let i = 0; i < 2; i++) {
     // The settings link should regain focus when we return from the full page.
@@ -1830,7 +2136,7 @@ test('focused settings controls and nested Back work on WebViews without WeakRef
     await manager.getByRole('button', { name: extra.customRouteAddTitle, exact: true }).tap()
     await expect(page.locator('.route-settings__add')).toBeVisible()
     await back()
-    await expect(manager).toBeVisible()
+    await expect(manager).toHaveAttribute('data-view', 'list')
     await back()
     await expect(manager).toHaveCount(0)
     await expect(manage).toBeFocused()
@@ -2003,6 +2309,37 @@ test('mobile keeps imported HLS filtering independent of the default manifest', 
   expect(await manifest(importedKey)).toEqual(mixed)
 })
 
+test('route manager keeps add actions readable before and after entering a route', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android')
+  await page.goto(origin + '/#/settings/routes')
+  const add = page.locator('.route-page__footer .btn')
+  await expectMintAction(add)
+  await add.tap()
+  const form = page.locator('.route-settings__add')
+  const submit = form.locator('button[type=submit]:visible')
+  const selected = form.getByRole('tab', { selected: true })
+  await expectInsetGlass(selected)
+  await expectFlatSurface(form.getByRole('tab', { selected: false }).first())
+  await expectFlatSurface(form.locator('.tabs'))
+  await expect(submit).toBeDisabled()
+  await expect(submit).toHaveCSS('opacity', '1')
+  await expect(submit).toHaveCSS('background-color', 'rgb(37, 43, 56)')
+  await expect(submit).toHaveCSS('color', 'rgba(246, 247, 250, 0.77)')
+  await form.locator('textarea:visible').fill('https://custom.catalog.example.org/vod')
+  await expect(submit).toBeEnabled()
+  await expectMintAction(submit)
+  await page.setViewportSize({ width: 820, height: 1080 })
+  if (browserName === 'chromium') {
+    await page.emulateMedia({ contrast: 'more' })
+    await expect(page.locator('html')).toHaveAttribute('data-glass', 'solid')
+    await expectFlatSurface(selected)
+  }
+  await expectMintAction(submit)
+  await form.locator('textarea:visible').fill('')
+  await expect(submit).toBeDisabled()
+  await expect(submit).toHaveCSS('background-color', 'rgb(37, 43, 56)')
+})
+
 test('route manager opens as a full page and keeps controls clear of system bars across rotation', async ({ page, browserName }) => {
   await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android')
   await openSettings(page)
@@ -2015,6 +2352,8 @@ test('route manager opens as a full page and keeps controls clear of system bars
   await expect(page.locator('.settings, .bottom-nav, .topbar, .tablet-rail, [role=dialog]')).toHaveCount(0)
   const add = manager.getByRole('button', { name: extra.customRouteAddTitle })
   const back = manager.getByRole('button', { name: '返回' })
+  await expectInsetGlass(back)
+  await expectMintAction(add)
   await page.evaluate(() => {
     const style = document.documentElement.style
     style.setProperty('--android-sat', '28px')
@@ -2053,12 +2392,19 @@ test('route manager keeps the controls outside the scrolling sources and preserv
   const head = manager.locator('.route-sites__head')
   const batch = manager.getByRole('button', { name: extra.routeBatch, exact: true })
   await expect(list.locator('.route-site')).toHaveCount(30)
-  // The app's original glass preference stays on. Route panels have no extra effects.
+  // Keep the light on switches and leave repeated rows and their controls flat.
   await expect(page.locator('html')).toHaveAttribute('data-liquid-glass', '')
-  const panels = manager.locator('.route-sites__head, .route-site-frame, .route-filter input, .route-switch .switch')
+  const panels = manager.locator('.route-sites__head, .route-site-frame, .route-filter input')
+  await expect(panels).toHaveCount(3)
   expect(await panels.evaluateAll(nodes => nodes.every(node => {
     const style = getComputedStyle(node)
-    return style.backgroundImage === 'none' && (style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter') || 'none') === 'none'
+    const filter = style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter') || 'none'
+    return style.backgroundImage === 'none' && style.boxShadow === 'none' && filter === 'none'
+  }))).toBe(true)
+  expect(await manager.locator('.route-switch .switch').evaluateAll(nodes => nodes.every(node => {
+    const style = getComputedStyle(node)
+    return style.backgroundImage.includes('gradient(')
+      && (style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter') || 'none') === 'none'
   }))).toBe(true)
   for (const [width, height] of [[320, 568], [844, 390], [768, 1024], [1024, 768], [390, 844]]) {
     await page.setViewportSize({ width, height })
@@ -2100,6 +2446,47 @@ test('route manager keeps the controls outside the scrolling sources and preserv
   }
 })
 
+test('liquid glass preference applies to route management and restores its original materials', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android')
+  await openSettings(page)
+  const glassToggle = page.getByRole('switch', { name: extra.liquidGlass })
+  await expect(glassToggle).toBeChecked()
+  await page.goto(origin + '/#/settings/routes')
+  const manager = page.locator('main.route-page')
+  await expect(manager).toBeVisible()
+  const frame = manager.locator('.route-group, .route-site-frame').first()
+  const routeSwitch = manager.locator('.switch').first()
+  await expectFlatSurface(frame)
+  await expect(frame).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(routeSwitch).toHaveCSS('background-image', /gradient\(/)
+  await expect(routeSwitch.locator('.switch__thumb')).toHaveCSS('background-image', /gradient\(/)
+  const frameLayout = await frame.evaluate(el => {
+    const style = getComputedStyle(el)
+    return [style.width, style.minHeight, style.borderRadius, style.padding]
+  })
+  const switchSize = await routeSwitch.evaluate(el => [el.clientWidth, el.clientHeight])
+
+  await page.goto(origin + '/#/settings')
+  await glassToggle.tap()
+  await expect(page.locator('html')).not.toHaveAttribute('data-liquid-glass', '')
+  await page.goto(origin + '/#/settings/routes')
+  await expect(manager).toBeVisible()
+  await expect(manager.locator('.route-group, .route-site-frame').first()).toHaveCSS('background-image', 'none')
+  await expect(manager.locator('.switch').first()).toHaveCSS('background-image', 'none')
+  await expect(manager.locator('.switch .switch__thumb').first()).toHaveCSS('background-image', 'none')
+  expect(await manager.locator('.route-group, .route-site-frame').first().evaluate(el => {
+    const style = getComputedStyle(el)
+    return [style.width, style.minHeight, style.borderRadius, style.padding]
+  })).toEqual(frameLayout)
+  expect(await manager.locator('.switch').first().evaluate(el => [el.clientWidth, el.clientHeight])).toEqual(switchSize)
+  await manager.locator('.route-page__footer .btn').tap()
+  await expect(manager.getByRole('tab', { selected: true })).toHaveCSS('background-image', 'none')
+
+  await page.goto(origin + '/#/settings')
+  await glassToggle.tap()
+  await expect(page.locator('html')).toHaveAttribute('data-liquid-glass', '')
+})
+
 test('route manager filters manual tests and applies only the checked changes in one recoverable write', async ({ page, browserName }) => {
   const { failures, files, writes, sources } = await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android')
   failures.bundledManifest = true
@@ -2127,15 +2514,24 @@ test('route manager filters manual tests and applies only the checked changes in
   expect(probes).toHaveLength(8)
   expect(files.has('custom-routes')).toBe(false)
   await button(extra.routeFilterFailed).tap()
+  await expectInsetGlass(button(extra.routeFilterFailed))
+  await expectFlatSurface(button(extra.routeFilterAll))
+  await expectFlatSurface(manager.locator('.route-filters'))
   await expect(manager.locator('.route-site')).toHaveCount(2)
   await button(extra.routeBatch).tap()
   expect(await manager.locator('.route-settings__body').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   await expect(manager.getByRole('searchbox')).toHaveCount(0)
   await expect(manager.getByText('已选 0 / 2 个片源')).toBeVisible()
+  const tick = manager.locator('.route-site .route-tick').first()
+  await expect(tick).toHaveCSS('color', 'rgba(0, 0, 0, 0)')
   await button('全选这 2 个').tap()
   await expect(manager.getByRole('checkbox', { checked: true })).toHaveCount(2)
+  await expectMintAction(tick)
   await expect(button('开启 0 个')).toBeDisabled()
+  await expect(button('开启 0 个')).toHaveCSS('color', 'rgba(246, 247, 250, 0.63)')
+  await expect(button('开启 0 个')).toHaveCSS('opacity', '1')
   await expect(button('关闭 2 个')).toBeInViewport({ ratio: 1 })
+  await expect(button('关闭 2 个')).toHaveCSS('color', 'rgb(246, 247, 250)')
   await button(extra.routeUnpickAll).tap()
   await expect(manager.getByRole('checkbox', { checked: true })).toHaveCount(0)
   await button('全选这 2 个').tap()
@@ -2909,6 +3305,7 @@ test('route manager returns to the video after opening from a missing source', a
     return url.hostname === 'a.fixture.example.org' ? route.fulfill({ status: 503 }) : route.fallback()
   })
   await openInlinePlayer(page)
+  await expectMintAction(page.locator('.player__recovery .btn--primary'))
   await page.getByRole('button', { name: extra.sourceManage }).tap()
   await expect(page.getByRole('main', { name: extra.routeManageTitle })).toBeVisible()
   await page.getByRole('button', { name: '返回', exact: true }).tap()
@@ -3763,6 +4160,7 @@ test('a missing history entry can be removed and undone on a narrow phone', asyn
   expect(await page.locator('.scroll__viewport').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   await remove.click()
   await expect(page.locator('.card__title')).toHaveText('回归影片')
+  await expect(page.locator('.toast')).toHaveCSS('background-color', 'rgba(20, 23, 30, 0.95)')
   await page.getByRole('button', { name: '撤销' }).click()
   await expect(remove).toBeVisible()
   expect(JSON.parse(files.get(primary)!).history).toEqual([missing, available])
@@ -3778,6 +4176,40 @@ test('a missing favorite can be removed by ID and stays removed after reload', a
   await page.reload()
   await expect(main.getByText('还没有收藏')).toBeVisible()
   expect(JSON.parse(files.get(primary)!).favorites).toEqual([])
+})
+
+test('channel pagination exposes a loading status only while requesting the next page', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  const pending = gate()
+  const offsets: number[] = []
+  await page.route(origin + '/__panda/fetch', async route => {
+    const url = new URL((route.request().postDataJSON() as { url: string }).url)
+    if (!url.pathname.endsWith('/movie/recommend')) return route.fallback()
+    const start = Number(url.searchParams.get('start'))
+    offsets.push(start)
+    if (start) await pending.wait
+    const items = Array.from({ length: start ? 1 : 30 }, (_, i) => ({
+      id: String(5010 + start + i), title: '频道影片 ' + (start + i + 1), type: 'movie', year: 2023,
+    }))
+    return route.fulfill({ json: { items, count: 30, total: 31 } })
+  })
+  await page.goto(origin + '/#/channel/movie')
+  const channel = page.locator('.mobile-tab-page[data-tab="channel"]')
+  const cards = channel.locator('.grid--poster .card')
+  const status = channel.getByRole('status', { name: extra.loading })
+  const viewport = channel.locator('.scroll__viewport')
+  try {
+    await expect(cards).toHaveCount(30)
+    await expect(status).toHaveCount(0)
+    expect(offsets).toEqual([0])
+    const height = await viewport.evaluate(el => el.scrollHeight)
+    await viewport.evaluate(el => { el.scrollTop = el.scrollHeight })
+    await expect(status).toBeVisible()
+    expect(await viewport.evaluate(el => el.scrollHeight)).toBe(height)
+  } finally { pending.open() }
+  await expect(cards).toHaveCount(31)
+  await expect(status).toHaveCount(0)
+  expect(offsets).toEqual([0, 30])
 })
 
 test('changing channel sort loads the new query without URLSearchParams.size', async ({ page, browserName }) => {
@@ -3797,10 +4229,10 @@ test('changing channel sort loads the new query without URLSearchParams.size', a
   await expect(page.getByText('最新测试片', { exact: true }).first()).toBeVisible()
 })
 
-test('mobile carousel respects reduced motion and channel changes keep the selected tab in view', async ({ page, browserName }) => {
+async function openPhoneCarousel(page: Page, platform: 'ios' | 'android', reducedMotion: 'reduce' | 'no-preference') {
   await page.setViewportSize({ width: 320, height: 640 })
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  await page.emulateMedia({ reducedMotion })
+  await mobileFixture(page, platform)
   await page.route(`${origin}/__panda/fetch`, route => {
     const url = new URL(route.request().postDataJSON().url)
     if (!url.pathname.endsWith('/tv/recommend')) return route.fallback()
@@ -3812,6 +4244,36 @@ test('mobile carousel respects reduced motion and channel changes keep the selec
   })
   await page.goto(`${origin}/#/`)
   const timer = page.locator('.m-hero__dot[data-active] .hero__timer')
+  await expect(timer).toBeAttached()
+  return timer
+}
+
+test('Android mobile carousel gives the current slide a full interval on a cached Home return', async ({ page }) => {
+  const timer = await openPhoneCarousel(page, 'android', 'no-preference')
+  const title = page.locator('.m-hero__title')
+  await expect(title).toHaveText('推荐剧集1')
+  await expect(timer).toHaveCSS('animation-name', 'mobile-hero-timer')
+  // Leave near the end of the interval without waiting for a real autoplay cycle.
+  await timer.evaluate(el => { el.getAnimations()[0].currentTime = 5500 })
+  await page.locator('.bottom-nav a[href="#/settings"]').tap()
+  await expect(page.locator('.mobile-tab-page[data-keep-layout]')).toHaveAttribute('hidden', '')
+  await expect(timer).toHaveCSS('animation-play-state', 'paused')
+  expect(await timer.evaluate(el => el.getAnimations().length)).toBe(0)
+
+  await page.locator('.bottom-nav a[href="#/"]').tap()
+  await expect(title).toHaveText('推荐剧集1')
+  await expect(timer).toHaveCSS('animation-name', 'mobile-hero-timer')
+  await expect(timer).toHaveCSS('animation-play-state', 'running')
+  await expect(timer).toHaveCSS('animation-duration', '7s')
+  await timer.evaluate(el => el.getAnimations()[0].finish())
+  await expect(title).toHaveText('推荐剧集2')
+})
+
+test('mobile carousel respects reduced motion and channel changes keep the selected tab in view', async ({ page, browserName }) => {
+  const timer = await openPhoneCarousel(page, browserName === 'webkit' ? 'ios' : 'android', 'reduce')
+  await expectMediaGlass(page.locator('.m-hero__play').first())
+  const caption = page.locator('.m-hero__caption')
+  await expect(caption).toHaveCSS('text-shadow', browserName === 'chromium' ? /0px 3px 8px$/ : /0px 6px 30px$/)
   await expect(timer).toHaveCSS('animation-name', 'none')
   await page.locator('.m-hero__dot').nth(1).tap()
   await expect(page.locator('.m-hero__title')).toHaveText('推荐剧集2')
@@ -3821,14 +4283,19 @@ test('mobile carousel respects reduced motion and channel changes keep the selec
   }
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await expect(timer).toHaveCSS('animation-name', 'mobile-hero-timer')
+  await expect(caption).toHaveCSS('animation-name', 'mobile-hero-caption-next')
   await page.goto(`${origin}/#/channel/doc`)
   const selected = page.locator('.topbar__tab[aria-current]')
   await expect(selected).toHaveText('纪录片')
+  if (browserName === 'chromium') await expect(timer).toHaveCSS('animation-play-state', 'paused')
   await expect.poll(() => selected.evaluate(tab => {
     const bounds = tab.getBoundingClientRect()
     const line = document.querySelector('.nav__indicator')!.getBoundingClientRect()
     return bounds.right <= innerWidth && Math.abs(line.x + line.width / 2 - bounds.x - bounds.width / 2) < 1
   })).toBe(true)
+  await page.locator('.bottom-nav a[href="#/"]').tap()
+  await expect(caption).toBeVisible()
+  await expect(timer).toHaveCSS('animation-play-state', 'running')
 })
 
 test('mobile channel fallback honors the sort and keeps filtered result sets separate', async ({ page, browserName }) => {
@@ -3860,6 +4327,24 @@ test('phone channel filters stay within the viewport and scroll horizontally', a
   await page.goto(`${origin}/#/channel/movie`)
   const rows = page.locator('.filters__row:not(.filters__row--sort)')
   await expect(rows).toHaveCount(3)
+  const filters = page.locator('.filters')
+  await expect(filters).toHaveCSS('background-image', 'none')
+  const controls = filters.locator('.chip')
+  const flatSelections = () => controls.evaluateAll(buttons => buttons.every(button => {
+    const style = getComputedStyle(button)
+    const pressed = button.getAttribute('aria-pressed') === 'true'
+    const filled = style.backgroundColor !== 'rgba(0, 0, 0, 0)'
+    return pressed === filled && style.backgroundImage === 'none' && style.boxShadow === 'none'
+      && (style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter') || 'none') === 'none'
+      && button.clientWidth >= 44 && button.getBoundingClientRect().height >= 40
+  }))
+  await expect.poll(flatSelections).toBe(true)
+  const sort = filters.getByRole('group', { name: '排序' })
+  await sort.getByRole('button', { name: '高分' }).tap()
+  await rows.first().getByRole('button', { name: '剧情', exact: true }).tap()
+  await expect(sort.locator('[aria-pressed=true]')).toHaveText('高分')
+  await expect(rows.first().locator('[aria-pressed=true]')).toHaveText('剧情')
+  await expect.poll(flatSelections).toBe(true)
   const metrics = await rows.evaluateAll(elements => elements.map(row => {
     const chips = row.querySelector<HTMLElement>('.filters__chips')!
     return {
@@ -4111,7 +4596,12 @@ test('route search keeps the exact station and record through playback, episodes
   await expect.poll(playing).toBe('https://media.example.org/b1.mp4')
   await page.locator('.watch-eps .ep').last().tap()
   await expect.poll(playing).toBe('https://media.example.org/b2.mp4')
-  await page.locator('.watch-head__row button').tap()
+  const favorite = page.locator('.watch-fav')
+  await expectInsetGlass(favorite)
+  await expect(favorite).toHaveCSS('color', 'rgb(246, 247, 250)')
+  await favorite.tap()
+  await expect(favorite).toHaveAttribute('aria-pressed', 'true')
+  await expect(favorite).toHaveCSS('color', 'rgb(193, 255, 225)')
   const id = (await page.evaluate(() => location.hash.split('/').pop()))!
   await expect.poll(() => JSON.parse(files.get(primary)!).favorites).toContain(id)
   expect(files.get(primary)).not.toContain('media.example.org')
@@ -4219,6 +4709,11 @@ test('route search shows saved import names on the rail, cards and details after
     await expect(rail.getByText(name, { exact: true })).toBeVisible()
     await expect(page.locator('.route-card__source').filter({ hasText: name })).toHaveText(name)
   }
+  await expect(rail).toHaveCSS('background-image', 'none')
+  await expect(rail).toHaveCSS('box-shadow', 'none')
+  await expect(rail.locator('button').first()).toHaveCSS('background-image', /linear-gradient\(/)
+  await expectFlatSurface(page.locator('.route-card').first())
+  await expectFlatSurface(page.locator('.route-card__source').first())
   await expect(page.locator('.route-card__source')).toHaveCount(2)
   await rail.getByText('我的片库').tap()
   await expect(page.locator('.route-search__head h2')).toHaveText('我的片库')
@@ -4325,9 +4820,15 @@ test('phone search suggestions stay above the channel tabs', async ({ page }) =>
   await mobileFixture(page, 'android')
   await page.goto(`${origin}/#/`)
   await page.locator('.field__input').click()
+  await expect(page.locator('.topbar .field')).toHaveCSS('background-image', /linear-gradient\(/)
+  await expect(page.locator('.topbar .field')).toHaveCSS('box-shadow', /inset/)
+  await expect(page.locator('.hotlist')).toHaveCSS('background-image', 'none')
+  await expect(page.locator('.hotlist')).toHaveCSS('box-shadow', 'none')
+  await expect(page.locator('.hotlist__item').first()).toHaveCSS('background-image', 'none')
   await page.locator('.field__input').fill('回归')
   const first = page.locator('.suggest__item').first()
   await expect(first).toBeVisible()
+  await expect(first).toHaveCSS('background-image', 'none')
   await expect(first.locator('.suggest__type')).toHaveText('电影 · 2023')
   const overlap = await page.evaluate(() => {
     const item = document.querySelector('.suggest__item')!.getBoundingClientRect()
@@ -4375,6 +4876,9 @@ test('phone search keeps recent terms and returns to the search home after conse
   await input.press('Enter')
   await expect(page.locator('.feature__title')).toHaveText('回归影片')
   const actions = page.locator('.feature__actions .btn')
+  await expectFlatSurface(page.locator('.feature'))
+  await expectMintAction(page.locator('.feature__actions .btn--primary'))
+  await expectInsetGlass(page.locator('.feature__actions .btn:not(.btn--primary)'))
   const [play, detail] = await actions.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().toJSON()))
   expect(detail.x - play.x - play.width).toBeGreaterThanOrEqual(7)
   expect(detail.width).toBeCloseTo(play.width, 0)
@@ -4419,6 +4923,50 @@ test('phone search keeps recent terms and returns to the search home after conse
   await expect(navigation).toBeVisible()
 })
 
+async function expectFlatRankRows(page: Page) {
+  const rows = page.locator('.rank__item')
+  await expect(rows.first()).toBeVisible()
+  expect(await rows.evaluateAll(items => items.every(item => {
+    const style = getComputedStyle(item)
+    return style.backgroundImage === 'none' && style.boxShadow === 'none'
+  }))).toBe(true)
+}
+
+test('phone home keeps glass on the ranking panel across board switches', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 320, height: 690 })
+  const { files } = await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  const at = Date.now()
+  const items = [
+    { id: 'db-1002', type: 'tv', title: '长剧集片名'.repeat(8), score: 9.2 },
+    { id: 'db-1003', type: 'tv', title: '暂未评分' },
+    { id: work, type: 'movie', title: '回归影片', score: 8.2 },
+    { id: 'db-1004', type: 'anime', title: '回归动画' },
+  ]
+  files.set('meta-store', JSON.stringify(items.map(item => ({ updatedAt: at, kind: 'movie', item: { ...item, genres: ['剧情'] } }))))
+  files.set('home-v1', JSON.stringify({ version: 1, at, lists: {
+    tv: [], movies: [], variety: [], anime: [], doc: [], tvRank: ['db-1002', 'db-1003'], movieRank: [work], animeRank: ['db-1004'],
+  } }))
+  await page.goto(origin + '/#/')
+  const panel = page.locator('.m-rank__card')
+  await expect(panel).toHaveCSS('background-image', /gradient\(/)
+  await expect(panel.getByRole('tab', { name: '剧集榜' })).toHaveAttribute('aria-selected', 'true')
+  await expect(panel.locator('.rank__score')).toHaveText('9.2')
+  await expect(panel.locator('.rank__score')).toBeInViewport({ ratio: 1 })
+  await expectFlatRankRows(page)
+  await panel.getByRole('tab', { name: '电影榜' }).tap()
+  await expect(panel.locator('.rank__name')).toHaveText('回归影片')
+  await expect(panel.locator('.m-rank__more')).toHaveAttribute('href', '#/channel/movie')
+  await expectFlatRankRows(page)
+
+  await panel.locator('.rank__item').tap()
+  await expect(page).toHaveURL(`${origin}/#/detail/${work}`)
+  await expect(page.locator('.mobile-watch')).toBeVisible()
+  await page.evaluate(() => window.__pandaHandleBack?.())
+  // WebKit can retain :hover under the tap point when the list reappears.
+  await expect(panel.locator('.rank__list')).toHaveCSS('opacity', '1')
+  await expect(panel.locator('.rank__item').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+})
+
 test('tablet home keeps the anime ranking and its scores available across rotation', async ({ page, browserName }) => {
   const landscape = { width: 1143, height: 686 }
   await page.setViewportSize(landscape)
@@ -4443,6 +4991,7 @@ test('tablet home keeps the anime ranking and its scores available across rotati
     await expect(score).toHaveText('8.1')
     await expect(score).toBeInViewport({ ratio: 1 })
     await expect(page.getByText('动漫榜', { exact: true })).toHaveCount(1)
+    await expectFlatRankRows(page)
     if (wide) await expect(page.locator('.m-hero-side__head a')).toBeInViewport({ ratio: 1 })
     expect(await page.evaluate(() => Math.abs(document.documentElement.scrollWidth - visualViewport!.width))).toBeLessThan(1)
   }
@@ -4459,6 +5008,8 @@ test('tablet channels keep filters aligned and the selection visible across rota
   await region.locator('.filters__expand').tap()
   await selected.tap()
   await expect(selected).toHaveAttribute('aria-pressed', 'true')
+  await expect(selected).toHaveCSS('background-image', /gradient\(/)
+  await expect(page.locator('.filters')).toHaveCSS('background-image', /gradient\(/)
   await expect(region.locator('.filters__expand')).toHaveAttribute('aria-expanded', 'false')
   for (const [width, height] of [[1180, 820], [820, 1180], [600, 960], [1024, 768]]) {
     await page.setViewportSize({ width, height })
@@ -4550,6 +5101,8 @@ test('recent search chips truncate inside the phone search panel', async ({ page
   await page.locator('.field__input').click()
   const chip = page.locator('.search__chips .chip').first()
   await expect(chip).toBeVisible()
+  await expect(chip).toHaveCSS('background-image', /linear-gradient\(/)
+  await expect(chip).toHaveCSS('box-shadow', /inset/)
   const fits = await page.evaluate(() => {
     const chipRect = document.querySelector('.search__chips .chip')!.getBoundingClientRect()
     const panelRect = document.querySelector('.search__panel')!.getBoundingClientRect()
@@ -4573,6 +5126,85 @@ test('phone landscape detail keeps the summary beside the player', async ({ page
   expect(metrics.docWidth).toBe(667)
 })
 
+test('phone channel indicator measures before changing its styles', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  await page.goto(`${origin}/#/`)
+  await expect(page.locator('.topbar__tabs .nav__indicator')).toBeAttached()
+  const readsAndWrites = await page.locator('.topbar__tabs').evaluate(async node => {
+    await document.fonts.ready
+    const current = node.querySelector<HTMLElement>('[aria-current=page]')!
+    const indicator = node.querySelector<HTMLElement>('.nav__indicator')!
+    const measurements = { offsetLeft: current.offsetLeft, offsetWidth: current.offsetWidth }
+    const operations: string[] = []
+    const setProperty = indicator.style.setProperty.bind(indicator.style)
+    for (const property of ['offsetLeft', 'offsetWidth'] as const) {
+      Object.defineProperty(current, property, { configurable: true, get: () => {
+        operations.push(property)
+        return measurements[property]
+      } })
+    }
+    indicator.style.setProperty = (name, value, priority) => {
+      operations.push(name)
+      setProperty(name, value, priority)
+    }
+    try {
+      node.style.width = `${node.clientWidth - 10}px`
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      return operations
+    } finally {
+      for (const property of ['offsetLeft', 'offsetWidth']) Reflect.deleteProperty(current, property)
+      Reflect.deleteProperty(indicator.style, 'setProperty')
+      node.style.removeProperty('width')
+    }
+  })
+  expect(readsAndWrites.length).toBeGreaterThanOrEqual(4)
+  for (let index = 0; index < readsAndWrites.length; index += 4) {
+    expect(readsAndWrites.slice(index, index + 4)).toEqual(['offsetLeft', 'offsetWidth', '--x', '--w'])
+  }
+  await page.locator('.topbar__tabs a[href="#/channel/tv"]').tap()
+  await expect(page.locator('.topbar__tabs a[aria-current=page]')).toHaveAttribute('href', '#/channel/tv')
+  const position = await page.locator('.topbar__tabs').evaluate(node => {
+    const current = node.querySelector<HTMLElement>('[aria-current=page]')!
+    const indicator = node.querySelector<HTMLElement>('.nav__indicator')!
+    return { left: current.offsetLeft, width: current.offsetWidth,
+      x: parseFloat(indicator.style.getPropertyValue('--x')), w: parseFloat(indicator.style.getPropertyValue('--w')) }
+  })
+  expect(position.x).toBe(position.left)
+  expect(position.w).toBe(position.width)
+})
+
+test('phone library indicator keeps its position while the cached page is hidden', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  await page.goto(origin + '/#/me')
+  const library = page.locator('.mobile-tab-page[data-tab="library"]')
+  const indicator = library.locator('.tabs__indicator')
+  const selected = library.getByRole('tab', { selected: true })
+  const distance = () => indicator.evaluate(el => {
+    const line = el.getBoundingClientRect()
+    const tab = el.parentElement!.querySelector('[aria-selected="true"]')!.getBoundingClientRect()
+    return Math.abs(line.x + line.width / 2 - tab.x - tab.width / 2)
+  })
+  await expect(selected).toBeVisible()
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  await expect.poll(distance).toBeLessThan(1)
+  const width = await selected.evaluate(el => (el as HTMLElement).offsetWidth)
+  expect(width).toBeGreaterThan(0)
+  await page.locator('.bottom-nav a[href="#/settings"]').tap()
+  await expect(library).toHaveAttribute('hidden', '')
+  const hiddenWidth = await indicator.evaluate(async el => {
+    // Allow the resize notification for display: none to run.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    return el.style.getPropertyValue('--active-tab-width')
+  })
+  expect(hiddenWidth).toBe(`${width}px`)
+  await page.locator('.bottom-nav a[href="#/me"]').tap()
+  await expect(selected).toBeVisible()
+  await expect.poll(distance).toBeLessThan(1)
+  await library.getByRole('tab').nth(1).tap()
+  await expect(library.getByRole('tab').nth(1)).toHaveAttribute('aria-selected', 'true')
+  await expect.poll(distance).toBeLessThan(1)
+})
+
 test('phone bottom navigation stays current while destination pages render', async ({ page, browserName }) => {
   await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
   await page.goto(`${origin}/#/`)
@@ -4593,7 +5225,6 @@ test('phone bottom navigation stays current while destination pages render', asy
   }
 })
 
-test('phone bottom navigation reuses visited tab pages without remounting them', async ({ page, browserName }) => {
 test('Android bottom navigation releases a tapped item during the lens glide', async ({ page }) => {
   await mobileFixture(page, 'android')
   await page.goto(origin + '/#/')
@@ -4644,17 +5275,112 @@ test('Android bottom navigation releases a tapped item during the lens glide', a
   await expect(home).toHaveCSS('animation-name', 'none')
   await events.dispose()
 })
+
+test('Android bottom navigation keeps the glass gradients independent of token updates', async ({ page }) => {
+  await mobileFixture(page, 'android')
+  await page.goto(origin + '/#/')
+  const dock = page.locator('.bottom-nav')
+  const lens = dock.locator('.bottom-nav__lens')
+  await expect(dock).toHaveCSS('background-color', 'rgba(20, 23, 30, 0.78)')
+  await expect(dock).toHaveCSS('backdrop-filter', 'none')
+  await expect(lens).toHaveCSS('transition-duration', '0.21s, 0.16s')
+
+  // Compare the shipped gradients with the shared material in the same engine.
+  // WebView 131 rerasterizes both layers on a tab change if they use var().
+  // The CSS minifier omits the default 0% and 100% endpoints on literal gradients.
+  const gradients = () => dock.evaluate(nav => [
+    getComputedStyle(nav).backgroundImage,
+    getComputedStyle(nav.querySelector('.bottom-nav__lens')!).backgroundImage,
+  ].map(image => image.replace(/\) 0%,/, '),').replace(/\) 100%\)/, '))')))
+  const reference = await page.addStyleTag({ content: `
+    .bottom-nav { background-image: var(--lg-sheen), none !important; }
+    .bottom-nav__lens { background-image: var(--lg-lens-bg) !important; }
+  ` })
+  const expected = await gradients()
+  await reference.evaluate(el => el.parentNode!.removeChild(el))
+  expect(expected.every(image => image.includes('linear-gradient('))).toBe(true)
+  expect(await gradients()).toEqual(expected)
+  await page.addStyleTag({ content: '.bottom-nav { --lg-sheen: none; --lg-lens-bg: none; }' })
+  for (const href of ['#/channel/tv', '#/']) {
+    const item = dock.locator(`a[href="${href}"]`)
+    await item.tap()
+    await expect(item).toHaveAttribute('aria-current', 'page')
+    await expect.poll(() => item.evaluate(el => {
+      const target = el.getBoundingClientRect()
+      const glass = el.parentElement!.querySelector('.bottom-nav__lens')!.getBoundingClientRect()
+      return Math.abs(glass.x + glass.width / 2 - target.x - target.width / 2)
+    })).toBeLessThan(1)
+    expect(await gradients()).toEqual(expected)
+  }
+})
+
+test('Android bottom navigation retains the dock and lens shadows through Settings', async ({ page }) => {
+  await mobileFixture(page, 'android')
+  await page.goto(origin + '/#/')
+  const dock = page.locator('.bottom-nav')
+  const shadows = () => dock.evaluate(nav => [
+    getComputedStyle(nav).boxShadow,
+    getComputedStyle(nav.querySelector('.bottom-nav__lens')!).boxShadow,
+  ])
+  await expect(dock).toHaveCSS('background-color', 'rgba(20, 23, 30, 0.78)')
+  const home = await shadows()
+  expect(home.every(value => value.includes('inset'))).toBe(true)
+  for (const href of ['#/me', '#/settings', '#/']) {
+    await dock.locator(`a[href="${href}"]`).tap()
+    await expect(dock.locator('[aria-current=page]')).toHaveAttribute('href', href)
+    expect(await shadows()).toEqual(home)
+    const icon = dock.locator('[aria-current=page] .icon')
+    if (href === '#/settings') await expect(icon).toHaveCSS('filter', 'none')
+    else await expect(icon).toHaveCSS('filter', /drop-shadow/)
+  }
+})
+
+test('Android bottom navigation fades only the incoming channel or settings viewport', async ({ page }) => {
+  await mobileFixture(page, 'android')
+  await page.goto(origin + '/#/')
+  const visible = page.locator('.mobile-tab-page[data-active]')
+  const settings = page.locator('.mobile-tab-page[data-tab="settings"]')
+  const nav = page.locator('.bottom-nav')
+  await expect(visible).toHaveCSS('animation-name', 'none')
+  for (const href of ['#/channel/tv', '#/settings', '#/channel/tv']) {
+    await nav.locator(`a[href="${href}"]`).tap()
+    await expect(nav.locator('a[aria-current=page]')).toHaveAttribute('href', href)
+    await expect(visible).toHaveCSS('animation-name', 'mobile-tab-arrive')
+    await expect(visible).toHaveCSS('transform', 'none')
+    await expect(visible).toHaveCSS('opacity', '1')
+    if (href === '#/settings') await expect(settings).toHaveCSS('will-change', 'opacity')
+    await expect(visible.locator(href === '#/settings' ? '.setgroup__label' : '.filters__row--sort').first()).toHaveCSS('animation-name', 'none')
+    await expect(page.locator('.mobile-tab-page:not([hidden])')).toHaveCount(1)
+    await expect(nav).toHaveCSS('animation-name', 'none')
+  }
+  await expect(settings).toBeHidden()
+  await expect(settings).toHaveCSS('will-change', 'auto')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await nav.locator('a[href="#/settings"]').tap()
+  await expect(visible.locator('.settings')).toBeVisible()
+  await expect(visible).toHaveCSS('animation-name', 'none')
+  await expect(settings).toHaveCSS('will-change', 'auto')
+})
+
+test('phone bottom navigation reuses visited tab pages without animated overlap', async ({ page, browserName }) => {
   await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
   await page.goto(`${origin}/#/`)
   const nav = page.locator('.bottom-nav')
+  await expect(page.locator('.mobile-tab-page')).toHaveCount(1)
   await nav.locator('a[href="#/channel/tv"]').tap()
-  await expect(page.locator('.mobile-tab-page[data-entering]')).toHaveCount(1)
-  await expect(page.locator('.mobile-tab-page[data-exiting]')).toHaveCount(1)
-  await expect(page.locator('.mobile-tab-page[data-exiting]')).toHaveAttribute('inert', '')
+  await expect(page.locator('.mobile-tab-page[data-entering], .mobile-tab-page[data-exiting]')).toHaveCount(0)
+  await expect(page.locator('.mobile-tab-page:not([hidden])')).toHaveCount(1)
+  await expect(page.locator('.mobile-tab-page[hidden]')).toHaveCount(1)
   const channelPage = await page.locator('.filters').elementHandle()
   expect(channelPage).not.toBeNull()
   await nav.locator('a[href="#/me"]').tap()
+  const libraryResults = page.locator('.mobile-tab-page[data-active] .empty')
+  await expect(libraryResults).toBeVisible()
+  const libraryResult = await libraryResults.elementHandle()
   await nav.locator('a[href="#/settings"]').tap()
+  await nav.locator('a[href="#/channel/tv"]').tap()
+  await nav.locator('a[href="#/me"]').tap()
+  expect(await libraryResult!.evaluate(node => node === document.querySelector('.mobile-tab-page[data-active] .empty'))).toBe(true)
   await nav.locator('a[href="#/channel/tv"]').tap()
   await expect(page.locator('.filters')).toBeVisible()
   expect(await channelPage!.evaluate(node => node === document.querySelector('.filters'))).toBe(true)
@@ -4669,17 +5395,189 @@ test('Android bottom navigation releases a tapped item during the lens glide', a
   expect(await home!.evaluate(node => node === document.querySelector('.mobile-tab-page[data-active] .page'))).toBe(true)
 })
 
-test('tablet rail uses the same accessible page transition on iPad and Android tablets', async ({ page, browserName }) => {
+async function openScrollablePhoneHome(page: Page, platform: 'android' | 'ios') {
+  const { files } = await mobileFixture(page, platform)
+  const at = Date.now()
+  const items = Array.from({ length: 6 }, (_, index) => ({
+    id: `db-${2100 + index}`, title: `滚动回归影片 ${index + 1}`, type: 'movie', genres: [],
+    poster: 'https://img1.doubanio.com/view/photo/s_ratio_poster/public/p1001.jpg',
+  }))
+  const ids = items.map(item => item.id)
+  files.set('meta-store', JSON.stringify(items.map(item => ({ updatedAt: at, kind: 'movie', item }))))
+  files.set('home-v1', JSON.stringify({ version: 1, at, lists: {
+    tv: ids, movies: ids, variety: ids, anime: ids, doc: ids, tvRank: [], movieRank: [], animeRank: [],
+  } }))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(`${origin}/#/`)
+  await expect(page.locator('.mobile-tab-page')).toHaveCount(1)
+  const viewport = page.locator('.mobile-tab-page[data-active] .scroll__viewport')
+  await expect(viewport.locator('.card').first()).toBeAttached()
+  await expect.poll(() => viewport.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(500)
+  return viewport
+}
+
+test('Android phone hides cached browse pages and restores the active header', async ({ page }) => {
+  const viewport = await openScrollablePhoneHome(page, 'android')
+  const nav = page.locator('.bottom-nav')
+  const hidden = page.locator('.mobile-tab-page[hidden]')
+  const topbar = page.locator('.topbar')
+  const home = page.locator('.mobile-tab-page[data-tab="home"]')
+  const homePadding = await home.locator('.page').evaluate(el => getComputedStyle(el).paddingTop)
+  const checkHiddenHome = async () => {
+    await expect(home).toHaveAttribute('hidden', '')
+    await expect(home).toHaveAttribute('inert', '')
+    await expect(home).toHaveAttribute('aria-hidden', 'true')
+    expect(await home.evaluate(el => {
+      const viewport = el.querySelector<HTMLElement>('.scroll__viewport')!
+      viewport.focus()
+      return {
+        opacity: getComputedStyle(el).opacity,
+        padding: getComputedStyle(el.querySelector('.page')!).paddingTop,
+        scroll: Math.round(viewport.scrollTop),
+        focused: el.contains(document.activeElement),
+        hit: document.elementsFromPoint(innerWidth / 2, innerHeight / 2).some(node => el.contains(node)),
+      }
+    })).toEqual({ opacity: '0', padding: homePadding, scroll: 240, focused: false, hit: false })
+  }
+  await viewport.evaluate(el => { el.scrollTop = 240 })
+  await expect(topbar).toHaveAttribute('data-scrolled', '')
+  for (const href of ['#/channel/tv', '#/', '#/channel/tv']) {
+    await nav.locator(`a[href="${href}"]`).tap()
+    await expect(nav.locator('[aria-current=page]')).toHaveAttribute('href', href)
+    await expect(hidden).toHaveCount(1)
+    await expect(hidden).toHaveAttribute('inert', '')
+    await expect(hidden).toHaveAttribute('aria-hidden', 'true')
+    await expect(page.locator('.mobile-tab-page[data-active]')).toHaveCSS('transform', 'none')
+    if (href === '#/') {
+      await expect(hidden).toHaveAttribute('data-tab', 'channel')
+      await expect(hidden).toHaveCSS('display', 'none')
+      await expect(home).toHaveCSS('opacity', '1')
+      await expect(topbar).toHaveAttribute('data-scrolled', '')
+      await expect.poll(() => viewport.evaluate(el => el.scrollTop)).toBeCloseTo(240, 0)
+    } else {
+      await checkHiddenHome()
+      await expect(topbar).not.toHaveAttribute('data-scrolled', '')
+    }
+  }
+  await nav.locator('a[href="#/settings"]').tap()
+  await expect(hidden).toHaveCount(2)
+  await checkHiddenHome()
+  await expect(page.locator('.mobile-tab-page[data-tab="channel"]')).toHaveCSS('display', 'none')
+  await nav.locator('a[href="#/"]').tap()
+  await expect(topbar).toHaveAttribute('data-scrolled', '')
+  expect(await hidden.evaluateAll(tabs => tabs.every(tab => !tab.getClientRects().length))).toBe(true)
+})
+
+test('hidden phone PageScroll events preserve the active tab header state', async ({ page, browserName }) => {
+  const viewport = await openScrollablePhoneHome(page, browserName === 'webkit' ? 'ios' : 'android')
+  const nav = page.locator('.bottom-nav')
+  await nav.locator('a[href="#/channel/tv"]').tap()
+  await expect(page.locator('.mobile-tab-page[data-active] .filters')).toBeVisible()
+  const channelViewport = await viewport.elementHandle()
+  expect(channelViewport).not.toBeNull()
+  await nav.locator('a[href="#/"]').tap()
+  await expect(viewport.locator('.card').first()).toBeAttached()
+  await viewport.evaluate(async el => {
+    // Let native hide/show ResizeObserver notifications finish before injecting a late scroll event.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    el.scrollTop = 240
+    el.dispatchEvent(new Event('scroll'))
+  })
+  const topbar = page.locator('.topbar')
+  await expect(topbar).toHaveAttribute('data-scrolled', '')
+  const hiddenEvent = await channelViewport!.evaluate(async el => {
+    const hidden = el.closest<HTMLElement>('.mobile-tab-page')!.hidden
+    const top = el.scrollTop
+    el.dispatchEvent(new Event('scroll'))
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    return { hidden, top }
+  })
+  expect(hiddenEvent).toEqual({ hidden: true, top: 0 })
+  await expect(topbar).toHaveAttribute('data-scrolled', '')
+  await expect.poll(() => viewport.evaluate(el => el.scrollTop)).toBeCloseTo(240, 0)
+})
+
+test('cached phone PageScroll observers skip hidden layout reads', async ({ page, browserName }) => {
+  const viewport = await openScrollablePhoneHome(page, browserName === 'webkit' ? 'ios' : 'android')
+  const homeViewport = await viewport.elementHandle()
+  expect(homeViewport).not.toBeNull()
+  await homeViewport!.evaluate(el => {
+    // Delegate to the native getter so real hide/show observer delivery and geometry stay intact.
+    let prototype = Object.getPrototypeOf(el)
+    while (prototype && !Object.getOwnPropertyDescriptor(prototype, 'scrollHeight')) prototype = Object.getPrototypeOf(prototype)
+    const read = Object.getOwnPropertyDescriptor(prototype, 'scrollHeight')!.get!
+    let hiddenReads = 0
+    let visibleReads = 0
+    el.setAttribute('data-hidden-scroll-height-reads', '0')
+    el.setAttribute('data-visible-scroll-height-reads', '0')
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => {
+      if (el.closest<HTMLElement>('.mobile-tab-page')!.hidden) {
+        el.setAttribute('data-hidden-scroll-height-reads', String(++hiddenReads))
+      } else {
+        el.setAttribute('data-visible-scroll-height-reads', String(++visibleReads))
+      }
+      return read.call(el)
+    } })
+    // Check the wrapper while visible without requiring production code to read layout on activation.
+    void el.scrollHeight
+  })
+  try {
+    const nav = page.locator('.bottom-nav')
+    await nav.locator('a[href="#/channel/tv"]').tap()
+    await expect(page.locator('.mobile-tab-page[data-active] .filters')).toBeVisible()
+    const hidden = await homeViewport!.evaluate(async el => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      return { hidden: el.closest<HTMLElement>('.mobile-tab-page')!.hidden,
+        reads: Number(el.getAttribute('data-hidden-scroll-height-reads')) }
+    })
+    expect(hidden).toEqual({ hidden: true, reads: 0 })
+    expect(await homeViewport!.evaluate(el => Number(el.getAttribute('data-visible-scroll-height-reads')))).toBeGreaterThan(0)
+  } finally {
+    await homeViewport!.evaluate(el => {
+      Reflect.deleteProperty(el, 'scrollHeight')
+      el.removeAttribute('data-hidden-scroll-height-reads')
+      el.removeAttribute('data-visible-scroll-height-reads')
+    })
+  }
+})
+
+test('phone Home return position survives unrelated tabs and a cleared tab cache', async ({ page, browserName }) => {
+  const viewport = await openScrollablePhoneHome(page, browserName === 'webkit' ? 'ios' : 'android')
+  const homeViewport = await viewport.elementHandle()
+  expect(homeViewport).not.toBeNull()
+  const top = await viewport.evaluate(el => {
+    el.scrollTop = 240
+    el.dispatchEvent(new Event('scroll'))
+    return el.scrollTop
+  })
+  expect(top).toBeGreaterThan(200)
+  await expect(page.locator('.topbar')).toHaveAttribute('data-scrolled', '')
+  const nav = page.locator('.bottom-nav')
+  for (const href of ['#/channel/tv', '#/me', '#/settings']) {
+    await nav.locator(`a[href="${href}"]`).tap()
+    await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute('href', href)
+    expect(await homeViewport!.evaluate(el => el.isConnected && el.closest<HTMLElement>('.mobile-tab-page')!.hidden)).toBe(true)
+  }
+  // Leave the tab routes without reloading so restoration must use the saved page memory.
+  await page.evaluate(() => { location.hash = '/search' })
+  await expect(page.locator('main.search-home')).toBeVisible()
+  await expect(page.locator('.mobile-tab-page')).toHaveCount(0)
+  expect(await homeViewport!.evaluate(el => el.isConnected)).toBe(false)
+  await page.evaluate(() => { location.hash = '/' })
+  await expect(viewport.locator('.card').first()).toBeAttached()
+  await expect.poll(() => viewport.evaluate(el => el.scrollTop)).toBeCloseTo(top, 0)
+})
+
+test('tablet rail switches cached pages without animated overlap on iPad and Android tablets', async ({ page, browserName }) => {
   await page.setViewportSize({ width: 820, height: 1180 })
   await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android')
   await page.goto(`${origin}/#/`)
   const rail = page.locator('.tablet-rail')
   await rail.locator('a[href="#/channel/tv"]').tap()
-  await expect(page.locator('.mobile-tab-page[data-entering]')).toHaveCount(1)
-  await expect(page.locator('.mobile-tab-page[data-exiting]')).toHaveCount(1)
-  await expect(page.locator('.mobile-tab-page[data-exiting]')).toHaveAttribute('aria-hidden', 'true')
-  await expect(page.locator('.mobile-tab-page[data-exiting]')).toHaveAttribute('inert', '')
-  await expect(page.locator('.mobile-tab-page[data-exiting]')).toBeHidden({ timeout: 1000 })
-  await expect(page.locator('.mobile-tab-page[data-entering]')).toHaveCount(0)
+  await expect(page.locator('.mobile-tab-page[data-entering], .mobile-tab-page[data-exiting]')).toHaveCount(0)
+  await expect(page.locator('.mobile-tab-page:not([hidden])')).toHaveCount(1)
+  await expect(page.locator('.mobile-tab-page[hidden]')).toHaveCount(1)
+  await expect(page.locator('.mobile-tab-page[hidden]')).toHaveAttribute('aria-hidden', 'true')
+  await expect(page.locator('.mobile-tab-page[hidden]')).toHaveAttribute('inert', '')
   await expect(rail.locator('a[href="#/channel/tv"]')).toHaveAttribute('aria-current', 'page')
 })

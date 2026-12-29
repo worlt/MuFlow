@@ -353,6 +353,7 @@ export const extra = {
   navRecommend: '推荐',
   bottomNav: '主导航',
   channelSwitcher: '切换频道',
+  channelSort: '排序',
   totalEpisodes: '共{n}{unit}',
   availableEpisodes: '可播{n}{unit}',
   allEpisodes: '全部选集',
