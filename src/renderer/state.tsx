@@ -130,10 +130,16 @@ export function useNotify() {
   const manager = Toast.useToastManager()
   return useCallback((text: string, action?: { label: string; onClick: () => void }) => {
     manager.close()
-    manager.add({
+    const id = manager.add({
       title: text,
       timeout: action ? TOAST_ACTION_MS : TOAST_MS,
-      actionProps: action ? { children: action.label, onClick: action.onClick } : undefined,
+      actionProps: action ? {
+        children: action.label,
+        onClick: () => {
+          manager.close(id)
+          action.onClick()
+        },
+      } : undefined,
     })
   }, [manager])
 }
@@ -148,7 +154,7 @@ function ToastViewport() {
   </Toast.Viewport></Toast.Portal>
 }
 
-type ConfirmOptions = { title: string; confirm?: string; danger?: boolean }
+type ConfirmOptions = { title: string; description?: string; confirm?: string; danger?: boolean }
 const ConfirmContext = createContext<((options: ConfirmOptions) => Promise<boolean>) | null>(null)
 const WindowControlsContext = createContext<HTMLElement | null>(null)
 export const useWindowControlsContainer = () => useContext(WindowControlsContext)
@@ -209,6 +215,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
             <div ref={setControlsHost} />
           </div>}>
             <AlertDialog.Title className="dialog__title">{confirmation?.title}</AlertDialog.Title>
+            {confirmation?.description && <AlertDialog.Description className="dialog__desc">{confirmation.description}</AlertDialog.Description>}
             <div className="dialog__actions">
               <AlertDialog.Close className="btn btn--ghost" ref={cancel}>{t.action.cancel}</AlertDialog.Close>
               <button className={`btn ${confirmation?.danger ? 'btn--danger' : 'btn--primary'}`} onClick={() => finish(true)}>{confirmation?.confirm ?? t.action.confirm}</button>

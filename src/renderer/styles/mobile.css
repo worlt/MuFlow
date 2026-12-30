@@ -3,6 +3,15 @@
    Mobile-only styles. Portals outside .app inherit the same tokens via :root[data-mobile].
    ════════════════════════════════════════════════════════════════════ */
 
+@layer reset {
+  /* Override the reset's important [hidden] rule only with native inert.
+     The retained Home must disappear in the same frame as the tab switch. */
+  .app[data-mobile] > .mobile-tab-page[data-keep-layout][hidden][inert] {
+    display: block !important;
+    opacity: 0;
+  }
+}
+
 @layer tokens {
   /* Shared with menus, dialogs and toasts portaled outside the app. */
   :root[data-mobile] {
@@ -49,6 +58,8 @@
     --sab: max(env(safe-area-inset-bottom, 0px), var(--native-bottom));
     --sal: max(env(safe-area-inset-left, 0px), var(--native-left));
     --sar: max(env(safe-area-inset-right, 0px), var(--native-right));
+    --keyboard-inset: max(var(--ipad-ime, 0px), var(--android-ime, 0px) / var(--viewport-scale, 1));
+    --panel-bottom: max(var(--sab), var(--keyboard-inset));
     --bottom-nav-h: 0px;
   }
 
@@ -63,11 +74,6 @@
   }
 
   /* ── Tablet (iPad / Android Tablet) ── */
-  :root[data-mobile][data-form-factor='tablet'] {
-    /* The keyboard covers the navigation bar on edge-to-edge Android windows. */
-    --panel-bottom: max(var(--sab), var(--android-ime, 0px));
-  }
-
   .app[data-mobile][data-form-factor='tablet'] {
     --tablet-rail-w: calc(80px + var(--sal));
     --bar-h: calc(64px + var(--sat));
@@ -190,34 +196,24 @@
     z-index: 1;
   }
 
-  .app[data-mobile] .mobile-tab-page[data-entering] {
-    z-index: 1;
-    will-change: opacity, transform;
-    animation: mobile-tab-enter 190ms cubic-bezier(0.2, 0.72, 0.22, 1) both;
-  }
-
-  .app[data-mobile] .mobile-tab-page[data-exiting] {
-    z-index: 2;
+  .app[data-mobile] .mobile-tab-page[data-preview] {
     pointer-events: none;
-    will-change: opacity, transform;
-    animation: mobile-tab-exit 190ms cubic-bezier(0.2, 0.72, 0.22, 1) both;
+    will-change: transform;
   }
 
-  @keyframes mobile-tab-enter {
-    from { opacity: 0; transform: translate3d(0, 7px, 0); }
-    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  /* Keep the Home scroll layer stable through the Channel opacity animation. */
+  .app[data-mobile] > .mobile-tab-page[data-keep-layout],
+  .app[data-mobile][data-platform='android'][data-form-factor='phone'][data-topbar='tabs'] > .mobile-tab-page[data-active] {
+    z-index: 1;
+    will-change: transform, opacity;
+    /* Reduced motion sets a nonzero transition duration on every element. */
+    transition-property: none;
   }
 
-  @keyframes mobile-tab-exit {
-    from { opacity: 1; transform: translate3d(0, 0, 0); }
-    to { opacity: 0; transform: translate3d(0, -4px, 0); }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .app[data-mobile] .mobile-tab-page[data-entering],
-    .app[data-mobile] .mobile-tab-page[data-exiting] {
-      animation-duration: 1ms;
-    }
+  /* Library and Settings hide the header. Keep the cached Home's original
+     inset so its scroll content doesn't reflow behind those pages. */
+  .app[data-mobile] > .mobile-tab-page[data-keep-layout] {
+    --bar-h: calc(var(--search-row-h) + var(--channel-row-h) + var(--sat));
   }
 
   .app[data-mobile] .topbar,
@@ -235,7 +231,7 @@
     padding-top: calc(var(--bar-h) + var(--sp-2));
   }
 
-  .app[data-mobile][data-form-factor='phone'][data-topbar='none'] .page {
+  .app[data-mobile][data-form-factor='phone'][data-topbar='none'] .mobile-tab-page:not([data-keep-layout]) .page {
     padding-top: calc(var(--sat) + var(--sp-4));
   }
 
@@ -397,6 +393,37 @@
     color: var(--c-text-3);
   }
 
+  .app[data-mobile] .topbar .search__mode {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -3px 0 -3px -14px;
+    color: var(--c-text);
+    border-radius: var(--r-full);
+  }
+
+  .app[data-mobile] .topbar .search__mode::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    width: 1px;
+    height: 14px;
+    background: var(--c-line-2);
+  }
+
+  .app[data-mobile] .topbar .search__mode .field__icon {
+    --icon: 19px;
+    margin: 0;
+    color: inherit;
+  }
+
+  .app[data-mobile] .topbar .search__mode[aria-pressed='true'] {
+    color: var(--c-accent);
+  }
+
   .app[data-mobile] .topbar .field__clear {
     width: 38px;
     height: 38px;
@@ -416,34 +443,78 @@
     z-index: 2;
   }
 
-  /* Touch cards: restrained frosted glass play badge + compact corner remove button. */
+  /* Keep multi-select actions in reach on long lists, below the safe area. */
+  .app[data-mobile] .library .page__head {
+    position: sticky;
+    top: var(--bar-h);
+    z-index: 4;
+    background: var(--c-bg);
+  }
+
+  .app[data-mobile] .library .page__head::before {
+    position: absolute;
+    inset: calc(-1 * var(--bar-h)) 0 100%;
+    background: var(--c-bg);
+    content: '';
+    pointer-events: none;
+  }
+
+  .app[data-mobile] .library .page__tools {
+    gap: var(--sp-3);
+  }
+
+  .app[data-mobile] .library .page__tools .library__select {
+    color: var(--c-accent);
+  }
+
+  .app[data-mobile] .library__actions {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: var(--sp-2);
+  }
+
+  .app[data-mobile] .library__actions button {
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+
+  .app[data-mobile] .library button.card__link {
+    position: relative;
+    width: 100%;
+    text-align: left;
+  }
+
+  .app[data-mobile] .card__check {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--r-full);
+    background: rgb(var(--ink-rgb) / 0.55);
+    box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.9);
+  }
+
+  .app[data-mobile] .card__link[aria-pressed='true'] .card__check {
+    background: var(--c-accent);
+    color: var(--c-bg);
+    box-shadow: none;
+  }
+
+  .app[data-mobile] .card__link[aria-pressed='true'] .card__media {
+    outline: 2px solid var(--c-accent);
+    outline-offset: -2px;
+  }
+
+  /* Mobile cards open details on tap. Leave the artwork clear except for removal. */
   .app[data-mobile] .card__play {
     display: none;
-  }
-
-  .app[data-mobile] .card__play--center {
-    display: grid;
-    inset: 0;
-    width: 38px;
-    height: 38px;
-    color: rgb(255 255 255 / 0.94);
-    background: rgb(var(--ink-rgb) / 0.48);
-    box-shadow:
-      inset 0 0 0 1px rgb(255 255 255 / 0.24),
-      0 4px 14px rgb(0 0 0 / 0.34);
-    backdrop-filter: blur(8px);
-    opacity: 1;
-    scale: 1;
-  }
-
-  .app[data-mobile][data-platform='android'] .card__play--center {
-    background: rgb(var(--ink-rgb) / 0.56);
-    backdrop-filter: none;
-  }
-
-  .app[data-mobile] .card__play--center .icon {
-    --icon: 17px;
-    translate: -0.5px 0;
   }
 
   .app[data-mobile] .card__remove {
@@ -465,16 +536,6 @@
     background: rgb(var(--ink-rgb) / 0.56);
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
     border-radius: var(--r-full);
-  }
-
-  .app[data-mobile][data-form-factor='phone'] .card__play--center {
-    width: 34px;
-    height: 34px;
-    scale: 1;
-  }
-
-  .app[data-mobile][data-form-factor='phone'] .card__play--center .icon {
-    --icon: 15px;
   }
 
   .app[data-mobile] .card--wide .card__media::after {
@@ -633,12 +694,42 @@
   .app[data-mobile][data-form-factor='tablet'] .topbar .search,
   .app[data-mobile][data-form-factor='tablet'] .topbar .search:focus-within,
   .app[data-mobile][data-form-factor='tablet'] .topbar .search[data-open] {
-    width: clamp(158px, 28vw, 340px);
+    --search-width: clamp(244px, 28vw, 340px);
+    width: var(--search-width);
+    transition: none;
+  }
+
+  /* Let the arrow grow into the category row. Keep the field under the finger. */
+  .app[data-mobile][data-form-factor='tablet'] .topbar .search[data-back] {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    width: calc(var(--search-width) + 44px + var(--sp-2));
+  }
+
+  .app[data-mobile] .topbar__back {
+    flex: none;
+    width: 44px;
+    height: 44px;
+  }
+
+  .app[data-mobile][data-form-factor='tablet'] .search[data-back] .field {
+    flex: 1;
+    min-width: 0;
   }
 
   .app[data-mobile][data-form-factor='tablet'] .topbar .search__panel {
     width: min(420px, calc(100vw - var(--tablet-rail-w) - var(--gutter) * 2));
     max-height: min(560px, calc(100vh - var(--bar-h) - max(var(--sp-8), var(--panel-bottom) + 12px)));
+  }
+
+  .app[data-mobile][data-form-factor='tablet'] .tablet-topbar__row[data-search] .search {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .app[data-mobile][data-form-factor='tablet'] .tablet-topbar__row[data-search] .search__panel {
+    width: calc(100% - 44px - var(--sp-2));
   }
 
   /* ── Phone Sticky Topbar (Search Row + Channel Tabs Row) ── */
@@ -659,9 +750,6 @@
   }
 
   .app[data-mobile][data-form-factor='phone'] .topbar__back {
-    flex: none;
-    width: 44px;
-    height: 44px;
     margin-left: -10px;
   }
 
@@ -1038,6 +1126,12 @@
     text-shadow: var(--text-shadow-media);
   }
 
+  /* WebView rasterizes the caption again when Home becomes visible. Keep
+     the contact shadow and use a smaller radius for the wider blur. */
+  .app[data-mobile][data-platform='android'][data-form-factor='phone'] .m-hero__caption {
+    --text-shadow-media: 0 1px 2px rgb(0 0 0 / 0.36), 0 3px 8px rgb(0 0 0 / 0.34);
+  }
+
   .app[data-mobile] .m-hero__title {
     display: -webkit-box;
     overflow: hidden;
@@ -1123,14 +1217,13 @@
     z-index: 4;
     display: flex;
     align-items: center;
-    gap: 2px;
     max-width: 100%;
     transform: translateX(-50%);
   }
 
   .app[data-mobile] .m-hero__dot {
     position: relative;
-    width: 14px;
+    width: 24px;
     height: 32px;
     touch-action: manipulation;
   }
@@ -1176,8 +1269,16 @@
     animation: mobile-hero-timer var(--hero-interval) linear forwards;
   }
 
-  .app[data-mobile] .m-hero[data-paused] .m-hero__dot .hero__timer {
+  .app[data-mobile] .m-hero[data-paused] .m-hero__dot .hero__timer,
+  .app[data-mobile][data-platform='android'][data-form-factor='phone'] .mobile-tab-page[hidden] .m-hero__dot .hero__timer {
     animation-play-state: paused;
+  }
+
+  /* Retaining Home keeps its animations alive. Give the current slide a
+     fresh interval on return so autoplay cannot race the navigation. */
+  .app[data-mobile] .mobile-tab-page[data-keep-layout][hidden] .m-hero__dot .hero__timer,
+  .app[data-mobile] .mobile-tab-page[data-preview] .m-hero__dot .hero__timer {
+    animation-name: none;
   }
 
   /* Contained, swipeable tablet feature; shelves remain visible below it. */
@@ -1352,7 +1453,6 @@
   }
 
   .app[data-mobile][data-form-factor='tablet'] .m-hero__dot {
-    width: 16px;
     height: 38px;
   }
 
@@ -1607,6 +1707,9 @@
   .app[data-mobile] .cast__avatar {
     position: relative;
     grid-template: 100% / 100%;
+  }
+
+  .app[data-mobile] .cast__item .cast__avatar {
     margin-inline: auto;
   }
 
@@ -1722,15 +1825,23 @@
     line-clamp: 2;
   }
 
-  .app[data-mobile][data-form-factor='phone'] .feature__actions {
+  .app[data-mobile] .feature__actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--sp-2);
+  }
+
+  .app[data-mobile][data-form-factor='tablet'] .feature__actions {
+    max-width: 296px;
+    gap: var(--sp-3);
+  }
+
+  .app[data-mobile][data-form-factor='phone'] .feature__actions {
     margin-top: auto;
     padding-top: var(--sp-3);
   }
 
-  .app[data-mobile][data-form-factor='phone'] .feature__actions .btn {
+  .app[data-mobile] .feature__actions .btn {
     min-width: 0;
     height: 44px;
     padding-inline: var(--sp-2);
@@ -1739,12 +1850,12 @@
     border-radius: var(--r-full);
   }
 
-  .app[data-mobile][data-form-factor='phone'] .feature__actions .btn--primary {
+  .app[data-mobile] .feature__actions .btn--primary {
     color: var(--c-on-accent);
     background: var(--c-accent);
   }
 
-  .app[data-mobile][data-form-factor='phone'] .feature__actions .btn:not(.btn--primary) {
+  .app[data-mobile] .feature__actions .btn:not(.btn--primary) {
     background: var(--c-fill);
     box-shadow: inset 0 0 0 1px var(--c-line);
   }
@@ -1821,7 +1932,7 @@
     padding: max(var(--sat), 16px) max(var(--sar), 16px) max(var(--sab), 16px) max(var(--sal), 16px);
   }
 
-  :root[data-mobile][data-form-factor='phone'] .dialog:not(.route-settings__dialog) {
+  :root[data-mobile][data-form-factor='phone'] .dialog {
     width: min(360px, 100%);
     padding: var(--sp-5);
   }
@@ -1834,6 +1945,7 @@
   }
 
   :root[data-mobile] .about-document__head .btn {
+    flex: none;
     min-height: 44px;
   }
 
@@ -1880,61 +1992,18 @@
 
   :root[data-mobile] .toast__action {
     flex: none;
+    min-width: 44px;
     min-height: 44px;
     margin-block: -10px;
+    margin-inline: -8px -12px;
     color: var(--c-accent);
   }
 }
 
 @layer pages {
-  :root[data-mobile][data-form-factor='tablet'] :is(.route-settings__viewport, .cloud-drives__credential-viewport) {
+  :root[data-mobile][data-form-factor='tablet'] .cloud-drives__credential-viewport {
     grid-template-rows: minmax(0, 1fr);
     padding: max(16px, var(--sat)) max(16px, var(--sar)) max(16px, var(--sab), var(--android-ime, 0px) + 12px) max(16px, var(--sal));
-  }
-
-  :root[data-mobile][data-form-factor='tablet'] .route-settings__add textarea.route-settings__input {
-    max-height: max(80px, (100vh - var(--panel-bottom) - var(--sat)) / 3);
-  }
-
-  :root[data-mobile] .route-settings__dialog {
-    border: 1px solid var(--c-line-2);
-    border-radius: var(--r-xl);
-  }
-
-  :root[data-mobile] .route-settings__header {
-    gap: var(--sp-2);
-    padding: 12px 12px 12px var(--sp-5);
-    border-bottom: 1px solid var(--c-line);
-  }
-
-  :root[data-mobile] .route-settings__body {
-    padding: var(--sp-1) var(--sp-5) var(--sp-4);
-  }
-
-  :root[data-mobile] .route-settings__header .icon-btn:first-child {
-    margin-left: calc(-1 * var(--sp-3));
-  }
-
-  :root[data-mobile] .route-settings__header .icon-btn {
-    min-width: 40px;
-    min-height: 40px;
-    width: 40px;
-    height: 40px;
-  }
-
-  :root[data-mobile] .route-settings__header .btn {
-    min-width: 44px;
-    min-height: 34px;
-    height: 34px;
-    padding-inline: 13px;
-    font-size: var(--fs-13);
-    font-weight: var(--fw-semibold);
-    border-radius: var(--r-full);
-  }
-
-  :root[data-mobile] .route-settings__header .btn--primary {
-    color: var(--c-on-accent);
-    background: var(--c-accent);
   }
 
   :root[data-mobile] .route-settings__body .setrow {
@@ -2054,6 +2123,17 @@
     flex-wrap: wrap;
     gap: var(--sp-2);
     align-items: center;
+  }
+
+  .app[data-mobile] .page__head.page__head--person {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: var(--sp-3);
+  }
+
+  .app[data-mobile] .page__head--person .cast__avatar {
+    flex: none;
+    margin-bottom: 0;
   }
 
   .app[data-mobile][data-form-factor='tablet'] .page__head--person .page__kicker {
@@ -2256,7 +2336,8 @@
     translate: none;
   }
 
-  /* Sort order has its own segmented control above the independent facets. */
+  /* Phone channels use a single sort track. Only the current choice in each
+     row has a fill, with extra transparent space above and below for touch. */
   .app[data-mobile][data-form-factor='phone'] .filters {
     gap: 0;
     padding-inline: 0;
@@ -2295,22 +2376,25 @@
   .app[data-mobile][data-form-factor='phone'] .filters__chips .chip {
     flex: none;
     min-width: 44px;
-    height: 34px;
-    padding: 0 11px;
+    height: 40px;
+    padding: 0 10px;
     justify-content: center;
-    font-size: var(--fs-13);
+    font-size: var(--fs-14);
     font-variant-numeric: tabular-nums;
     color: var(--c-text-2);
-    background: transparent;
-    border-top: 2px solid transparent;
-    border-bottom: 2px solid transparent;
-    border-radius: var(--r-full);
+    background: transparent padding-box;
+    border-block: 6px solid transparent;
+    border-radius: 14px;
+  }
+
+  .app[data-mobile][data-form-factor='phone'] .filters .chip:focus-visible {
+    outline-offset: -2px;
   }
 
   .app[data-mobile][data-form-factor='phone'] .filters__chips .chip[aria-pressed='true'] {
     font-weight: var(--fw-semibold);
     color: var(--c-accent);
-    background: var(--c-accent-soft) padding-box;
+    background-color: var(--c-accent-soft);
   }
 
   .app[data-mobile][data-form-factor='phone'] .filters__row--sort {
@@ -2319,9 +2403,8 @@
   }
 
   .app[data-mobile][data-form-factor='phone'] .filters__row--sort .filters__chips {
-    padding: 3px;
-    background: var(--c-surface);
-    border: 1px solid var(--c-line);
+    padding: 2px 4px;
+    background: rgb(var(--paper-rgb) / 0.06);
     border-radius: var(--r-md);
     -webkit-mask-image: none;
     mask-image: none;
@@ -2329,16 +2412,14 @@
 
   .app[data-mobile][data-form-factor='phone'] .filters__row--sort .chip {
     flex: 1;
-    height: 34px;
-    font-size: var(--fs-14);
-    border: none;
-    border-radius: 8px;
+    font-weight: var(--fw-medium);
+    border-block-width: 2px;
+    border-radius: var(--r-sm);
   }
 
   .app[data-mobile][data-form-factor='phone'] .filters__row--sort .chip[aria-pressed='true'] {
-    color: var(--c-text);
-    background: var(--c-fill-2);
-    box-shadow: inset 0 0 0 1px rgb(var(--paper-rgb) / 0.08), var(--sh-surface);
+    color: #b7f2d3;
+    background-color: rgb(var(--bamboo-rgb) / 0.16);
   }
 
   /* ── Phone Search Tabs ── */
@@ -2368,6 +2449,165 @@
     background: var(--c-accent-soft) padding-box;
     font-weight: var(--fw-semibold);
   }
+
+  .app[data-mobile] .route-search__layout {
+    display: grid;
+    grid-template-columns: clamp(72px, 21vw, 112px) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--gap);
+    padding-inline: var(--gutter);
+  }
+
+  .app[data-mobile][data-form-factor='tablet'] .route-search__layout {
+    grid-template-columns: clamp(112px, 14vw, 168px) minmax(0, 1fr);
+  }
+
+  .app[data-mobile] .route-search__rail {
+    position: sticky;
+    top: calc(var(--bar-h) + var(--sp-2));
+    max-height: calc(100vh - var(--bar-h) - var(--sab) - var(--sp-4));
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .app[data-mobile] .route-search__rail::-webkit-scrollbar { display: none; }
+
+  .app[data-mobile] .route-search__rail button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-1);
+    width: 100%;
+    min-height: 56px;
+    padding: 9px var(--sp-2);
+    border-radius: var(--r-md);
+    background: var(--c-fill);
+    box-shadow: inset 0 0 0 1px var(--c-line);
+    text-align: left;
+    font-size: var(--fs-14);
+    line-height: 1.35;
+    font-weight: var(--fw-medium);
+  }
+
+  .app[data-mobile] .route-search__rail button + button { margin-top: var(--sp-2); }
+  .app[data-mobile] .route-search__rail button[aria-pressed='true'] {
+    color: var(--c-accent);
+    background: var(--c-accent-soft);
+    box-shadow: inset 0 0 0 1px rgb(var(--bamboo-rgb) / 0.38);
+    font-weight: var(--fw-bold);
+  }
+
+  .app[data-mobile] .route-search__rail small,
+  .app[data-mobile] .route-search__head > span,
+  .app[data-mobile] .route-search__retry {
+    font-size: var(--fs-12);
+    font-weight: var(--fw-regular);
+    font-variant-numeric: tabular-nums;
+    color: var(--c-text-3);
+  }
+
+  .app[data-mobile] .route-search__head,
+  .app[data-mobile] .route-search__head > span,
+  .app[data-mobile] .route-search__retry {
+    display: flex;
+    gap: var(--sp-2);
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .app[data-mobile] .route-search__head { padding: 0 2px var(--sp-3); }
+  .app[data-mobile] .route-search__head h2 {
+    min-width: 0;
+    font-size: var(--fs-16);
+    font-weight: var(--fw-bold);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .app[data-mobile] .route-search__head > span { flex: none; }
+  .app[data-mobile] .route-search__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gap);
+  }
+
+  @media (min-width: 580px) {
+    .app[data-mobile] .route-search__grid {
+      grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    }
+  }
+
+  .app[data-mobile] .route-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--r-md);
+    background: var(--ink-900);
+  }
+
+  .app[data-mobile] .route-card:active { opacity: 0.8; }
+  .app[data-mobile] .route-card__poster {
+    position: relative;
+    flex: none;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    color: var(--c-text-4);
+    background-color: var(--ink-850);
+    border-radius: var(--r-md);
+  }
+  .app[data-mobile] .route-card__poster::before { content: ''; padding-top: 141%; width: 100%; }
+  .app[data-mobile] .route-card__poster > :is(.img, .icon) { position: absolute; }
+  .app[data-mobile] .route-card__poster > .img { width: 100%; height: 100%; object-fit: cover; }
+  .app[data-mobile] .route-card__source {
+    position: absolute;
+    top: 0;
+    left: 0;
+    max-width: 94%;
+    padding: 4px var(--sp-2);
+    border-bottom-right-radius: var(--r-sm);
+    color: var(--paper-50);
+    font-size: var(--fs-12);
+    font-weight: var(--fw-semibold);
+    background: rgb(11 12 15 / 0.84);
+  }
+  .app[data-mobile] .route-card__body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: var(--sp-2);
+  }
+  .app[data-mobile] :is(.route-card__title, .route-search__rail button span) {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+  .app[data-mobile] .route-card__title {
+    font-size: clamp(var(--fs-13), 3.35vw, var(--fs-14));
+    line-height: 1.45;
+    font-weight: var(--fw-medium);
+    word-break: keep-all;
+  }
+  .app[data-mobile] .route-card__meta { display: flex; flex-wrap: wrap; margin-top: 2px; }
+  .app[data-mobile] .route-card__meta span {
+    max-width: 100%;
+    margin: 4px 4px 0 0;
+    padding: 1px 5px;
+    color: var(--c-text-2);
+    font-size: var(--fs-12);
+    background: var(--c-fill);
+    border-radius: var(--r-xs);
+  }
+  .app[data-mobile] :is(.route-card__source, .route-card__meta span) {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .app[data-mobile] .route-search__retry { margin-block: var(--sp-3); }
+  .app[data-mobile] .route-search__retry .text-btn { min-height: 44px; flex: none; }
+  .app[data-mobile] .route-search__more { width: 100%; margin-top: var(--sp-3); }
 
   /* ── Tablet Detail Page ── */
   .app[data-mobile][data-form-factor='tablet'] .detail__head {
@@ -2434,6 +2674,7 @@
   }
 
   .app[data-mobile] .settings__body :is(.select, .btn--sm) {
+    position: relative;
     min-height: 34px;
     height: 34px;
     min-width: 44px;
@@ -2446,6 +2687,13 @@
     background: var(--c-fill);
     box-shadow: inset 0 0 0 1px var(--c-line);
     padding-inline: 12px;
+  }
+
+  /* Match the switch's 44px touch height while keeping the 34px pill. */
+  .app[data-mobile] .settings__body :is(.select, .btn--sm)::before {
+    position: absolute;
+    inset: -5px 0;
+    content: '';
   }
 
   .app[data-mobile] .settings__body .btn--sm.btn--primary {
@@ -2934,6 +3182,9 @@
     gap: 2px;
     min-height: 44px;
     margin-block: -6px;
+    /* The chevron makes the label look a little left-heavy. Keep the
+       hit area unchanged while moving the visible group two pixels right. */
+    padding-inline: 13px 9px;
     color: var(--c-text-2);
   }
 
@@ -3553,26 +3804,28 @@
      Mobile & Tablet Player
      ══════════════════════════════════════════════════════════════════ */
   .app[data-mobile] .player {
+    /* The shared player uses these for transient controls over video. */
+    --blur-soft: none;
+    --blur-glass: none;
+    --c-glass-strong: var(--c-raised);
     /* clip prevents browsers from programmatically scrolling .player off-axis on focus/popover */
     overflow: hidden;
     overflow: clip;
   }
 
+  .app[data-mobile] .player__bigplay {
+    background: rgb(0 0 0 / 0.6);
+    box-shadow: none;
+  }
+
   .app[data-mobile][data-form-factor='phone'] .player:not([data-mini]) .player__bigplay {
     width: 52px;
     height: 52px;
-    background: rgb(var(--ink-rgb) / 0.42);
-    box-shadow: 0 6px 18px rgb(0 0 0 / 0.26), inset 0 0 0 1px rgb(var(--paper-rgb) / 0.14);
-    backdrop-filter: blur(10px);
   }
 
   .app[data-mobile][data-form-factor='phone'] .player:not([data-mini]) .player__bigplay .icon {
     --icon: 22px;
     translate: -0.5px 0;
-  }
-
-  .app[data-mobile][data-platform='android'][data-form-factor='phone'] .player .player__bigplay {
-    backdrop-filter: none;
   }
 
   .app[data-mobile] .player__danmu {
@@ -3628,7 +3881,7 @@
   .app[data-mobile] .player__source-notice-pill {
     gap: 4px;
     padding: 2px 8px 2px 5px;
-    background: rgb(var(--ink-rgb) / 0.72);
+    background: rgb(20 23 30 / 0.95);
     font-size: var(--fs-13);
     line-height: 1.25;
   }
@@ -3995,6 +4248,7 @@
   .app[data-mobile] .player__skip {
     right: max(var(--gutter), var(--sar));
     bottom: calc(104px + var(--sab));
+    background: var(--c-raised);
   }
 
   .app[data-mobile] .upnext {
@@ -4017,7 +4271,7 @@
     padding-top: calc(var(--sat) + 6px);
     padding-right: var(--sar);
     padding-bottom: var(--sab);
-    background: var(--c-glass-strong);
+    background: var(--c-surface);
     border-left: 1px solid var(--c-line);
     border-radius: var(--r-lg) 0 0 var(--r-lg);
   }
@@ -4051,10 +4305,9 @@
     min-height: 0;
     overflow: hidden;
     color: var(--c-text);
-    background: var(--c-raised);
+    background: var(--c-surface);
     border-left: 1px solid var(--c-line-2);
     border-radius: var(--r-lg) 0 0 var(--r-lg);
-    box-shadow: var(--sh-3);
   }
 
   .app[data-mobile] .line-sheet[data-compact] {
@@ -4069,8 +4322,8 @@
     display: flex;
     flex: none;
     align-items: center;
-    min-height: 52px;
-    padding: calc(var(--sat) + 4px) max(4px, var(--sar)) 4px 16px;
+    min-height: 54px;
+    padding: calc(var(--sat) + 4px) max(var(--sp-4), var(--sar)) 4px 16px;
     border-bottom: 1px solid var(--c-line);
   }
 
@@ -4176,10 +4429,31 @@
     width: min(364px, calc(100vw - var(--sp-6)));
     max-height: min(520px, calc(100vh - 116px - var(--sat) - var(--sab)));
     max-height: min(520px, calc(100svh - 116px - var(--sat) - var(--sab)));
-    /* Full-screen blur over live video is expensive on mobile WebView; keep the
-       panel readable with a solid-ish surface while dragging sliders. */
-    background: rgb(var(--ink-rgb) / 0.94);
+    background: var(--c-surface);
+    box-shadow: none;
     backdrop-filter: none;
+  }
+
+  /* Keep Close reachable while the settings scroll on short screens. */
+  .app[data-mobile] .danmu-pop[data-fullscreen] {
+    padding-top: 0;
+    scroll-padding-top: 54px;
+    overscroll-behavior: contain;
+  }
+
+  .app[data-mobile] .danmu-pop[data-fullscreen] .danmu-pop__head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    flex: none;
+    min-height: 54px;
+    background: var(--c-surface);
+    border-bottom: 1px solid var(--c-line);
+  }
+
+  .app[data-mobile] .danmu-pop[data-fullscreen] .danmu-pop__title {
+    flex: none;
+    font-size: var(--fs-16);
   }
 
   .app[data-mobile] .danmu-pop__close {
@@ -4208,7 +4482,18 @@
     border-radius: var(--r-full);
   }
 
-  /* ── Phone Player: Portrait 16:9 Embedded Mini-Player ── */
+  /* Keep time labels legible over bright video, even with glass disabled. */
+  .app[data-mobile] .player :is(.player__ep, .player__time > span, .player__quality-readout) {
+    color: rgb(var(--paper-rgb) / 0.92);
+  }
+
+  .app[data-mobile] .player[data-mini] .player__shade {
+    background:
+      linear-gradient(to bottom, rgb(0 0 0 / 0.76), rgb(0 0 0 / 0.64) 32px, transparent 72px),
+      linear-gradient(to top, rgb(0 0 0 / 0.86), rgb(0 0 0 / 0.63) var(--controls-shade, 64px), transparent calc(var(--controls-shade, 64px) + 44px));
+  }
+
+  /* ── Inline player on the detail page ── */
   .app[data-mobile][data-form-factor='phone'] .player__volume {
     display: none;
   }
@@ -4249,9 +4534,11 @@
 
   .app[data-mobile] .player__mini-actions {
     display: flex;
-    flex: none;
-    gap: 2px;
+    gap: var(--inline-action-gap);
     align-items: center;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
   .app[data-mobile] .player__mini-actions .btn--ghost {
@@ -4280,9 +4567,22 @@
   }
 
   .app[data-mobile] .player[data-mini] .player__bar {
-    gap: 2px;
+    /* Balance the two ends around the pickers and danmu. A long clock
+       can still claim its natural width before the pickers scroll. */
+    --inline-action-gap: 6px;
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) max-content minmax(max-content, 1fr);
+    gap: var(--inline-action-gap);
     height: 40px;
     margin-top: 0;
+  }
+
+  .app[data-mobile] .player[data-mini] .player__group--actions {
+    display: contents;
+  }
+
+  .app[data-mobile] .player[data-mini] .player__fullscreen {
+    justify-self: end;
   }
 
   .app[data-mobile] .player[data-mini] .player__bar .icon-btn {
@@ -4310,27 +4610,13 @@
     min-width: 0;
   }
 
-  .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__mini-actions {
-    flex: 0 1 auto;
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
+  .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bar {
+    --inline-action-gap: clamp(0px, 10vw - 36px, 8px);
   }
 
-  @media (orientation: landscape) and (max-width: 680px) {
-    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__time span {
-      display: none;
-    }
-  }
-
-  /* Two rows inside the picture. Keep the time labels clear of the thumb at both ends. */
-  @media (orientation: portrait) {
-    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__shade {
-      background:
-        linear-gradient(to bottom, rgb(0 0 0 / 0.65), transparent 62px),
-        linear-gradient(to top, rgb(0 0 0 / 0.86), rgb(0 0 0 / 0.52) 48px, transparent 100px);
-    }
-
+  /* In landscape the detail column takes 312px including gutters. Keep
+     both clocks beside the timeline when the video is narrow. */
+  @media (orientation: portrait), (orientation: landscape) and (max-height: 500px) {
     .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bottom {
       padding: 0 8px 2px;
       text-shadow: 0 1px 3px rgb(0 0 0 / 0.65);
@@ -4379,10 +4665,6 @@
       --icon: 24px;
     }
 
-    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__group:last-child {
-      gap: clamp(2px, 1.5vw, 10px);
-    }
-
     .app[data-mobile][data-form-factor='phone'] .player[data-mini]:not([data-idle]):not([data-error]) .player__center {
       bottom: 24px;
     }
@@ -4391,18 +4673,46 @@
   .app[data-mobile] .player[data-mini] .player__bigplay {
     width: 48px;
     height: 48px;
-    background: rgb(var(--ink-rgb) / 0.5);
-    box-shadow: 0 6px 18px rgb(0 0 0 / 0.3), inset 0 0 0 1px rgb(255 255 255 / 0.2);
   }
 
-  @media (max-width: 350px) {
-    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__group:last-child {
-      gap: 0;
+  @media (orientation: landscape) and (max-height: 500px) {
+    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bar {
+      --inline-action-gap: clamp(0px, 10vw - 67.2px, 8px);
+    }
+  }
+
+  @media (max-width: 356px), (orientation: landscape) and (max-height: 500px) and (max-width: 668px) {
+    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bottom {
+      padding-inline: 4px;
     }
 
-    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bar .btn--ghost {
+    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bar .icon-btn {
       min-width: 40px;
-      padding-inline: 4px;
+    }
+
+    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bar :is(.btn--ghost, .player__quality-readout) {
+      min-width: 40px;
+      padding-inline: 1px;
+      font-size: var(--fs-12);
+    }
+  }
+
+  /* Below 320px of video width, keep each set of actions together. */
+  @media (orientation: landscape) and (max-height: 500px) and (max-width: 631px) {
+    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__shade {
+      --controls-shade: 106px;
+    }
+
+    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bar {
+      grid-template-columns: 1fr auto 1fr;
+      height: auto;
+    }
+
+    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__mini-actions {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      justify-self: center;
+      max-width: 100%;
     }
   }
 
@@ -4476,7 +4786,6 @@
 
   .app[data-mobile][data-form-factor='tablet'] .player[data-mini] .player__bar {
     height: 48px;
-    gap: 6px;
   }
 
   .app[data-mobile][data-form-factor='tablet'] .player[data-mini] :is(.player__top, .player__bar) :is(.icon-btn, .btn--ghost) {
@@ -4505,7 +4814,7 @@
   .app[data-mobile][data-form-factor='phone'] .player[data-embedded]:not([data-mini]) .player__shade {
     background:
       linear-gradient(to bottom, rgb(0 0 0 / 0.84) 0%, rgb(0 0 0 / 0.56) 20%, rgb(0 0 0 / 0) 40%),
-      linear-gradient(to top, rgb(0 0 0 / 0.86) 0%, rgb(0 0 0 / 0.52) 20%, rgb(0 0 0 / 0) 42%);
+      linear-gradient(to top, rgb(0 0 0 / 0.86), rgb(0 0 0 / 0.64) calc(84px + var(--sab)), transparent calc(148px + var(--sab)));
   }
 
   .app[data-mobile][data-form-factor='phone'] .player[data-embedded]:not([data-mini]) .player__top {
@@ -4534,7 +4843,7 @@
 
   .app[data-mobile][data-form-factor='phone'] .player[data-embedded]:not([data-mini]) .player__bar {
     gap: 4px;
-    height: 42px;
+    height: 44px;
     margin-top: 0;
   }
 
@@ -4545,7 +4854,7 @@
 
   .app[data-mobile][data-form-factor='phone'] .player[data-embedded]:not([data-mini]) .player__bar .btn--ghost {
     min-width: 44px;
-    height: 42px;
+    height: 44px;
     padding-inline: 9px;
     font-size: var(--fs-13);
   }
@@ -4589,7 +4898,8 @@
       top: 15px;
     }
 
-    .app[data-mobile][data-form-factor='phone'] .player:not([data-mini]) .player__group:first-child {
+    /* The transport row is positioned against .player__bottom, alongside .seek. */
+    .app[data-mobile][data-form-factor='phone'] .player:not([data-mini]) .player__group--transport {
       position: absolute;
       inset: 0 var(--controls-end) auto var(--controls-start);
       height: 44px;
@@ -4602,7 +4912,7 @@
       height: 44px;
     }
 
-    .app[data-mobile][data-form-factor='phone'] .player:not([data-idle]):not([data-choosing-episode]) .player__group:first-child .icon-btn {
+    .app[data-mobile][data-form-factor='phone'] .player:not([data-idle]):not([data-choosing-episode]) .player__group--transport .icon-btn {
       pointer-events: auto;
     }
 
@@ -4617,7 +4927,7 @@
       display: none;
     }
 
-    .app[data-mobile][data-form-factor='phone'] .player:not([data-mini]) .player__group:last-child {
+    .app[data-mobile][data-form-factor='phone'] .player:not([data-mini]) .player__group--actions {
       flex: 1;
       gap: 8px;
     }
@@ -4649,12 +4959,9 @@
     width: auto;
     max-height: none;
     padding: var(--sp-3) max(var(--gutter), var(--sar)) calc(var(--sp-5) + var(--sab)) max(var(--gutter), var(--sal));
-    background: var(--c-surface);
     border: none;
     border-top: 1px solid var(--c-line-2);
     border-radius: var(--r-lg) var(--r-lg) 0 0;
-    box-shadow: none;
-    backdrop-filter: none;
   }
 
   .app[data-mobile][data-form-factor='phone'] .danmu-pop[data-embedded][data-fullscreen] {
@@ -4666,16 +4973,19 @@
     bottom: 0;
     left: auto;
     z-index: var(--z-popover);
-    width: min(360px, 54vw);
+    width: min(360px, 60vw);
     max-height: none;
-    padding: var(--sp-3) max(var(--sp-4), var(--sar)) max(22px, calc(var(--sab) + 14px)) var(--sp-4);
-    background: rgb(var(--ink-rgb) / 0.94);
+    padding: 0 max(var(--sp-4), var(--sar)) max(22px, calc(var(--sab) + 14px)) var(--sp-4);
     border: none;
     border-left: 1px solid var(--c-line-2);
     border-radius: var(--r-lg) 0 0 var(--r-lg);
   }
 
   @media (orientation: landscape) {
+    .app[data-mobile][data-form-factor='phone'] .line-sheet:not([data-compact]) {
+      width: min(360px, 60vw);
+    }
+
     .app[data-mobile][data-form-factor='phone'] .danmu-pop[data-embedded]:not([data-fullscreen]) {
       top: var(--sat);
       left: auto;
@@ -4689,6 +4999,19 @@
     min-height: 40px;
   }
 
+  .app[data-mobile] .danmu-pop__chips {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .app[data-mobile] .danmu-pop__chips .chip {
+    flex: 1 0 40px;
+    justify-content: center;
+    min-width: max-content;
+    padding-inline: 5px;
+    font-variant-numeric: tabular-nums;
+  }
+
   .app[data-mobile] .danmu-pop__input {
     height: 40px;
     font-size: var(--fs-16);
@@ -4700,6 +5023,37 @@
 }
 
 @layer motion {
+  @keyframes mobile-return-out {
+    to { transform: translateX(100%); }
+  }
+
+  @keyframes mobile-return-in {
+    from { transform: translateX(-14%); opacity: 0.76; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root[data-mobile]::view-transition {
+      pointer-events: none;
+    }
+
+    :root[data-mobile]::view-transition-old(root),
+    :root[data-mobile]::view-transition-new(root) {
+      mix-blend-mode: normal;
+      animation: mobile-return-in 265ms cubic-bezier(.22, .68, .24, 1) both;
+    }
+
+    :root[data-mobile]::view-transition-old(root) {
+      z-index: 1;
+      box-shadow: 0 0 32px rgb(0 0 0 / 0.36);
+      animation-name: mobile-return-out;
+    }
+
+    :root[data-mobile] .dialog-shell .dialog[data-ending-style] {
+      translate: 0 18px;
+      scale: 0.97;
+    }
+  }
+
   @keyframes mobile-hero-timer {
     from { opacity: 0; }
     to { opacity: 0; }
@@ -4810,6 +5164,36 @@
     animation: fade-in var(--dur-2) var(--ease-out);
   }
 
+  /* Keep the incoming page's touch coordinates stable. Transforming an
+     ancestor of the chip rows can interrupt the first horizontal swipe.
+     The dock stays outside this fade and the previous tab is already hidden. */
+  @keyframes mobile-tab-arrive {
+    from { opacity: 0.78; }
+    to { opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .app[data-mobile][data-platform='android'][data-form-factor='phone'] > .mobile-tab-page:is([data-tab='channel'], [data-tab='settings']):is([data-active], [data-preview]) {
+      animation: mobile-tab-arrive var(--dur-2) var(--ease-out);
+    }
+
+    /* WebView 131 repaints the Settings viewport when the fade layer is
+       released. Keep it until Settings leaves the screen. */
+    .app[data-mobile][data-platform='android'][data-form-factor='phone'] > .mobile-tab-page[data-tab='settings'][data-active] {
+      will-change: opacity;
+    }
+
+    /* Avoid restarting child entrances when a cached Channel or Settings page
+       becomes visible. The page-level fade owns the incoming motion. */
+    .app[data-mobile][data-platform='android'][data-form-factor='phone'] > .mobile-tab-page:is([data-tab='channel'], [data-tab='settings']) :is(
+      .page__head, .settings__body .setgroup__label, .filters__row--sort,
+      .page > .fade-in > .grid > .card:nth-child(-n + 6),
+      .page > .grid > .card[data-id]:nth-child(-n + 6)
+    ) {
+      animation: none;
+    }
+  }
+
   .app[data-mobile] :is(.player__top, .player__bottom, .player__shade) {
     will-change: opacity, transform;
     transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
@@ -4860,7 +5244,9 @@
   }
 
   .app[data-mobile] .bottom-nav__item:active {
-    opacity: 0.6;
+    /* Keep the dock from flashing dark while a touch is being handed to the
+       hash router. The active tab already changes its lens and text color. */
+    opacity: 1;
     transition-duration: 0s;
   }
 

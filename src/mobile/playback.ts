@@ -1,7 +1,7 @@
 import type { MediaItem, Playback, Quality } from '../contract/types'
 import { episodeToPlay } from '../contract/rules'
 import { extra } from '../copy.extra'
-import type { Availability, PlaybackRuntimeRules, PlaySources } from '../shared/api'
+import type { Availability, PlaybackRuntimeRules, PlaySources, RouteSearch } from '../shared/api'
 import { customLines, needsCustomDetail, readCustomCatalogue, readCustomDetail, resolveCustomEpisode } from '../shared/custom-catalogue'
 import { headersForTarget } from '../shared/custom-route-address'
 import { checkRoutePool, enabledSources, isCustomSource, routeUrl, type BuiltInSourceInfo, type RouteLatencyResult, type RoutePool } from '../shared/custom-routes'
@@ -50,6 +50,8 @@ import { beginPlaybackMetric } from '../shared/playback-metrics'
 import { episodeCatalogueNumbers, episodeCatalogueReference } from '../shared/episode-catalogue'
 import { matchesPlaybackLine, playbackLineKey, playbackSourceChoices, playbackSourceKey } from '../shared/playback-sources'
 import { isBuiltinDrpy, isDrpy } from '../shared/drpy-manifest'
+import { isRouteId } from './route-library'
+import { MobileRouteSearch } from './route-search'
 
 interface Candidate {
   source: PlaySource
@@ -71,6 +73,7 @@ interface CatalogueResult {
 }
 
 interface Catalogue extends CatalogueResult {
+  routeItem?: MediaItem
   complete?: Promise<CatalogueResult>
   builtinDrpy?: { ready: Promise<Catalogue>; waitUntil: number }
 }
@@ -303,7 +306,51 @@ export class MobilePlaybackService {
   private playlistPublishes = Promise.resolve()
   private readonly registeredAt = new WeakMap<Playback, number>()
 
-  constructor(private readonly douban: MobileDoubanService, private readonly routes: PlaybackRouteSource, private readonly spiders: LocalSpiders | undefined = routes.spiders) {}
+  private readonly routeSearch: MobileRouteSearch
+
+  constructor(private readonly douban: MobileDoubanService, private readonly routes: PlaybackRouteSource, private readonly spiders: LocalSpiders | undefined = routes.spiders) {
+    this.routeSearch = new MobileRouteSearch(douban.routeLibrary, spiders)
+  }
+
+  private async routeRules(pool: RoutePool): Promise<SourceRules> {
+    if (!pool.builtInEnabled) return EMPTY_SOURCE_RULES
+    try { return await this.sourceRules.load() }
+    catch (error) {
+      if (!pool.sources.length) throw error
+      return EMPTY_SOURCE_RULES
+    }
+  }
+
+  async searchRoutes(...args: Parameters<RouteSearch>) {
+    const pool = await this.updateSourcePool()
+    await this.routeSearch.search(pool, await this.routeRules(pool), ...args)
+  }
+
+  async routeDetail(id: string) {
+    const pool = await this.updateSourcePool()
+    const { routeItem, items } = await this.catalogue(id, pool)
+    if (!routeItem) return this.douban.subject(id)
+    const name = items[0] && pool.searchName?.(items[0].source.key)
+    return name && name !== routeItem.routeName ? { ...routeItem, routeName: name } : routeItem
+  }
+
+  // A station result addresses one exact record. All episode, retry and
+  // prefetch requests share this catalogue without running title matching.
+  private async routeCatalogue(id: string, pool: RoutePool, retry: boolean): Promise<Catalogue> {
+    const rules = await this.routeRules(pool)
+    const { source, row, vodId, item } = await this.routeSearch.resolve(id, pool, rules, retry)
+    const lines = (isCustomSource(source) ? customLines(source, row)
+      : parseLines(row.vod_play_from ?? '', row.vod_play_url ?? '')).map(orderMixedEpisodes)
+    if (!lines.length) throw new Error(extra.sourceUnavailable)
+    const catalogue: Catalogue = {
+      routeItem: item, single: item.type === 'movie' && lines.every(line => line.episodes.length === 1), failed: false,
+      items: [{ source, rules: isCustomSource(source) ? EMPTY_SOURCE_RULES : rules, vodId, lines,
+        dubbed: false, weak: false, metadataMissing: false }],
+    }
+    checkRoutePool(pool)
+    this.catalogues.set(id, catalogue, jsonBytes([lines, item, vodId]), CATALOGUE_TTL)
+    return catalogue
+  }
 
   private clearCatalogues() {
     this.catalogues.clear()
@@ -533,12 +580,13 @@ export class MobilePlaybackService {
     if (!pool.builtInEnabled && !pool.sources.length) throw new Error(extra.customRouteNoneEnabled)
     const cached = this.catalogues.get(id)
     const staleRules = pool.builtInEnabled && this.sourceRules.usingFallback
-    if (cached && (!retry || (!cached.failed && !cached.complete && !staleRules))) return cached
+    if (cached && (!retry || (!cached.routeItem && !cached.failed && !cached.complete && !staleRules))) return cached
     if (retry) this.catalogues.delete(id)
     const inflight = this.catalogueFlights.get(id)
     if (inflight) return inflight
 
     const task = Promise.resolve().then(async (): Promise<Catalogue> => {
+      if (isRouteId(id)) return this.routeCatalogue(id, pool, retry)
       let catalogueError: Error | undefined
       const defaultRules = pool.builtInEnabled ? this.sourceRules.load(retry).catch(error => {
         catalogueError = error instanceof Error ? error : new Error(extra.defaultSourcesUnavailable)
@@ -1048,7 +1096,7 @@ export class MobilePlaybackService {
     const waitChange = (seen: number) => changeVersion !== seen ? Promise.resolve()
       : new Promise<void>(resolve => { changeWake = resolve })
     const ready: Array<{ source: PlaySource; prepared: PreparedOption; score: DeliveryScore; elapsed: number }> = []
-    const enough = Math.min(qualityRank[quality], qualityRank['1080P'])
+    const enough = qualityRank[quality]
     const probeCandidate = async (candidate: ResolvedOption) => {
       const timeout = preferSourcePriority
         ? Math.min(candidateProbeMs(candidate.source), BUILTIN_DRPY_CANDIDATE_PROBE_MS)
@@ -1346,7 +1394,7 @@ export class MobilePlaybackService {
     checkRoutePool(pool)
     const { from, quality } = options
     // A failed address is excluded below. Other DRPY mirrors still get first refusal.
-    const eligibleSource = (source: PlaySource) => options.userRetry || isBuiltinDrpy(source) ||
+    const eligibleSource = (source: PlaySource) => options.userRetry || Boolean(catalogue.routeItem) || isBuiltinDrpy(source) ||
       !this.playbackState?.health.rankFor(source.key, id).cooled
     while (keep && catalogue.complete && !catalogue.items.some(item => item.source.key === playbackSourceKey(keep))) {
       catalogue = await this.nextCatalogue(id, catalogue, pool.signal)

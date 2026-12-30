@@ -183,6 +183,23 @@ test('uploads single-site and multi-site DRPY JSON, updates by name and preserve
   expect(pool.sources.map(source => source.name)).not.toContain('单站新版')
 })
 
+test('tests a personal DRPY group and reports each site without exposing imported hosts', async () => {
+  const urls: string[] = []
+  const routes = new DrpyRoutes(storage(), async url => {
+    urls.push(url.href)
+    return { url, status: 204, text: '' }
+  })
+  const snapshot = await routes.upload('私人脚本', JSON.stringify({ sites: [
+    spider('one', '站点一', 'https://one.example.org'),
+    spider('two', '站点二', 'https://two.example.org'),
+  ] }))
+  const group = snapshot.groups.find(entry => entry.kind === 'local')!
+  expect(group.sites.map(site => site.host)).toEqual(['one.example.org', 'two.example.org'])
+  const results = await routes.probeGroup(group.id)
+  expect(results.map(result => result.ok)).toEqual([true, true])
+  expect(urls).toEqual(['https://one.example.org/', 'https://two.example.org/'])
+})
+
 test('DRPY upload rejects CMS, JAR and collection-only TVBox configurations', async () => {
   const routes = new DrpyRoutes(storage(), neverRead)
   for (const config of [
@@ -428,12 +445,14 @@ test('built-in third-party and DRPY routes support removal, restoration, per-sou
   expect(restoredCustom.disabledBuiltInKeys).toBeUndefined()
 
   const drpyDisk = storage()
-  const probeRead: RouteRead = async url => ({ url, status: 200, text: 'ok' })
+  const probedUrls: string[] = []
+  const probeRead: RouteRead = async url => { probedUrls.push(url.href); return { url, status: 200, text: 'ok' } }
   const drpy = new DrpyRoutes(drpyDisk, probeRead)
   const probed = await drpy.probeBuiltIn()
   expect(probed.length).toBeGreaterThan(0)
   expect(probed[0]).toMatchObject({ ok: true, status: 'ok' })
   expect(typeof probed[0]!.ms).toBe('number')
+  expect(probedUrls).toEqual(['https://www.ikanpp.com/'])
 
   const removedDrpy = await drpy.removeBuiltIn()
   expect(removedDrpy.enabled).toBe(false)

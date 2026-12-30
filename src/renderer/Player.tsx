@@ -23,8 +23,8 @@ import { usePlayerGestures } from './player-gestures'
 import { useFullscreenLayout } from './fullscreen-layout'
 import { countBlockedDanmu } from './danmu-engine'
 import { errorText, useCatalogueRevision, useNotify, useRemote, useUser } from './state'
-import { back, dismissBackLayer, episodePath, go, useBackHandler } from './router'
-import { bufferedRanges, needsStartupSeek, playbackBuffer, playbackHistory, playbackProgress, qualityLevelIndex, resolutionQuality, shouldRefreshPlayerClock } from './player-model'
+import { back, dismissBackLayer, episodePath, go, ROUTE_SETTINGS_PATH, useBackHandler } from './router'
+import { availableQualityChoices, bufferedRanges, formatResolution, needsStartupSeek, playbackBuffer, playbackHistory, playbackProgress, qualityLevelIndex, qualityOptionLabel, resolutionQuality, shouldRefreshPlayerClock } from './player-model'
 import { createFrameRateState, sampleFrameRate } from './playback-adaptation'
 import { playbackPreferences as sessionPreferences } from './playback-preferences'
 import { StartupWatchdog } from './startup-watchdog'
@@ -45,7 +45,8 @@ const RESOLVE_AGAIN_MS = 800
 const AUTO_LINE = '@automatic'
 const SPEED_ITEMS = SPEEDS.map(value => ({ value, label: speedLabel(value) }))
 const FINAL_ANSWERS: string[] = [extra.sourceUnavailable, extra.drpyAccessDenied, extra.drpyMissingDetail, extra.episodeLoginRequired,
-  extra.noEpisode, extra.notFound, extra.invalidInput, extra.unsupportedPlayback, extra.linesExhausted, extra.customRouteNoneEnabled]
+  extra.noEpisode, extra.notFound, extra.invalidInput, extra.unsupportedPlayback, extra.linesExhausted, extra.customRouteNoneEnabled,
+  extra.routeRecordMissing, extra.routeNotAvailable]
 const finalAnswer = (error: unknown) => error instanceof Error && FINAL_ANSWERS.includes(error.message)
 /** The next episode is prepared when this little of the current one is left. */
 const PREPARE_NEXT_SECONDS = 90
@@ -75,7 +76,7 @@ function PlaybackError({ error, retry, lines, onChangeLine, portalContainer }: {
           items={alternativeItems} onChange={onChangeLine}>
           {extra.chooseLine}<Icon name="chevron-down" size="sm" />
         </SelectMenu>)}
-      {canManageSources && <button type="button" className="btn btn--ghost" onClick={() => go('/settings')}>{extra.sourceManage}</button>}
+      {canManageSources && <button type="button" className="btn btn--ghost" onClick={() => go(ROUTE_SETTINGS_PATH)}>{extra.sourceManage}</button>}
     </div> : <button className="btn" onClick={retry}>{t.action.retry}</button>}
   </div>
 }
@@ -358,8 +359,9 @@ function PlayerMedia({
   const fullscreenView = fullscreenLayoutState.view
   const [idle, setIdle] = useState(false)
   const [osd, setOsd] = useState<{ name: IconName; text: string } | null>(null)
-  const [levels, setLevels] = useState<{ quality: Quality; index: number; bitrate: number }[]>([])
+  const [levels, setLevels] = useState<{ quality: Quality; index: number; bitrate: number; width: number; height: number }[]>([])
   const [actualQuality, setActualQuality] = useState<Quality | undefined>()
+  const [actualResolution, setActualResolution] = useState<string | undefined>()
   const hasAlternative = !lines?.manual && (lines?.list.length ?? 0) > 1
   const bridgingActiveLine = Boolean(bridgeActive.current && sourceHealthy.current && activeSource.current && started.current && video.current)
   const upcoming = nextEpisode(item, episode)
@@ -474,7 +476,7 @@ function PlayerMedia({
   const episodeTitle = item.episodeTitles?.[episode - 1]
   const end = endPosition(currentMedia ?? {}, time.duration, state.settings)
   const upNext = !casting && time.duration > 0 ? upNextSeconds(time.position, end, { hasNext, autoNext: state.settings.autoNext, cancelled }) : null
-  const choices = levels.length > 1 ? QUALITIES.filter(q => levels.some(level => level.quality === q)) : currentMedia?.qualities ?? []
+  const choices = availableQualityChoices(levels, currentMedia?.qualities, currentMedia?.quality)
   const level = muted ? 0 : volume
 
   const wake = () => {
@@ -653,6 +655,7 @@ function PlayerMedia({
     setRequest(value => ({ revision: value.revision + 1, retry: false, from: key }))
   }
   const changeQuality = (value: Quality) => {
+    if (value === (actualQuality ?? currentMedia?.quality ?? quality)) return
     pendingSwitch.current?.abort()
     sessionPreferences.quality = value
     const target = qualityLevelIndex(levels, value)
@@ -986,7 +989,7 @@ function PlayerMedia({
           }
         }
       }
-      const Hls = source.format === 'hls' && !nativeHls ? (await import('hls.js')).default : undefined
+      const Hls = source.format === 'hls' && !nativeHls ? (await import('hls.js/light')).default : undefined
       checkAbort(signal)
       if (source.selectionId !== undefined && !await window.panda.data.acceptSwitch(item.id, requested, source.selectionId, episodeKey)) throw new Error(extra.lineSwitchFailed)
       checkAbort(signal)
@@ -1012,7 +1015,7 @@ function PlayerMedia({
       if (!source.builtIn) setSourceNotice(undefined)
       started.current = false
       sourceHealthy.current = false
-      setWaiting(true); setReady(false); setPaused(!playRequested.current); setLevels([]); setActualQuality(source.quality)
+      setWaiting(true); setReady(false); setPaused(!playRequested.current); setLevels([]); setActualQuality(source.quality); setActualResolution(undefined)
       v.volume = latest.current.volume; v.muted = latest.current.muted
       v.defaultPlaybackRate = activeSpeed.current; v.playbackRate = activeSpeed.current
       let active = true, failed = false, recovered = false, positioned = false, sourceStarted = false, progressAt = Date.now()
@@ -1033,6 +1036,14 @@ function PlayerMedia({
       let address = source.url
       let reattaching = false
       let reattachTimeout: ReturnType<typeof setTimeout> | undefined
+      let hasDecodedSize = false
+      const updateDecodedResolution = () => {
+        const resolution = formatResolution(v.videoWidth, v.videoHeight)
+        if (!resolution) return
+        hasDecodedSize = true
+        setActualResolution(resolution)
+        setActualQuality(resolutionQuality(v.videoWidth, v.videoHeight))
+      }
       // Both a new AirPlay URL and a decoder reset can emit a synthetic pause
       // and reset the element clock. Keep the requested position until a frame arrives.
       const beginReattach = () => {
@@ -1117,6 +1128,7 @@ function PlayerMedia({
       }
       on('loadedmetadata', () => {
         if (!Number.isFinite(v.duration) || v.duration <= 0) return fail()
+        updateDecodedResolution()
         v.defaultPlaybackRate = activeSpeed.current; v.playbackRate = activeSpeed.current
         setSpeed(activeSpeed.current)
         if (!reattaching) setReady(true)
@@ -1134,6 +1146,7 @@ function PlayerMedia({
           } else if (error.name !== 'AbortError') fail()
         })
       })
+      on('resize', updateDecodedResolution)
       on('durationchange', refresh); on('progress', refresh)
       on('play', () => {
         if (v.paused) return
@@ -1142,6 +1155,8 @@ function PlayerMedia({
       })
       const takeOver = () => {
         if (!active || failed || !positioned || v.seeking || v.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return false
+        // Native HLS can report 0x0 at loadedmetadata without a matching resize.
+        if (!hasDecodedSize) updateDecodedResolution()
         const target = clamp(media.targetPosition, 0, Math.max(0, v.duration - 0.1))
         if (!sourceStarted && needsStartupSeek(v.currentTime, target, source.format, { initial: !origin, appleMobile, reattaching, paused: v.paused })) {
           // WebKit can emit seeked with the old clock while loading a paused replacement.
@@ -1230,6 +1245,7 @@ function PlayerMedia({
       })
       on('timeupdate', () => {
         if (reattaching) return
+        if (!hasDecodedSize && v.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) updateDecodedResolution()
         // WebKit can resume after a rate change without a matching playing event.
         // Confirm forward progress on the decoded source before hiding the spinner.
         if (waitingAt !== undefined && sourceStarted && !v.paused && !v.seeking &&
@@ -1298,7 +1314,7 @@ function PlayerMedia({
         })
         hls.current = instance
         instance.on(Hls.Events.MANIFEST_PARSED, (_event, manifest) => {
-          const actual = manifest.levels.flatMap((level, index) => { const quality = resolutionQuality(level.width, level.height); return quality ? [{ quality, index, bitrate: level.bitrate }] : [] })
+          const actual = manifest.levels.flatMap((level, index) => { const quality = resolutionQuality(level.width, level.height); return quality ? [{ quality, index, bitrate: level.bitrate, width: level.width, height: level.height }] : [] })
           setLevels(actual)
           const preferred = qualityLevelIndex(actual, sessionPreferences.quality ?? quality)
           if (preferred !== undefined) { instance.currentLevel = preferred; instance.autoLevelCapping = preferred }
@@ -1565,12 +1581,15 @@ function PlayerMedia({
     wake()
   }
   const currentQuality = actualQuality ?? currentMedia?.quality
-  const qualityItems = choices.map(value => ({ value, label: value }))
-  const qualityPicker = choices.length > 1 && (mobileFullscreen && !legacyTouch
-    ? <MobilePlayerPicker compact label={t.player.quality} value={currentQuality ?? quality} items={qualityItems}
-      onChange={changeQuality} onOpenChange={onPickerOpenChange}>{currentQuality ?? t.player.quality}</MobilePlayerPicker>
+  const qualityValue = currentQuality ?? quality
+  const qualityItems = choices.map(value => ({ value, label: qualityOptionLabel(value, levels, value === qualityValue ? actualResolution : undefined) }))
+  const qualityDisplay = actualResolution ?? t.player.quality
+  const qualityPicker = choices.length > 0 ? (mobileFullscreen && !legacyTouch
+    ? <MobilePlayerPicker compact label={t.player.quality} value={qualityValue} items={qualityItems}
+      onChange={changeQuality} onOpenChange={onPickerOpenChange}>{qualityDisplay}</MobilePlayerPicker>
     : <SelectMenu className="btn btn--ghost" label={t.player.quality} side="top" portalContainer={appHost}
-      value={currentQuality ?? quality} items={qualityItems} onChange={changeQuality}>{currentQuality ?? t.player.quality}</SelectMenu>)
+      value={qualityValue} items={qualityItems} onChange={changeQuality}>{qualityDisplay}</SelectMenu>)
+    : actualResolution ? <span className="player__quality-readout">{actualResolution}</span> : null
   const speedPicker = mobileFullscreen
     ? <MobilePlayerPicker compact label={t.player.speed} value={speed} items={SPEED_ITEMS}
       onChange={changeSpeed} onOpenChange={onPickerOpenChange}>{speedButtonLabel(speed)}</MobilePlayerPicker>
@@ -1684,7 +1703,7 @@ function PlayerMedia({
         }}>
         <div className="seek__track">{time.buffered.map((range, i) => <i className="seek__buffer" key={i} style={{ left: range.start / time.duration * 100 + '%', width: (range.end - range.start) / time.duration * 100 + '%' }} />)}<i className="seek__played" /></div><i className="seek__thumb" /><span className="seek__tip">{clock(hover * time.duration)}</span>
       </div>
-      <div className="player__bar"><div className="player__group">
+      <div className="player__bar"><div className="player__group player__group--transport">
         <IconButton name={paused ? 'play' : 'pause'} className="player__play" label={paused ? t.player.play : t.player.pause} shortcut="Space" onClick={play} disabled={Boolean(error)} side="top" />
         {hasNext && !mini && <IconButton name="next" label={t.player.next} shortcut="N" onClick={next} side="top" />}
         <div className="player__volume"><IconButton name={volumeIcon(volume, muted)} label={level ? t.player.mute : t.player.unmute} shortcut="M" onClick={mute} side="top" />
@@ -1698,7 +1717,7 @@ function PlayerMedia({
             }} /></Slider.Track></Slider.Control>
           </Slider.Root>
         </div><div className="player__time"><time ref={currentTimeLabel}>{clock(position)}</time>{time.duration > 0 && <span><span className="player__time-divider"> / </span><time>{clock(time.duration)}</time></span>}</div>
-      </div><div className="player__group">
+      </div><div className="player__group player__group--actions">
         {mini && <div className="player__mini-actions">
           {speedPicker}
           {qualityPicker}

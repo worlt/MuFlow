@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { AppPlatform } from '../shared/api'
 
 export type GlassTier = 'solid' | 'blur'
@@ -57,40 +57,63 @@ function readGlassTier(platform: AppPlatform): GlassTier {
   })
 }
 
-/**
- * Synchronously manages `:root[data-liquid-glass]` and `:root[data-glass]` for
- * mobile/tablet builds so toggling Liquid Glass in Settings takes effect in a
- * single frame with no restart, no DOM remounts, and zero desktop impact.
- */
+// Repainting the entire Android screen mid-slide can stall the thumb.
+// A slow write, reduced motion or an older WebView may leave no slide to await.
+function pendingGlassSlide() {
+  if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const thumb = document.querySelector('.mobile-tab-page[data-active] .setgroup--appearance .switch__thumb')
+  return thumb?.getAnimations?.().find(animation =>
+    animation.playState === 'running' && 'transitionProperty' in animation && animation.transitionProperty === 'transform')?.finished
+}
+
 export function LiquidGlassDefs({ active, platform }: { active: boolean; platform: AppPlatform }) {
+  const previous = useRef(active)
   useLayoutEffect(() => {
+    const changing = platform === 'android' && previous.current !== active
+    previous.current = active
     const root = document.documentElement
-    if (!active) {
-      delete root.dataset.liquidGlass
-      delete root.dataset.glass
-      return
-    }
+    let disposed = false
+    let frame = 0
 
     const sync = () => {
+      if (disposed) return
+      const tier = readGlassTier(platform)
       root.dataset.liquidGlass = ''
-      root.dataset.glass = readGlassTier(platform)
+      root.dataset.glass = tier
     }
 
-    sync()
-
-    const queries = typeof matchMedia === 'function'
+    const queries = active && typeof matchMedia === 'function'
       ? [
           matchMedia('(prefers-reduced-transparency: reduce)'),
           matchMedia('(prefers-contrast: more)'),
         ]
       : []
 
-    for (const mq of queries) {
-      if (typeof mq.addEventListener === 'function') mq.addEventListener('change', sync)
-      else if (typeof mq.addListener === 'function') mq.addListener(sync)
+    const apply = () => {
+      if (disposed) return
+      if (changing) {
+        // Restore normal control transitions after the first palette paint.
+        root.dataset.glassChanging = ''
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => { delete root.dataset.glassChanging })
+        })
+      }
+      if (!active) return
+      sync()
+      for (const mq of queries) {
+        if (typeof mq.addEventListener === 'function') mq.addEventListener('change', sync)
+        else if (typeof mq.addListener === 'function') mq.addListener(sync)
+      }
     }
+    const slide = changing && active && pendingGlassSlide()
+    // Cancellation (e.g. leaving Settings) must still apply a saved preference.
+    if (slide) void slide.then(apply, apply)
+    else apply()
 
     return () => {
+      disposed = true
+      cancelAnimationFrame(frame)
+      delete root.dataset.glassChanging
       delete root.dataset.liquidGlass
       delete root.dataset.glass
       for (const mq of queries) {

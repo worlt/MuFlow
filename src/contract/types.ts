@@ -23,6 +23,8 @@ export interface MediaItem {
   id: string
   type: MediaType
   title: string
+  /** 仅用于按线路搜索的站内条目。 */
+  routeName?: string
   /** 类型标签，按重要程度排序。可以是空数组 */
   genres: string[]
   /** 竖版海报（2:3）的地址，能直接放进 <img src>。没有图就给 null */
@@ -244,6 +246,8 @@ export interface Settings {
   upstreamUpdateAutoCheck: boolean
   /** Enable Liquid Glass UI material on mobile and tablet. */
   liquidGlass?: boolean
+  /** 移动端上次选择的搜索模式，开启时使用线路搜索。 */
+  routeSearch?: boolean
 }
 
 export interface UserState {

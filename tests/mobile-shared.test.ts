@@ -61,6 +61,37 @@ describe('mobile & tablet form-factor detection', () => {
 })
 
 describe('shared user state reducer', () => {
+  it('removes only the selected library IDs in one change and validates the whole batch', () => {
+    const favorites = ['db-11', 'db-12', 'db-13']
+    const history = favorites.map(id => ({ id, episode: 1, position: 0, duration: 1, at: 1 }))
+    const state = { ...initialUserState(), favorites, history }
+    const changed = reduceUser(state, { type: 'favorite:remove-many', ids: ['db-11', 'db-11', 'db-13'] })
+    expect(changed.favorites).toEqual(['db-12'])
+    expect(changed.history).toEqual(history)
+    expect(reduceUser(changed, { type: 'favorite:restore', id: 'db-12', index: 0 }).favorites).toEqual(['db-12'])
+    expect(reduceUser(changed, { type: 'favorite:restore', id: 'db-13', index: 1 }).favorites).toEqual(['db-12', 'db-13'])
+    const next = reduceUser(state, { type: 'history:remove-many', ids: ['db-12'] })
+    expect(next.favorites).toEqual(favorites)
+    expect(next.history).toEqual([history[0], history[2]])
+    for (const ids of [[], ['db-11', 'bad'], Array(10001).fill('db-11')]) {
+      expect(() => reduceUser(state, { type: 'history:remove-many', ids })).toThrow('INVALID_INPUT')
+    }
+    expect(state.history).toHaveLength(3)
+    expect(state.favorites).toHaveLength(3)
+  })
+
+  it('remembers either search mode independently of keywords and defaults old or invalid settings to regular search', () => {
+    const restore = (settings: unknown) => parseUserState(JSON.stringify({ ...initialUserState(), settings }))
+    expect(restore({}).settings.routeSearch).toBe(false)
+    expect(restore({ routeSearch: 'true' }).settings.routeSearch).toBe(false)
+    let state = reduceUser(initialUserState(), { type: 'search:add', query: '繁花' })
+    state = reduceUser(state, { type: 'settings', patch: { routeSearch: true } })
+    state = reduceUser(state, { type: 'search:clear' })
+    expect(parseUserState(JSON.stringify(state)).settings.routeSearch).toBe(true)
+    state = reduceUser(state, { type: 'settings', patch: { routeSearch: false } })
+    expect(parseUserState(JSON.stringify(state)).settings.routeSearch).toBe(false)
+  })
+
   it('enables both automatic checks by default and migrates older saved settings', () => {
     expect(initialUserState().settings.appUpdateAutoCheck).toBe(true)
     expect(initialUserState().settings.upstreamUpdateAutoCheck).toBe(true)

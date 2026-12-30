@@ -56,4 +56,5 @@ mkdir "$stage/Payload"
 ditto "$app" "$stage/Payload/MuFlow.app"
 (cd "$stage" && /usr/bin/zip -qry "$output/$name" Payload)
 unzip -tq "$output/$name"
+node ../scripts/mobile-bundle.mjs verify-ipa "$output/$name"
 (cd "$output" && shasum -a 256 "$name" > "$name.sha256")

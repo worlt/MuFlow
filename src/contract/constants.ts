@@ -46,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
   appUpdateAutoCheck: true,
   upstreamUpdateAutoCheck: true,
   liquidGlass: true,
+  routeSearch: false,
 }
 
 // ───────────────────────── 列表 ─────────────────────────

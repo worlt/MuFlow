@@ -29,6 +29,11 @@ export interface RawVod {
   vod_year?: string | number
   type_name?: string
   vod_area?: string
+  vod_pic?: string
+  vod_remarks?: string
+  vod_content?: string
+  vod_actor?: string
+  vod_director?: string
   vod_play_from?: string
   vod_play_url?: string
 }
@@ -125,6 +130,12 @@ export function runOf(line: Line, range: EpisodeRange): Line | undefined {
 }
 
 const NOT_FEATURE = /预告|解说|花絮|幕后|速看|精彩片段/
+
+export function isFeatureRecord(raw: RawVod): raw is RawVod & { vod_name: string } {
+  return !!raw.vod_name && !NOT_FEATURE.test(raw.vod_name) &&
+    !NOT_FEATURE.test(String(raw.type_name ?? '')) && !adultShelf(String(raw.type_name ?? ''))
+}
+
 const COUNTRY_NAMES = new Set(REGIONS.tv.filter(value => !REGION_GROUPS.includes(value)))
 const COUNTRY_ALIASES: Record<string, string> = { 大陆: '中国大陆', 内地: '中国大陆', 中国: '中国大陆', 香港: '中国香港', 台湾: '中国台湾' }
 function countries(raw: string | undefined): string[] {
@@ -145,7 +156,7 @@ export interface RecordMatch {
 }
 
 export function matchRecord(item: MediaItem, raw: RawVod, hints: WorkHints = {}): RecordMatch | undefined {
-  if (!raw.vod_name || NOT_FEATURE.test(raw.vod_name) || NOT_FEATURE.test(String(raw.type_name ?? '')) || adultShelf(String(raw.type_name ?? ''))) {
+  if (!isFeatureRecord(raw)) {
     return undefined
   }
   const year = Number.parseInt(String(raw.vod_year ?? ''), 10)

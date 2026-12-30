@@ -1,5 +1,8 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { SEARCH_QUERY_MAX } from '../contract/constants'
+import { mobileReturn } from './mobile-return'
+
+export const ROUTE_SETTINGS_PATH = '/settings/routes'
 
 type NavigationState = { pandaIndex: number }
 let index = typeof history.state?.pandaIndex === 'number' ? history.state.pandaIndex : 0
@@ -12,6 +15,7 @@ const leaving = new Set<() => void>()
 type BackHandler = () => boolean
 const backHandlers: BackHandler[] = []
 let observedHash = location.hash
+let snapshot = `${index}:${observedHash || '#/'}`
 function parseRoute(hash: string) {
   const route = (hash || '#/').slice(1)
   const queryStart = route.indexOf('?')
@@ -20,13 +24,22 @@ function parseRoute(hash: string) {
     query: new URLSearchParams(queryStart < 0 ? '' : route.slice(queryStart + 1)),
   }
 }
-function changed() {
+function changed(returning = false) {
+  const previousIndex = index
+  // A history traversal can deliver both popstate and hashchange. Publish
+  // once, including while the previous screen is being captured.
+  if (location.hash === observedHash && history.state?.pandaIndex === index) return
   if (location.hash !== observedHash) { leaving.forEach(listener => listener()); observedHash = location.hash }
   if (typeof history.state?.pandaIndex !== 'number') {
     index += 1
     history.replaceState({ ...history.state, pandaIndex: index }, '')
   } else index = history.state.pandaIndex
-  listeners.forEach(listener => listener())
+  const publish = () => {
+    snapshot = `${index}:${observedHash || '#/'}`
+    listeners.forEach(listener => listener())
+  }
+  if (returning || index < previousIndex) mobileReturn(publish)
+  else publish()
 }
 export function onRouteLeave(listener: () => void) { leaving.add(listener); return () => { leaving.delete(listener) } }
 export function registerBackHandler(handler: BackHandler) {
@@ -70,22 +83,22 @@ export function handleBack(): 'handled' | 'back' | 'exit' {
   }
   return 'exit'
 }
-addEventListener('hashchange', changed)
-addEventListener('popstate', changed)
+addEventListener('hashchange', () => changed())
+addEventListener('popstate', () => changed())
 
-export function go(path: string, { replace = false }: { replace?: boolean } = {}) {
+export function go(path: string, { replace = false, returning = false }: { replace?: boolean; returning?: boolean } = {}) {
   const hash = `#${path.startsWith('/') ? path : `/${path}`}`
   if (replace) {
     history.replaceState({ ...history.state, pandaIndex: index }, '', hash)
-    changed()
+    changed(returning)
   } else location.hash = hash
 }
 
 export function back(fallback = '/') {
   const { path, query } = parseRoute(location.hash)
-  if (path === '/search' && query.get('q')?.trim()) go('/search', { replace: true })
+  if (path === '/search' && query.get('q')?.trim()) go(searchPath('', query.get('mode') === 'routes'), { replace: true, returning: true })
   else if (index > 0) history.back()
-  else go(fallback, { replace: true })
+  else go(fallback, { replace: true, returning: true })
 }
 
 export function searchTerm(query: string) {
@@ -93,13 +106,15 @@ export function searchTerm(query: string) {
   return query.trim().slice(0, SEARCH_QUERY_MAX).replace(/[\uD800-\uDBFF]$/, '').trimEnd()
 }
 
-export function searchPath(query: string) {
-  return '/search?q=' + encodeURIComponent(searchTerm(query))
+export function searchPath(query: string, routes = false) {
+  const value = searchTerm(query)
+  if (!value) return routes ? '/search?mode=routes' : '/search'
+  return '/search?q=' + encodeURIComponent(value) + (routes ? '&mode=routes' : '')
 }
 
-export function submitSearch(query: string) {
+export function submitSearch(query: string, routes = false) {
   const value = query.trim()
-  if (value) go(searchPath(value), { replace: parseRoute(location.hash).path === '/search' })
+  if (value) go(searchPath(value, routes), { replace: parseRoute(location.hash).path === '/search' })
 }
 
 export function episodePath(id: string, episode: number, key?: string) {
@@ -112,6 +127,6 @@ function subscribe(listener: () => void) {
 }
 
 export function useRoute() {
-  const hash = useSyncExternalStore(subscribe, () => `${index}:${location.hash || '#/'}`)
-  return { ...parseRoute(hash.slice(hash.indexOf(':') + 1)), key: hash, index }
+  const hash = useSyncExternalStore(subscribe, () => snapshot)
+  return { ...parseRoute(hash.slice(hash.indexOf(':') + 1)), key: hash, index: Number(hash.split(':', 1)[0]) }
 }

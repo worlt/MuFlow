@@ -25,7 +25,7 @@ android/app/build/outputs/apk/release/app-release-unsigned.apk
 
 - 应用 ID 为 `app.muflow.mobile`
 - 显示名为 MuFlow
-- 当前版本为 `1.2.16`，版本代码为 `16`
+- 当前版本为 `1.2.17`，版本代码为 `17`
 - 最低 Android 版本为 API 24
 - 文件没有签名，不能直接安装或作为已可安装的发布包分发
 
@@ -37,15 +37,15 @@ Get-FileHash -Algorithm SHA256 .\app\build\outputs\apk\release\app-release-unsig
 
 ### 安装与更新
 
-Android 系统要求 APK 已签名。当前交付物是未签名 APK，因此本次没有把它安装到手机或平板，也没有提供签名后的安装文件。后续如要安装，必须在用户控制的环境中签名，并在设备上确认允许来自所选安装来源的应用。
+Android 系统要求 APK 已签名。上面的未签名包需要在用户控制的环境中签名。个人测试可在 `android/` 运行 `.\gradlew.bat :app:assembleDebug`，生成带本机调试签名的 `app/build/outputs/apk/debug/app-debug.apk`。调试包仅用于测试。
 
 更新现有安装时，需要继续使用同一个 Android 应用 ID `app.muflow.mobile` 和兼容的签名密钥，且新包的 `versionCode` 必须高于已安装版本。不要先卸载旧版，卸载通常会清除应用私有数据。换用另一把签名密钥时，Android 通常无法覆盖更新，除非先移除旧版，这可能导致本机历史、收藏和设置丢失。
 
-本指南没有生成密钥、签名 APK 或连接设备。不要把 Android keystore、密码或私钥提交到 Git，也不要把它们写进日志或发布附件。
+不要把 Android keystore、密码或私钥提交到 Git，也不要把它们写进日志或发布附件。
 
 ## iPad
 
-IPA 需要在 macOS 上构建。本机 Windows 没有 Xcode，因此本次没有生成 IPA。完整构建命令、自签和侧载步骤见[iPad 自签与侧载](IPAD_SIDELOAD.md)。
+IPA 使用 macOS 和 Xcode 构建。可使用 GitHub Actions 的未签名构建工作流，完整构建命令、自签和侧载步骤见[iPad 自签与侧载](IPAD_SIDELOAD.md)。
 
 未签名 IPA 不能安装。签名后的更新应继续使用 Bundle ID `app.muflow.ios`，并由用户控制的 Apple 团队和兼容配置签名。通过原侧载工具安装新版本前，确认新旧身份匹配。不要先卸载旧版，以降低本机数据丢失风险。签名有效期由 Apple 账号和所用方式决定，失效后需要重新签名并安装。
 

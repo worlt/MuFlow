@@ -3,15 +3,15 @@
     "version": "1.2.17"
   },
   "android": {
-    "version": "1.2.16",
-    "versionCode": 16
+    "version": "1.2.17",
+    "versionCode": 17
   },
   "tv": {
     "version": "1.2.11",
     "versionCode": 32
   },
   "ios": {
-    "version": "1.2.16",
-    "buildNumber": 23
+    "version": "1.2.17",
+    "buildNumber": 24
   }
 }

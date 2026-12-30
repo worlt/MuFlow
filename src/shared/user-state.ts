@@ -20,10 +20,10 @@ export function validId(value: unknown): asserts value is string {
 const finite = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
 
-export function validateHistory(value: unknown, maxTime = Date.now() + 60_000): HistoryEntry {
+export function validateHistory(value: unknown, maxTime = Date.now() + 60_000, checkId: typeof validId = validId): HistoryEntry {
   if (!value || typeof value !== 'object') throw new Error('INVALID_INPUT')
   const e = value as HistoryEntry
-  validId(e.id)
+  checkId(e.id)
   if (
     !Number.isInteger(e.episode) ||
     !finite(e.episode, 1, 100000) ||
@@ -72,7 +72,7 @@ function settingsPatch(value: unknown): Partial<Settings> {
       result[key] = normalized
       continue
     }
-    const valid = ['autoNext', 'skipIntro', 'muted', 'danmuEnabled', 'appUpdateAutoCheck', 'upstreamUpdateAutoCheck', 'liquidGlass'].includes(key)
+    const valid = ['autoNext', 'skipIntro', 'muted', 'danmuEnabled', 'appUpdateAutoCheck', 'upstreamUpdateAutoCheck', 'liquidGlass', 'routeSearch'].includes(key)
       ? typeof field === 'boolean'
       : key === 'volume'
         ? finite(field, 0, 1)
@@ -114,16 +114,16 @@ export function initialUserState(): UserState {
   return { favorites: [], history: [], searches: [], settings: { ...DEFAULT_SETTINGS } }
 }
 
-export function parseUserState(text: string): UserState {
+export function parseUserState(text: string, checkId: typeof validId = validId): UserState {
   const saved = JSON.parse(text) as UserState
   if (!saved || !Array.isArray(saved.favorites) || !Array.isArray(saved.history) || !Array.isArray(saved.searches)) {
     throw new Error('STATE_CORRUPT')
   }
-  saved.favorites.forEach(validId)
+  saved.favorites.forEach(checkId)
   const latest = new Map<string, HistoryEntry>()
   for (const raw of saved.history) {
     try {
-      const entry = validateHistory(raw, Number.MAX_SAFE_INTEGER)
+      const entry = validateHistory(raw, Number.MAX_SAFE_INTEGER, checkId)
       const previous = latest.get(entry.id)
       if (!previous || previous.at < entry.at) latest.set(entry.id, entry)
     } catch { /* Keep the other playable records. */ }
@@ -144,11 +144,11 @@ export function parseUserState(text: string): UserState {
   }
 }
 
-export function reduceUser(state: UserState, action: StateAction): UserState {
+export function reduceUser(state: UserState, action: StateAction, checkId: typeof validId = validId): UserState {
   if (!action || typeof action !== 'object') throw new Error('INVALID_INPUT')
   switch (action.type) {
     case 'favorite': {
-      validId(action.id)
+      checkId(action.id)
       return {
         ...state,
         favorites: state.favorites.includes(action.id)
@@ -157,11 +157,28 @@ export function reduceUser(state: UserState, action: StateAction): UserState {
       }
     }
     case 'favorite:remove':
-      validId(action.id)
+      checkId(action.id)
       return { ...state, favorites: state.favorites.filter(id => id !== action.id) }
+    case 'favorite:restore': {
+      checkId(action.id)
+      if (!Number.isInteger(action.index) || action.index < 0 || action.index >= 10000) throw new Error('INVALID_INPUT')
+      if (state.favorites.includes(action.id)) return state
+      const favorites = [...state.favorites]
+      favorites.splice(action.index, 0, action.id)
+      return { ...state, favorites: favorites.slice(0, 10000) }
+    }
+    case 'favorite:remove-many':
+    case 'history:remove-many': {
+      if (!Array.isArray(action.ids) || !action.ids.length || action.ids.length > 10000) throw new Error('INVALID_INPUT')
+      for (const id of action.ids) checkId(id)
+      const removed = new Set(action.ids)
+      return action.type === 'favorite:remove-many'
+        ? { ...state, favorites: state.favorites.filter(id => !removed.has(id)) }
+        : { ...state, history: state.history.filter(entry => !removed.has(entry.id)) }
+    }
     case 'history:record':
     case 'history:restore': {
-      const entry = validateHistory(action.entry, action.type === 'history:restore' ? Number.MAX_SAFE_INTEGER : undefined)
+      const entry = validateHistory(action.entry, action.type === 'history:restore' ? Number.MAX_SAFE_INTEGER : undefined, checkId)
       return {
         ...state,
         history: [entry, ...state.history.filter(h => h.id !== entry.id)]
@@ -170,7 +187,7 @@ export function reduceUser(state: UserState, action: StateAction): UserState {
       }
     }
     case 'history:remove':
-      validId(action.id)
+      checkId(action.id)
       return { ...state, history: state.history.filter(h => h.id !== action.id) }
     case 'history:clear':
       return { ...state, history: [] }

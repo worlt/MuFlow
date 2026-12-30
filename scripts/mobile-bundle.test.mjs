@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deflateRawSync } from 'node:zlib'
-import { readZipEntries, validateApk, validateIntegrity } from './mobile-bundle.mjs'
+import { readZipEntries, validateApk, validateIpa, validateIntegrity } from './mobile-bundle.mjs'
 
 const directories = []
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -75,8 +75,20 @@ for (const method of [0, 8]) test('verifies every Web asset in ZIP method ' + me
   assert.throws(() => validateApk(zip([[items[0][0], Buffer.from('stale')], ...items.slice(1)], method), directory), /mismatch/)
 })
 
-test('rejects malformed APK directories', () => {
-  assert.throws(() => readZipEntries(Buffer.from('not an APK')), /Invalid APK/)
+test('checks the actual IPA WebBundle against the build, including its manifest', () => {
+  const { directory, integrity, data } = bundle()
+  const path = 'Payload/MuFlow.app/WebBundle/'
+  const manifest = Buffer.from(JSON.stringify(integrity))
+  const files = [[path + 'index.html', data], [path + 'bundle-integrity.json', manifest]]
+  assert.equal(validateIpa(zip([...files, ['Payload/MuFlow.app/MuFlow', Buffer.from('native')]]), directory), 2)
+  assert.throws(() => validateIpa(zip([files[0], [files[1][0], Buffer.from('old')]]), directory), /mismatch/)
+  assert.throws(() => validateIpa(zip([[files[0][0], Buffer.from('old')], files[1]]), directory), /mismatch/)
+  assert.throws(() => validateIpa(zip([...files, [path + 'old.js', data]]), directory), /unexpected/)
+  assert.throws(() => validateIpa(zip([files[1], ['assets/web/index.html', data]]), directory), /missing/)
+})
+
+test('rejects malformed mobile ZIP directories', () => {
+  assert.throws(() => readZipEntries(Buffer.from('not an APK')), /Invalid mobile ZIP/)
   const bytes = zip([['assets/web/a', Buffer.from('a')]])
   bytes.writeUInt32LE(0, 0)
   assert.throws(() => readZipEntries(bytes), /header/)

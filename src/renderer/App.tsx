@@ -1,4 +1,4 @@
-import { Component, lazy, memo, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type MouseEvent, type ReactNode } from 'react'
+import { Component, lazy, memo, Suspense, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ErrorInfo, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { MediaItem, MediaType } from '../contract/types'
 import { SCROLLED_PX, SEARCH_QUERY_MAX } from '../contract/constants'
@@ -8,11 +8,14 @@ import type { WindowState } from '../shared/api'
 import { extra } from '../copy.extra'
 import { dataAttr, EmptyState, ErrorState, Icon, IconButton, Spinner, Tip, TooltipProvider } from './components'
 import { errorText, UiProvider, useNotify, useRemote, UserProvider, useUser, useWindowControlsContainer } from './state'
-import { back, go, handleBack, onRouteLeave, searchPath, searchTerm, submitSearch, useBackHandler, useRoute } from './router'
+import { back, go, handleBack, onRouteLeave, ROUTE_SETTINGS_PATH, searchPath, searchTerm, submitSearch, useBackHandler, useRoute } from './router'
 import { pageMemory, pageMemoryKey } from './page-memory'
+import { PageActive, usePageSwipe } from './mobile-swipe'
 import { ChannelPage, DetailPage, HomePage, LibraryPage, mediaTypes, PersonPage, MobileWatchPage, RecoveryPage, SearchPage, SettingsPage } from './pages'
 import { isMobilePlatform, useDeviceLayout, type FormFactor } from './device'
 import { LiquidGlassDefs } from './liquid-glass'
+import { RouteSearchPage } from './RouteSearchPage'
+import { RouteSettings } from './RouteSettings'
 const Player = lazy(() => import('./Player'))
 
 function WindowControls({ state }: { state: WindowState }) {
@@ -38,8 +41,8 @@ function chooseSearchLink(event: MouseEvent<HTMLAnchorElement>, word: string, su
   submit(word)
 }
 
-function SearchDiscovery({ hot, waiting, error, retry, submit, active }: {
-  hot: string[]; waiting: boolean; error: unknown; retry: () => void; submit: (word: string) => void; active?: number
+function SearchDiscovery({ hot, waiting, error, retry, submit, active, routes }: {
+  hot: string[]; waiting: boolean; error: unknown; retry: () => void; submit: (word: string) => void; active?: number; routes: boolean
 }) {
   const { state, dispatch } = useUser()
   const notify = useNotify()
@@ -47,12 +50,12 @@ function SearchDiscovery({ hot, waiting, error, retry, submit, active }: {
   return <>
     {state.searches.length > 0 && <div className="search__group">
       <div className="search__head"><span className="search__label">{t.search.recent}</span><button className="text-btn" onClick={() => { void dispatch({ type: 'search:clear' }).catch(error => notify(errorText(error))) }}>{t.action.clear}</button></div>
-      <div className="search__chips">{state.searches.map(word => <a className="chip chip--solid" key={word} href={`#${searchPath(word)}`} title={word} onClick={event => chooseSearchLink(event, word, submit)}><span>{word}</span></a>)}</div>
+      <div className="search__chips">{state.searches.map(word => <a className="chip chip--solid" key={word} href={`#${searchPath(word, routes)}`} title={word} onClick={event => chooseSearchLink(event, word, submit)}><span>{word}</span></a>)}</div>
     </div>}
     <div className="search__group">
       <div className="search__head"><span className="search__label">{t.search.hot}</span></div>
       {waiting ? <Spinner /> : error ? <ErrorState error={error} retry={retry} /> : <div className="hotlist" role={inSuggestions ? 'listbox' : 'group'} aria-label={extra.hotSearchSource}>
-        {hot.map((word, index) => <a className="hotlist__item" role={inSuggestions ? 'option' : undefined} aria-selected={inSuggestions ? index === active : undefined} id={inSuggestions ? `search-item-${index}` : undefined} href={`#${searchPath(word)}`} key={word} data-highlighted={dataAttr(index === active)} onClick={event => chooseSearchLink(event, word, submit)}>
+        {hot.map((word, index) => <a className="hotlist__item" role={inSuggestions ? 'option' : undefined} aria-selected={inSuggestions ? index === active : undefined} id={inSuggestions ? `search-item-${index}` : undefined} href={`#${searchPath(word, routes)}`} key={word} data-highlighted={dataAttr(index === active)} onClick={event => chooseSearchLink(event, word, submit)}>
           <span className="hotlist__rank">{index + 1}</span><span className="hotlist__title">{word}</span>
         </a>)}
       </div>}
@@ -60,16 +63,24 @@ function SearchDiscovery({ hot, waiting, error, retry, submit, active }: {
   </>
 }
 
-function SearchHome() {
+function SearchHome({ routes }: { routes: boolean }) {
   const hot = useRemote(() => window.panda.data.hotSearches(), [])
   return <main className="page search-home">
     <h1 className="sr-only">{t.search.label}</h1>
-    <SearchDiscovery hot={hot.data ?? []} waiting={hot.loading} error={hot.error} retry={hot.reload} submit={submitSearch} />
+    <SearchDiscovery routes={routes} hot={hot.data ?? []} waiting={hot.loading} error={hot.error} retry={hot.reload} submit={word => submitSearch(word, routes)} />
   </main>
 }
 
-function SearchBox({ currentQuery, routeKey, searchHome, onOpenChange, phoneRootTab }: { currentQuery: string; routeKey: string; searchHome: boolean; onOpenChange?(open: boolean): void; phoneRootTab?: boolean }) {
-  const mobile = isMobilePlatform(window.panda?.app.platform)
+function SearchBox({ currentQuery, routeKey, searchHome, routes, onOpenChange, formFactor, isRootTab }: {
+  currentQuery: string; routeKey: string; searchHome: boolean; routes: boolean
+  onOpenChange?(open: boolean): void; formFactor: FormFactor; isRootTab: boolean
+}) {
+  const mobile = formFactor !== 'desktop'
+  const phone = formFactor === 'phone'
+  const [draftRoutes, setDraftRoutes] = useState<boolean>()
+  const byRoute = draftRoutes ?? routes
+  const searchIcon = byRoute ? 'tv' : 'search'
+  const Field = mobile ? 'div' : 'label'
   const [value, setValue] = useState(currentQuery)
   const [open, setOpen] = useState(false)
   const [debounced, setDebounced] = useState('')
@@ -82,24 +93,42 @@ function SearchBox({ currentQuery, routeKey, searchHome, onOpenChange, phoneRoot
   const notify = useNotify()
   const query = value.trim()
   const showPanel = open && (!searchHome || Boolean(query))
+  const routeSuggestion = byRoute && Boolean(query)
+  const lookup = showPanel && !routeSuggestion
   const cancel = useCallback(() => {
     setValue(currentQuery)
     setActive(-1)
     setOpen(false)
   }, [currentQuery])
   const dismiss = useCallback(() => { cancel(); input.current?.blur() }, [cancel])
-  const submit = (word: string) => { dismiss(); submitSearch(word) }
+  const submit = (word: string) => { dismiss(); submitSearch(word, byRoute) }
+  const toggleMode = () => {
+    setActive(-1)
+    const next = !byRoute
+    void dispatch({ type: 'settings', patch: { routeSearch: next } }).catch(error => notify(errorText(error)))
+    if (query) {
+      dismiss()
+      submitSearch(query, next)
+    } else if (searchHome || currentQuery) {
+      go(searchPath('', next), { replace: true })
+      requestAnimationFrame(() => input.current?.focus())
+    } else {
+      setDraftRoutes(next)
+      input.current?.focus()
+    }
+  }
   useLayoutEffect(() => {
     onOpenChange?.(open)
     return () => onOpenChange?.(false)
   }, [open, onOpenChange])
   useEffect(() => { const timer = setTimeout(() => setDebounced(query), query ? 220 : 0); return () => clearTimeout(timer) }, [query])
   const results = useRemote(async (): Promise<{ suggestions?: MediaItem[]; titles?: string[]; hot?: string[] }> => {
-    if (!showPanel) return {}
+    if (!lookup) return {}
+    if (byRoute) return { hot: await window.panda.data.hotSearches() }
     if (/^[a-z0-9ü'’\s]+$/i.test(debounced.normalize('NFKC'))) return { titles: await window.panda.data.titleHints(debounced) }
     return debounced ? { suggestions: await window.panda.data.suggest(debounced) } : { hot: await window.panda.data.hotSearches() }
-  }, [showPanel, debounced, online], false, JSON.stringify([showPanel, debounced, online]))
-  useLayoutEffect(dismiss, [routeKey, dismiss])
+  }, [lookup, debounced, online, byRoute], false, JSON.stringify([lookup, debounced, online, byRoute]))
+  useLayoutEffect(() => { setDraftRoutes(undefined); dismiss() }, [routeKey, dismiss])
   useBackHandler(open, dismiss)
   useEffect(() => {
     const pointer = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) cancel() }
@@ -116,9 +145,9 @@ function SearchBox({ currentQuery, routeKey, searchHome, onOpenChange, phoneRoot
     addEventListener('online', network); addEventListener('offline', network)
     return () => { document.removeEventListener('pointerdown', pointer); document.removeEventListener('keydown', keyboard); removeEventListener('online', network); removeEventListener('offline', network) }
   }, [cancel])
-  const waiting = results.loading || debounced !== query
-  const suggestions = results.data?.suggestions ?? []
-  const titles = results.data?.titles ?? []
+  const waiting = !routeSuggestion && (results.loading || debounced !== query)
+  const suggestions = byRoute ? [] : results.data?.suggestions ?? []
+  const titles = routeSuggestion ? [query] : results.data?.titles ?? []
   const hot = results.data?.hot ?? []
   const empty = Boolean(query) && !waiting && !results.error && suggestions.length === 0 && titles.length === 0
   const hasPanel = !query || waiting || Boolean(results.error) || suggestions.length > 0 || titles.length > 0 || empty
@@ -133,12 +162,18 @@ function SearchBox({ currentQuery, routeKey, searchHome, onOpenChange, phoneRoot
     void dispatch({ type: 'search:add', query: searchTerm(item.title) }).catch(error => notify(errorText(error)))
     go(`/detail/${item.id}`)
   }
-  return <div className="search" role="search" ref={root} data-open={dataAttr(open)} onBlur={event => { if (!root.current?.contains(event.relatedTarget as Node)) cancel() }}>
-    {phoneRootTab !== undefined && (phoneRootTab && !open
-      ? <a className="topbar__logo" href="#/" aria-label={t.nav.home}><img src={muflowLogo} alt="" /></a>
-      : <IconButton name="arrow-left" label={t.action.back} className="topbar__back" onClick={open ? dismiss : () => back()} />)}
-    <label className="field" data-filled={dataAttr(value)}><Icon name="search" size="sm" className="field__icon" />
-      <input className="field__input" type={phoneRootTab === undefined ? 'search' : 'text'} enterKeyHint="search" ref={input} value={value} maxLength={SEARCH_QUERY_MAX} placeholder={mobile ? extra.mobileSearchPlaceholder : extra.searchInitialsPlaceholder} aria-label={t.search.label} autoComplete="off" spellCheck={false}
+  const showLogo = phone && isRootTab && !open
+  const showBack = mobile && !showLogo && (phone || searchHome || currentQuery || (isRootTab && open))
+  return <div className="search" role="search" ref={root} data-open={dataAttr(open)} data-back={dataAttr(showBack)} onBlur={event => { if (!root.current?.contains(event.relatedTarget as Node)) cancel() }}>
+    {showLogo && <a className="topbar__logo" href="#/" aria-label={t.nav.home}><img src={muflowLogo} alt="" /></a>}
+    {showBack && <button type="button" className="icon-btn topbar__back" aria-label={t.action.back}
+      onMouseDown={event => event.preventDefault()} onClick={open ? dismiss : () => back()}><Icon name="arrow-left" /></button>}
+    <Field className="field" data-filled={dataAttr(value)} onClick={event => { if (event.target === event.currentTarget) input.current?.focus() }}>
+      {mobile && window.panda.data.searchRoutes ? <button type="button" className="search__mode" aria-pressed={byRoute}
+        aria-label={byRoute ? extra.routeSearchOff : extra.routeSearchOn} onMouseDown={event => event.preventDefault()} onClick={toggleMode}>
+        <Icon name={searchIcon} size="sm" className="field__icon" />
+      </button> : <Icon name="search" size="sm" className="field__icon" />}
+      <input className="field__input" type={phone ? 'text' : 'search'} enterKeyHint="search" ref={input} value={value} maxLength={SEARCH_QUERY_MAX} placeholder={byRoute ? extra.routeSearchPlaceholder : mobile ? extra.mobileSearchPlaceholder : extra.searchInitialsPlaceholder} aria-label={t.search.label} autoComplete="off" spellCheck={false}
         role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded={showPanel && hasPanel} aria-controls="search-suggestions" aria-activedescendant={active >= 0 && active < optionCount ? `search-item-${active}` : undefined}
         onChange={event => { setActive(-1); setValue(event.target.value); setOpen(true) }} onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onKeyDown={event => {
           if (event.nativeEvent.isComposing) return
@@ -161,13 +196,13 @@ function SearchBox({ currentQuery, routeKey, searchHome, onOpenChange, phoneRoot
           }
         }} />
       {!mobile && <kbd className="kbd field__hint">{window.panda?.app.platform === 'darwin' ? '⌘ K' : 'Ctrl K'}</kbd>}<button className="field__clear" type="button" aria-label={t.action.clearInput} tabIndex={-1} onClick={() => { setActive(-1); setValue(''); input.current?.focus(); setOpen(true) }}><Icon name="close" size="sm" /></button>
-    </label>
+    </Field>
     <div id="search-suggestions" className="search__panel" ref={panel} role={query && optionCount ? 'listbox' : undefined} aria-label={query ? t.search.label : undefined} inert={!showPanel || !hasPanel} data-open={dataAttr(showPanel && hasPanel)} onMouseDown={event => event.preventDefault()} onPointerMove={event => { if (event.movementX || event.movementY) setActive(-1) }}>
-      {query ? waiting ? <Spinner /> : results.error ? <ErrorState error={results.error} retry={results.reload} /> : titles.length > 0 ? titles.map((title, index) => <a className="suggest__item" role="option" aria-selected={active === index} id={`search-item-${index}`} key={title} href={`#${searchPath(title)}`} data-highlighted={dataAttr(active === index)} onClick={event => chooseSearchLink(event, title, submit)}><Icon name="search" size="sm" /><span className="suggest__text">{title}</span></a>) : suggestions.length > 0 ? suggestions.map((item, index) => <a className="suggest__item" role="option" aria-selected={active === index} id={`search-item-${index}`} key={item.id} href={`#/detail/${item.id}`} data-highlighted={dataAttr(active === index)} onClick={() => {
+      {query ? waiting ? <Spinner /> : results.error ? <ErrorState error={results.error} retry={results.reload} /> : titles.length > 0 ? titles.map((title, index) => <a className="suggest__item" role="option" aria-selected={active === index} id={`search-item-${index}`} key={title} href={`#${searchPath(title, byRoute)}`} data-highlighted={dataAttr(active === index)} onClick={event => chooseSearchLink(event, title, submit)}><Icon name={searchIcon} size="sm" /><span className="suggest__text">{title}</span></a>) : suggestions.length > 0 ? suggestions.map((item, index) => <a className="suggest__item" role="option" aria-selected={active === index} id={`search-item-${index}`} key={item.id} href={`#/detail/${item.id}`} data-highlighted={dataAttr(active === index)} onClick={() => {
         dismiss()
         void dispatch({ type: 'search:add', query: searchTerm(item.title) }).catch(error => notify(errorText(error)))
       }}><Icon name="search" size="sm" /><span className="suggest__text"><Highlight title={item.title} query={query} /></span><span className="suggest__type">{t.nav[item.type]}{item.year ? ` · ${item.year}` : ''}</span></a>) : open ? <EmptyState icon="search-x" text={t.search.empty} /> : null
-        : showPanel && <SearchDiscovery hot={hot} waiting={waiting} error={results.error} retry={results.reload} submit={submit} active={active} />}
+        : showPanel && <SearchDiscovery routes={byRoute} hot={hot} waiting={waiting} error={results.error} retry={results.reload} submit={submit} active={active} />}
     </div>
   </div>
 }
@@ -180,52 +215,78 @@ function isPersonalTab(path: string) {
   return ['/me', '/me/favorites', '/me/history', '/settings'].includes(path)
 }
 
-function Topbar({ path, query, routeKey, scrolled, hidden, formFactor, onSearchOpenChange }: { path: string; query: string; routeKey: string; scrolled: boolean; hidden: boolean; formFactor: FormFactor; onSearchOpenChange(open: boolean): void }) {
+const categories = [{ path: '/', label: extra.navRecommend }, ...mediaTypes.map(type => ({ path: `/channel/${type}`, label: t.nav[type] }))]
+const browsePaths = categories.map(entry => entry.path)
+const libraryPaths = ['/me', '/me/history']
+
+function tabFor(path: string) {
+  return path === '/' ? 'home' : path.startsWith('/channel/') ? 'channel' : path.startsWith('/me') ? 'library' : 'settings'
+}
+
+function swipePage(path: string, params = new URLSearchParams(), cacheKey = path) {
+  if (path === '/') return <HomePage />
+  if (path.startsWith('/channel/')) return <ChannelPage key={path} type={path.slice(9) as MediaType} params={params} />
+  return <LibraryPage historyTab={path === '/me/history'} cacheKey={cacheKey} />
+}
+
+function Topbar({ path, query, routes, routeKey, scrolled, hidden, formFactor, onSearchOpenChange }: { path: string; query: string; routes: boolean; routeKey: string; scrolled: boolean; hidden: boolean; formFactor: FormFactor; onSearchOpenChange(open: boolean): void }) {
   const isPhone = formFactor === 'phone'
-  const searchProps = { currentQuery: query, routeKey, searchHome: path === '/search' && !query }
   const showCategories = formFactor !== 'desktop' && isBrowseTab(path)
   const isRootTab = isBrowseTab(path) || (formFactor !== 'desktop' && isPersonalTab(path))
+  const searchProps = { currentQuery: query, routeKey, routes, searchHome: path === '/search' && !query, formFactor, isRootTab }
   const nav = useRef<HTMLElement>(null)
   const indicator = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     const sync = () => {
       const current = nav.current?.querySelector<HTMLElement>('[aria-current=page]')
       if (!current || !indicator.current) return
-      indicator.current.style.setProperty('--x', `${current.offsetLeft}px`)
-      indicator.current.style.setProperty('--w', `${current.offsetWidth}px`)
-      if (formFactor !== 'desktop' && nav.current && (current.offsetLeft < nav.current.scrollLeft ||
-          current.offsetLeft + current.offsetWidth > nav.current.scrollLeft + nav.current.clientWidth)) {
-        nav.current.scrollLeft = current.offsetLeft + (current.offsetWidth - nav.current.clientWidth) / 2
+      // Measure before changing the indicator. Interleaving these reads and
+      // writes forces WebView to recalculate styles several times per switch.
+      const left = current.offsetLeft
+      const width = current.offsetWidth
+      const scrollLeft = nav.current!.scrollLeft
+      const viewportWidth = nav.current!.clientWidth
+      indicator.current.style.setProperty('--x', `${left}px`)
+      indicator.current.style.setProperty('--w', `${width}px`)
+      if (formFactor !== 'desktop' && (left < scrollLeft || left + width > scrollLeft + viewportWidth)) {
+        nav.current!.scrollLeft = left + (width - viewportWidth) / 2
       }
     }
     const observer = new ResizeObserver(sync)
-    if (nav.current) observer.observe(nav.current)
-    sync(); void document.fonts.ready.then(sync)
+    if (nav.current) {
+      // ResizeObserver delivers its initial measurement after layout and before
+      // paint. Reading here during the route commit would synchronously lay out
+      // the entire newly visible cached page. Watch the links too so loaded
+      // fonts update the indicator even when the navigation width stays fixed.
+      observer.observe(nav.current)
+      nav.current.querySelectorAll('a').forEach(link => observer.observe(link))
+    }
     return () => observer.disconnect()
   }, [path, formFactor])
-  const categories = showCategories &&
+  const categoryNav = showCategories &&
     <nav ref={nav} className={isPhone ? 'topbar__tabs' : 'tablet-categories'} aria-label={extra.channelSwitcher}>
-      {[{ path: '/', label: extra.navRecommend }, ...mediaTypes.map(type => ({ path: `/channel/${type}`, label: t.nav[type] }))].map(entry =>
+      {categories.map(entry =>
         <a className={isPhone ? 'topbar__tab' : undefined} key={entry.path} href={`#${entry.path}`} aria-current={entry.path === path ? 'page' : undefined}>{entry.label}</a>)}
       <span aria-hidden="true" className="nav__indicator" ref={indicator} />
     </nav>
   if (isPhone) {
     return <header className="topbar" inert={hidden} data-scrolled={dataAttr(scrolled)} data-has-tabs={dataAttr(showCategories)} data-topbar-hidden={dataAttr(hidden)}>
       <div className="topbar__row">
-        <SearchBox {...searchProps} onOpenChange={onSearchOpenChange} phoneRootTab={isRootTab} />
+        <SearchBox {...searchProps} onOpenChange={onSearchOpenChange} />
       </div>
-      {categories}
+      {categoryNav}
     </header>
   }
   if (formFactor === 'tablet') {
+    const fullSearch = path === '/search'
     const heading = path.startsWith('/me') ? t.nav.me : path === '/settings' ? t.nav.settings : path.startsWith('/person/') ? extra.personWorks : t.search.label
     return <header className="topbar tablet-topbar" inert={hidden} data-scrolled={dataAttr(scrolled)} data-topbar-hidden={dataAttr(hidden)}>
-      <div className="tablet-topbar__row">
-        {!isRootTab && <IconButton name="arrow-left" label={t.action.back} onClick={() => back()} />}
-        {categories || (path === '/settings'
+      <div className="tablet-topbar__row" data-search={dataAttr(fullSearch)}>
+        {!fullSearch && !isRootTab && <IconButton name="arrow-left" label={t.action.back} onClick={() => back()} />}
+        {!fullSearch && (categoryNav || (path === '/settings'
           ? <h1 className="tablet-topbar__title page__title">{heading}</h1>
-          : <span className="tablet-topbar__title">{heading}</span>)}
-        <SearchBox {...searchProps} />
+          : <span className="tablet-topbar__title">{heading}</span>))}
+        <SearchBox {...searchProps} onOpenChange={onSearchOpenChange} />
       </div>
     </header>
   }
@@ -251,6 +312,16 @@ function TabletRail({ path }: { path: string }) {
 }
 
 function BottomNav({ path }: { path: string }) {
+  // Android WebView can keep :active long after a tap. Start the return with
+  // the click and ignore that lingering press until the next pointer down.
+  const touchTarget = useRef<HTMLAnchorElement | null>(null)
+  const releaseTap = (event: MouseEvent<HTMLAnchorElement>) => {
+    const tapped = touchTarget.current === event.currentTarget
+    touchTarget.current = null
+    if (!tapped || !event.detail || document.documentElement.dataset.glass !== 'blur') return
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    event.currentTarget.dataset.tapReleased = ''
+  }
   const tabs: Array<{ href: string; label: string; icon: 'home' | 'tv' | 'user' | 'settings'; active: boolean }> = [
     { href: '#/', label: t.nav.home, icon: 'home', active: path === '/' },
     { href: '#/channel/tv', label: extra.navChannels, icon: 'tv', active: path.startsWith('/channel/') },
@@ -265,15 +336,22 @@ function BottomNav({ path }: { path: string }) {
     style={{ '--active-index': Math.max(0, activeIndex) } as CSSProperties}
   >
     <span className="bottom-nav__lens" aria-hidden="true" />
-    {tabs.map(tab => <a className="bottom-nav__item" key={tab.href} href={tab.href} aria-current={tab.active ? 'page' : undefined}>
+    {tabs.map(tab => <a className="bottom-nav__item" key={tab.href} href={tab.href} aria-current={tab.active ? 'page' : undefined}
+      onPointerDown={event => {
+        if (window.panda.app.platform !== 'android') return
+        delete event.currentTarget.dataset.tapReleased
+        touchTarget.current = event.pointerType === 'touch' ? event.currentTarget : null
+      }}
+      onPointerCancel={() => { touchTarget.current = null }} onClick={releaseTap}>
       <Icon name={tab.icon} />
       <span className="bottom-nav__label">{tab.label}</span>
     </a>)}
   </nav>
 }
 
-function PageScroll({ children, pageKey, onScroll }: { children: ReactNode; pageKey: string; onScroll: (top: number) => void }) {
+function PageScroll({ children, pageKey, onScroll, active = true, preview = false }: { children: ReactNode; pageKey: string; onScroll: (top: number) => void; active?: boolean; preview?: boolean }) {
   const viewport = useRef<HTMLDivElement>(null)
+  const resize = useRef<ResizeObserver | null>(null)
   const viewportId = useId()
   const content = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLDivElement>(null)
@@ -287,6 +365,7 @@ function PageScroll({ children, pageKey, onScroll }: { children: ReactNode; page
     const track = bar.current
     const handle = thumb.current
     if (!el || !track || !handle) return
+    const tab = el.closest<HTMLElement>('.mobile-tab-page')
     const memory = pageMemory.get(pageKey)
     const mobile = isMobilePlatform(window.panda?.app.platform)
     const desired = memory?.top ?? 0
@@ -294,8 +373,13 @@ function PageScroll({ children, pageKey, onScroll }: { children: ReactNode; page
     let restored = desired === 0
     let focusRestored = !href
     const sync = () => {
+      // Cached tabs still receive resize notifications when hidden. They must
+      // not measure layout or replace the visible page's scroll/header state.
+      if (tab?.hidden) return
       const delta = el.scrollHeight - el.clientHeight
       if (!restored && delta >= desired) { el.scrollTop = desired; restored = true }
+      // A swipe preview can restore its own offset, never focus or the header.
+      if (tab?.hasAttribute('data-preview')) return
       if (restored && !focusRestored && href) {
         const target = el.querySelector<HTMLElement>(`a[href="${CSS.escape(href)}"]`)
         if (target) { target.focus({ preventScroll: true }); focusRestored = true }
@@ -310,6 +394,7 @@ function PageScroll({ children, pageKey, onScroll }: { children: ReactNode; page
       track.setAttribute('aria-valuenow', String(el.scrollTop))
     }
     const observedScroll = () => {
+      if (tab && !tab.hasAttribute('data-active')) return
       if (restored) pageMemory.saveScroll(pageKey, el.scrollTop)
       if (mobile && restored && focusRestored) return onScroll(el.scrollTop)
       sync()
@@ -320,18 +405,26 @@ function PageScroll({ children, pageKey, onScroll }: { children: ReactNode; page
     }
     const touched = () => { restored = true; focusRestored = true }
     const leave = onRouteLeave(() => {
+      if (tab && !tab.hasAttribute('data-active')) return
       const focused = el.contains(document.activeElement) ? document.activeElement?.closest('a[href]') : null
       if (restored) pageMemory.savePosition(pageKey, el.scrollTop, focused?.getAttribute('href') ?? undefined)
     })
-    const observer = new ResizeObserver(sync)
-    observer.observe(el)
-    if (content.current) observer.observe(content.current)
+    resize.current = new ResizeObserver(sync)
     el.scrollTop = desired
     sync()
     el.addEventListener('scroll', observedScroll, { passive: true }); el.addEventListener('wheel', touched, { passive: true })
     el.addEventListener('pointerdown', touched, { passive: true }); el.addEventListener('keydown', touched)
-    return () => { leave(); observer.disconnect(); el.removeEventListener('scroll', observedScroll); el.removeEventListener('wheel', touched); el.removeEventListener('pointerdown', touched); el.removeEventListener('keydown', touched); if (timer.current) clearTimeout(timer.current) }
+    return () => { leave(); resize.current = null; el.removeEventListener('scroll', observedScroll); el.removeEventListener('wheel', touched); el.removeEventListener('pointerdown', touched); el.removeEventListener('keydown', touched); if (timer.current) clearTimeout(timer.current) }
   }, [pageKey])
+  useLayoutEffect(() => {
+    // Re-observing on activation restores the header from the real scroll
+    // position after the cached page becomes visible again.
+    const observer = resize.current
+    if ((!active && !preview) || !observer || !viewport.current) return
+    observer.observe(viewport.current)
+    if (content.current) observer.observe(content.current)
+    return () => observer.disconnect()
+  }, [pageKey, active, preview])
   return <div className="scroll scroll--page"><div className="scroll__viewport" ref={viewport} id={viewportId} tabIndex={0} role="region" aria-label={extra.pageScroll}><div ref={content}>{children}</div></div>
     <div className="scroll__bar" ref={bar} hidden={!overflow} role="scrollbar" aria-orientation="vertical" aria-label={extra.pageScroll} aria-controls={viewportId} aria-valuemin={0} aria-valuemax={0} aria-valuenow={0} tabIndex={0} data-scrolling={dataAttr(scrolling)} onKeyDown={event => {
       const el = viewport.current
@@ -360,9 +453,7 @@ const MemoPageScroll = memo(PageScroll)
 function AppContent() {
   const route = useRoute()
   const scrollKey = pageMemoryKey(route.path, route.query)
-  const mobileTabs = useRef(new Map<string, { page: ReactNode; scrollKey: string }>())
-  const previousTabKey = useRef<string | null>(null)
-  const [exitingTabKey, setExitingTabKey] = useState<string | null>(null)
+  const mobileTabs = useRef(new Map<string, { path: string; page: ReactNode; scrollKey: string }>())
   const user = useUser()
   const notify = useNotify()
   const automaticChecks = useRef({ app: false, upstream: false })
@@ -405,12 +496,24 @@ function AppContent() {
   const playing = route.path.match(/^\/play\/([^/]+)(?:\/(\d+))?$/)
   const detailing = route.path.match(/^\/detail\/([^/]+)$/)
   const mobileWatch = mobile && Boolean(playing || detailing)
+  const managingRoutes = mobile && route.path === ROUTE_SETTINGS_PATH
+  const previousPath = useRef(route.path)
+  useLayoutEffect(() => {
+    // Reloading the manager discards PageScroll's in-memory return anchor.
+    if (mobile && previousPath.current === ROUTE_SETTINGS_PATH && route.path === '/settings') {
+      document.querySelector<HTMLElement>('.route-settings__trigger')?.focus()
+    }
+    previousPath.current = route.path
+  }, [mobile, route.path])
   const searchQuery = route.path === '/search' ? searchTerm(route.query.get('q') ?? '') : ''
-  const [phoneSearchOpen, setPhoneSearchOpen] = useState(false)
-  const phoneSearchActive = isPhone && (phoneSearchOpen || route.path === '/search')
+  // An existing results page owns its mode. Fresh searches use the last local choice.
+  const searchRoutes = mobile && Boolean(window.panda.data.searchRoutes) &&
+    (route.path === '/search' && (searchQuery || route.query.has('mode'))
+      ? route.query.get('mode') === 'routes' : user.state.settings.routeSearch === true)
+  const [searchOpen, setSearchOpen] = useState(false)
   const showTabs = mobile && isBrowseTab(route.path)
   const hidePhoneTopbar = isPhone && isPersonalTab(route.path)
-  const showBottomNav = isPhone && (showTabs || hidePhoneTopbar) && !phoneSearchOpen
+  const showBottomNav = isPhone && (showTabs || hidePhoneTopbar) && !searchOpen
   useEffect(() => {
     setTopbarHidden(false)
     lastScrollTop.current = null
@@ -443,26 +546,54 @@ function AppContent() {
       if (window.__pandaHandleBack === handleBack) delete window.__pandaHandleBack
     }
   }, [])
+  // PageScroll measures and restores focus before this parent layout effect.
+  // Keep the mobile styles in place when only the dock changes visibility.
   useLayoutEffect(() => {
     const root = document.documentElement
     if (!mobile) {
       delete root.dataset.mobile
       delete root.dataset.formFactor
-      delete root.dataset.bottomNav
       return
     }
     root.dataset.mobile = ''
     root.dataset.formFactor = formFactor
-    if (showBottomNav) root.dataset.bottomNav = ''
-    else delete root.dataset.bottomNav
     return () => {
       delete root.dataset.mobile
       delete root.dataset.formFactor
-      delete root.dataset.bottomNav
     }
-  }, [mobile, formFactor, showBottomNav])
+  }, [mobile, formFactor])
+  // The dock changes page padding. Apply its styles before PageScroll reads
+  // the viewport and restores focus, including inside a View Transition.
+  useInsertionEffect(() => {
+    const root = document.documentElement
+    if (showBottomNav) root.dataset.bottomNav = ''
+    else delete root.dataset.bottomNav
+    return () => { delete root.dataset.bottomNav }
+  }, [showBottomNav])
   useEffect(() => {
-    if (platform !== 'android' || formFactor !== 'tablet') return
+    if (platform !== 'ipados' || !window.visualViewport) return
+    // WKWebView can pan the visual viewport while the layout height stays fixed.
+    // Pinch zoom is independent of keyboard clearance.
+    const viewport = window.visualViewport
+    const style = document.documentElement.style
+    const sync = () => {
+      const inset = viewport.scale === 1 ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop) : 0
+      if (inset > 0) style.setProperty('--ipad-ime', Math.ceil(inset) + 'px')
+      else style.removeProperty('--ipad-ime')
+    }
+    sync()
+    viewport.addEventListener('resize', sync)
+    viewport.addEventListener('scroll', sync)
+    window.addEventListener('resize', sync)
+    return () => {
+      viewport.removeEventListener('resize', sync)
+      viewport.removeEventListener('scroll', sync)
+      window.removeEventListener('resize', sync)
+      style.removeProperty('--ipad-ime')
+    }
+  }, [platform])
+  useEffect(() => {
+    if ((platform !== 'android' && platform !== 'ipados') || (formFactor !== 'tablet' && !managingRoutes)) return
     // Edge-to-edge WebViews can keep the same viewport when the keyboard opens.
     // Observe only the panel being edited, including dialogs rendered in a portal.
     const observer = new ResizeObserver(([{ target }]) => {
@@ -487,10 +618,11 @@ function AppContent() {
       document.removeEventListener('focusin', track)
       document.removeEventListener('focusout', stop)
     }
-  }, [platform, formFactor])
+  }, [platform, formFactor, managingRoutes])
   let page: ReactNode
   if (user.error) page = <RecoveryPage error={user.error} />
   else if (!user.ready) page = <main className="page"><Spinner /></main>
+  else if (managingRoutes) page = <RouteSettings />
   else if (mobileWatch) {
     const watchId = playing ? playing[1] : detailing![1]
     const watchEpisode = playing ? (Number(playing[2]) || 0) : 0
@@ -501,50 +633,55 @@ function AppContent() {
     <header className="player__top"><IconButton name="arrow-left" className="icon-btn--lg" label={t.action.back} onClick={() => back('/detail/' + playing[1])} /></header>
     <div className="player__center"><span className="spinner" role="status" aria-label={extra.loading} /></div>
   </main>}><Player key={route.key} id={playing[1]} episode={Number(playing[2]) || 0} requestedKey={route.query.get('issue') ?? undefined} /></Suspense>
-  else if (route.path === '/') page = <HomePage />
-  else if (route.path.startsWith('/channel/') && mediaTypes.includes(route.path.slice(9) as MediaType)) page = <ChannelPage key={route.path} type={route.path.slice(9) as MediaType} params={route.query} />
+  else if (browsePaths.includes(route.path) || libraryPaths.includes(route.path) || route.path === '/me/favorites') page = swipePage(route.path, route.query, scrollKey)
   else if (detailing) page = <DetailPage id={detailing[1]} key={route.path} />
   else if (/^\/person\/\d+$/.test(route.path)) page = <PersonPage id={route.path.slice(8)} key={route.path} />
-  else if (route.path === '/search') page = searchQuery ? <SearchPage key={searchQuery} query={searchQuery} /> : <SearchHome />
-  else if (['/me', '/me/favorites', '/me/history'].includes(route.path)) page = <LibraryPage historyTab={route.path === '/me/history'} />
+  else if (route.path === '/search') page = !searchQuery ? <SearchHome routes={searchRoutes} />
+    : searchRoutes ? <RouteSearchPage key={searchQuery} query={searchQuery} pageKey={scrollKey} /> : <SearchPage key={searchQuery} query={searchQuery} />
   else if (route.path === '/settings') page = <SettingsPage tablet={formFactor === 'tablet'} />
   else page = <main className="page"><EmptyState text={extra.pageNotFound}><a className="btn" href="#/">{t.nav.home}</a></EmptyState></main>
-  const fullStage = (Boolean(playing) || mobileWatch) && user.ready && !user.error
-  const tabPage = mobile && !fullStage && (isBrowseTab(route.path) || isPersonalTab(route.path))
-  const tabKey = route.path === '/' ? 'home' : route.path.startsWith('/channel/') ? 'channel' : route.path.startsWith('/me') ? 'library' : 'settings'
-  useLayoutEffect(() => {
-    if (!tabPage) {
-      previousTabKey.current = null
-      setExitingTabKey(null)
-      return
-    }
-    const previous = previousTabKey.current
-    previousTabKey.current = tabKey
-    if (previous && previous !== tabKey) setExitingTabKey(previous)
-  }, [tabKey, tabPage])
-  useEffect(() => {
-    if (!exitingTabKey) return
-    const timer = window.setTimeout(() => setExitingTabKey(null), 190)
-    return () => window.clearTimeout(timer)
-  }, [exitingTabKey])
+  const fullStage = (Boolean(playing) || mobileWatch || managingRoutes) && user.ready && !user.error
+  const tabPage = mobile && user.ready && !user.error && !fullStage && (isBrowseTab(route.path) || isPersonalTab(route.path))
+  const tabKey = tabFor(route.path)
+  const paths = tabKey === 'library' ? libraryPaths : browsePaths
+  const index = paths.indexOf(route.path === '/me/favorites' ? '/me' : route.path)
+  const { handlers, preview } = usePageSwipe(route.key, paths, tabPage && !searchOpen ? index : -1, tabKey === 'library')
   if (tabPage) {
-    mobileTabs.current.set(tabKey, { page, scrollKey })
-    while (mobileTabs.current.size > 4) mobileTabs.current.delete(mobileTabs.current.keys().next().value!)
+    const cached = mobileTabs.current.get(tabKey)
+    // Keep the React element identity for a revisited route. The tab DOM is
+    // already retained, and replacing its child on every route render made
+    // MemoPageScroll and the active page tree do work even on a warm revisit.
+    if (!cached || cached.scrollKey !== scrollKey) mobileTabs.current.set(tabKey, { path: route.path, page, scrollKey })
   } else mobileTabs.current.clear()
+  // Keep one cached page per dock tab. A neighbor is transient and uses the
+  // same React key after release, so its content and scroll layer stay put.
+  const slots = new Map(Array.from(mobileTabs.current.values(), slot => [slot.path, slot]))
+  if (tabPage && preview && preview !== route.path && slots.get(preview)?.scrollKey !== preview) {
+    slots.set(preview, { path: preview, page: swipePage(preview), scrollKey: preview })
+  }
   const liquidGlassEnabled = mobile && user.state.settings.liquidGlass !== false
-  return <div className="app" data-platform={platform} data-mobile={dataAttr(mobile)} data-form-factor={formFactor} data-fullscreen={dataAttr(windowState.fullscreen)} data-topbar={hidePhoneTopbar ? 'none' : showTabs ? 'tabs' : undefined}>
+  return <div className="app" {...handlers} data-platform={platform} data-mobile={dataAttr(mobile)} data-form-factor={formFactor} data-active-tab={tabPage ? tabKey : undefined}
+    data-settings-active={tabPage && tabKey === 'settings' ? '' : undefined}
+    data-fullscreen={dataAttr(windowState.fullscreen)} data-topbar={hidePhoneTopbar ? 'none' : showTabs ? 'tabs' : undefined}>
     <LiquidGlassDefs active={liquidGlassEnabled} platform={platform} />
-    {formFactor === 'tablet' && !mobileWatch && <TabletRail path={route.path} />}
-    {!playing && !mobileWatch && !hidePhoneTopbar && <Topbar path={route.path} query={searchQuery} routeKey={route.key} scrolled={scrolled} hidden={showTabs && !phoneSearchActive && topbarHidden} formFactor={formFactor} onSearchOpenChange={setPhoneSearchOpen} />}
+    {formFactor === 'tablet' && !mobileWatch && !managingRoutes && <TabletRail path={route.path} />}
+    {!playing && !mobileWatch && !managingRoutes && !hidePhoneTopbar && <Topbar path={route.path} query={searchQuery} routes={searchRoutes} routeKey={route.key} scrolled={scrolled} hidden={showTabs && !searchOpen && topbarHidden} formFactor={formFactor} onSearchOpenChange={setSearchOpen} />}
     {fullStage ? page : tabPage
-      ? [...mobileTabs.current].map(([key, cached]) => {
-        const active = key === tabKey
-        const exiting = key === exitingTabKey && !active
-        return <div key={key} className="mobile-tab-page" data-active={active ? '' : undefined}
-          data-entering={active && exitingTabKey ? '' : undefined} data-exiting={exiting ? '' : undefined}
-          hidden={!active && !exiting} aria-hidden={!active} inert={!active}>
-        <MemoPageScroll pageKey={cached.scrollKey} onScroll={handlePageScroll}>{cached.page}</MemoPageScroll>
-      </div>
+      ? [...slots.values()].map(cached => {
+        const key = tabFor(cached.path)
+        const active = cached.path === route.path
+        const neighbor = !active && cached.path === preview
+        // Only Home can stay laid out. Channel and Library use intersection
+        // observers for paging, and older WebViews need display:none for focus.
+        const keepLayout = key === 'home' && isPhone && platform === 'android' && 'inert' in HTMLElement.prototype
+        return <div key={cached.path} className="mobile-tab-page" data-tab={key} data-active={active ? '' : undefined}
+          data-preview={dataAttr(neighbor)}
+          data-keep-layout={dataAttr(keepLayout)}
+          hidden={!active && !neighbor} aria-hidden={!active} inert={!active}>
+          <PageActive.Provider value={active}>
+            <MemoPageScroll pageKey={cached.scrollKey} onScroll={handlePageScroll} active={active} preview={neighbor}>{cached.page}</MemoPageScroll>
+          </PageActive.Provider>
+        </div>
       })
       : <MemoPageScroll pageKey={scrollKey} onScroll={handlePageScroll}>{page}</MemoPageScroll>}
     {showBottomNav && <BottomNav path={route.path} />}

@@ -15,5 +15,5 @@ export function mobileDrpyRoutes() {
     download: () => downloadManifest(DRPY_RULES_URL),
     read: () => storageRead(DRPY_RULES_CACHE),
     write: text => storageWrite(DRPY_RULES_CACHE, text),
-  }, { maxSavedBytes: MOBILE_DRPY_MAX_SAVED_BYTES })
+  }, { maxSavedBytes: MOBILE_DRPY_MAX_SAVED_BYTES, keepSiteSelection: true })
 }

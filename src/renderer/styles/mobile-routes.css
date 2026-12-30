@@ -1,0 +1,851 @@
+@layer pages {
+  .app[data-mobile] .route-settings__trigger {
+    width: 100%;
+    text-align: left;
+    touch-action: manipulation;
+  }
+
+  .app[data-mobile] .route-settings__trigger .icon {
+    color: var(--c-text-2);
+  }
+
+  .app[data-mobile] .route-settings__trigger:active {
+    color: var(--c-accent);
+  }
+
+  .app[data-mobile] .route-page {
+    --route-pad: var(--sp-5);
+    --route-width: 680px;
+    --route-blue: #8fbfff;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: var(--sat) var(--sar) var(--sab) var(--sal);
+    padding-bottom: var(--panel-bottom);
+  }
+
+  .app[data-mobile] .route-page__bar,
+  .app[data-mobile] .route-settings__body,
+  .app[data-mobile] .route-page__footer {
+    width: 100%;
+    max-width: var(--route-width);
+    margin-inline: auto;
+    padding-inline: var(--route-pad);
+  }
+
+  .app[data-mobile] .route-page__bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    padding-block: var(--sp-3);
+  }
+
+  .app[data-mobile] .route-page__bar .icon-btn {
+    width: 48px;
+    height: 48px;
+    margin-right: var(--sp-3);
+    background: var(--c-fill);
+    color: var(--c-text);
+  }
+
+  .app[data-mobile] .route-page__bar h1 {
+    flex: 1;
+    font-size: var(--fs-20);
+    font-weight: var(--fw-semibold);
+    line-height: var(--lh-snug);
+    outline: none;
+  }
+
+  .app[data-mobile] .route-page[data-view='list'] h1 {
+    font-size: var(--fs-24);
+  }
+
+  .app[data-mobile] .route-page__bar .route-note {
+    font-variant-numeric: tabular-nums;
+    font-size: var(--fs-13);
+  }
+
+  .app[data-mobile] .route-page__action {
+    flex: none;
+    min-height: 48px;
+    padding-inline: var(--sp-1);
+    font-size: var(--fs-14);
+    font-weight: var(--fw-medium);
+    color: var(--c-text-2);
+  }
+
+  .app[data-mobile] .route-page__action:active,
+  .app[data-mobile] .route-page__action:not([aria-haspopup]) {
+    color: var(--c-accent);
+  }
+
+  .app[data-mobile] .route-settings__body {
+    flex: 1;
+    padding-block: 0 var(--sp-4);
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .app[data-mobile] .route-page__footer {
+    flex: none;
+    padding-bottom: var(--sp-5);
+  }
+
+  .app[data-mobile] .route-page .btn {
+    min-width: 0;
+    min-height: 48px;
+    font-size: var(--fs-15);
+    border-radius: var(--r-full);
+  }
+
+  .app[data-mobile] .route-page .btn:not(.btn--primary) {
+    background: var(--c-fill);
+  }
+
+  .app[data-mobile] .route-page .btn--primary {
+    background: var(--bamboo-400);
+    color: var(--c-on-accent);
+    font-weight: var(--fw-semibold);
+  }
+
+  .app[data-mobile] .route-page__footer .btn {
+    display: flex;
+    min-height: 54px;
+    margin-inline: auto;
+    padding-inline: var(--sp-8);
+    font-size: var(--fs-16);
+  }
+
+  .app[data-mobile] .route-note,
+  .app[data-mobile] .route-advice {
+    font-size: var(--fs-14);
+    line-height: var(--lh-normal);
+    font-weight: var(--fw-regular);
+    overflow-wrap: anywhere;
+    color: var(--c-text-2);
+  }
+
+  .app[data-mobile] .route-message,
+  .app[data-mobile] .route-advice {
+    flex: none;
+    padding: var(--sp-2) var(--sp-3);
+    background: var(--c-fill);
+    border-radius: var(--r-lg);
+    overflow-wrap: anywhere;
+  }
+
+  .app[data-mobile] .route-message {
+    margin: 0 var(--route-pad) var(--sp-2);
+    text-align: center;
+  }
+
+  /* Keep the two list viewports separate from headings and actions. */
+  .app[data-mobile] .route-overview,
+  .app[data-mobile] .route-sites,
+  .app[data-mobile] .route-columns,
+  .app[data-mobile] .route-personal {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .app[data-mobile] .route-overview,
+  .app[data-mobile] .route-sites {
+    height: 100%;
+    padding-top: var(--sp-2);
+  }
+
+  .app[data-mobile] .route-columns {
+    flex: 1;
+    gap: var(--sp-6);
+  }
+
+  .app[data-mobile] .route-personal {
+    flex: 1;
+  }
+
+  .app[data-mobile] .route-defaults,
+  .app[data-mobile] .route-personal > :not(.route-imports),
+  .app[data-mobile] .route-controls,
+  .app[data-mobile] .route-bottom {
+    flex: none;
+  }
+
+  .app[data-mobile] .route-imports,
+  .app[data-mobile] .route-site-frame {
+    min-height: 60px;
+    overflow: hidden auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-block: var(--sp-1);
+    scrollbar-width: thin;
+    scrollbar-color: var(--c-fill-3) transparent;
+  }
+
+  .app[data-mobile] .route-sites[data-long] .route-site-frame {
+    flex: 1 1 auto;
+  }
+
+  .app[data-mobile] .route-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline: var(--sp-2);
+  }
+
+  .app[data-mobile] .route-defaults .route-section-head {
+    margin-bottom: var(--sp-3);
+  }
+
+  .app[data-mobile] .route-section-title {
+    font-size: var(--fs-15);
+    font-weight: var(--fw-semibold);
+    color: var(--c-text-2);
+  }
+
+  .app[data-mobile] .route-placeholder {
+    padding: var(--sp-1) var(--sp-2);
+    font-size: var(--fs-16);
+  }
+
+  .app[data-mobile] .route-placeholder .route-note {
+    margin-top: var(--sp-1);
+  }
+
+  .app[data-mobile] .route-page :is(.route-group, .route-site-frame, .route-config) {
+    background: var(--c-fill);
+    border-radius: var(--r-xl);
+  }
+
+  .app[data-mobile] .route-entry,
+  .app[data-mobile] .route-entry__open,
+  .app[data-mobile] .route-site,
+  .app[data-mobile] .route-site label,
+  .app[data-mobile] .route-sites__head,
+  .app[data-mobile] .route-selection,
+  .app[data-mobile] .route-file {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .app[data-mobile] .route-entry,
+  .app[data-mobile] .route-site {
+    position: relative;
+    padding-inline: var(--sp-4);
+  }
+
+  .app[data-mobile] .route-entry + .route-entry::before,
+  .app[data-mobile] .route-site + .route-site::before {
+    position: absolute;
+    top: 0;
+    left: var(--sp-4);
+    right: var(--sp-4);
+    height: 1px;
+    background: var(--c-line);
+    content: '';
+    pointer-events: none;
+  }
+
+  .app[data-mobile] .route-entry + .route-entry::before {
+    left: calc(var(--sp-4) + 52px);
+  }
+
+  .app[data-mobile] .route-entry__open {
+    flex: 1;
+    min-height: 80px;
+    padding-block: var(--sp-3);
+    text-align: left;
+    margin-right: var(--sp-3);
+  }
+
+  .app[data-mobile] .route-entry__open .icon {
+    margin-left: var(--sp-1);
+    color: var(--c-text-3);
+  }
+
+  .app[data-mobile] .route-entry__open:active,
+  .app[data-mobile] .route-entry[data-added] .route-note {
+    color: var(--c-accent);
+  }
+
+  .app[data-mobile] .route-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    margin-right: var(--sp-3);
+    border-radius: 14px;
+    background: var(--c-accent-soft);
+    color: var(--c-accent-hover);
+  }
+
+  .app[data-mobile] .route-mark[data-script] {
+    color: var(--route-blue);
+    background: rgb(97 151 255 / .16);
+  }
+
+  .app[data-mobile] .route-entry__copy,
+  .app[data-mobile] .route-sites__head > div,
+  .app[data-mobile] .route-selection > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .app[data-mobile] .route-entry__copy .route-settings__name,
+  .app[data-mobile] .route-sites__head h2,
+  .app[data-mobile] .route-selection h2 {
+    font-size: var(--fs-16);
+    line-height: var(--lh-snug);
+    font-weight: var(--fw-medium);
+    overflow-wrap: anywhere;
+  }
+
+  .app[data-mobile] .route-entry__open .route-settings__name,
+  .app[data-mobile] .route-entry__copy .route-note {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .app[data-mobile] .route-entry__copy .route-note,
+  .app[data-mobile] .route-sites__head .route-note,
+  .app[data-mobile] .route-selection .route-note {
+    margin-top: 3px;
+    font-size: var(--fs-13);
+  }
+
+  .app[data-mobile] .route-sites__head,
+  .app[data-mobile] .route-selection {
+    padding: var(--sp-4);
+    background: var(--c-surface);
+    min-height: 80px;
+  }
+
+  .app[data-mobile] .route-sites__head > div,
+  .app[data-mobile] .route-selection > div {
+    margin-right: var(--sp-2);
+  }
+
+  .app[data-mobile] .route-selection .route-note {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .app[data-mobile] .route-switch {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    min-height: 48px;
+    touch-action: manipulation;
+  }
+
+  .app[data-mobile] .route-switch:disabled { opacity: .45; }
+
+  .app[data-mobile] .route-switch .switch {
+    width: 46px;
+    height: 28px;
+  }
+
+  .app[data-mobile] .route-switch .switch__thumb {
+    width: 22px;
+    height: 22px;
+    translate: none;
+    transform: translateX(0);
+    background: var(--paper-50);
+    transition: transform var(--dur-2) var(--ease-out);
+  }
+
+  .app[data-mobile] .route-switch .switch[data-checked] .switch__thumb {
+    transform: translateX(18px);
+  }
+
+  .app[data-mobile] .route-restore {
+    display: grid;
+    gap: var(--sp-1);
+    justify-items: start;
+    margin-top: var(--sp-2);
+  }
+
+  .app[data-mobile] .route-restore .btn {
+    color: var(--c-accent);
+    font-size: var(--fs-14);
+    padding-inline: var(--sp-3);
+  }
+
+  .app[data-mobile] .route-filter {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .app[data-mobile] .route-filter > .icon {
+    position: absolute;
+    left: var(--sp-4);
+    pointer-events: none;
+    color: var(--c-text-2);
+  }
+
+  .app[data-mobile] .route-filter .route-settings__input {
+    padding-inline: 42px 48px;
+    border-radius: var(--r-full);
+  }
+
+  .app[data-mobile] .route-filter .icon-btn {
+    position: absolute;
+    right: 0;
+    height: 48px;
+    width: 48px;
+  }
+
+  .app[data-mobile] .route-controls,
+  .app[data-mobile] .route-bottom {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-3);
+  }
+
+  .app[data-mobile] .route-bottom {
+    margin-top: auto;
+    text-align: center;
+  }
+
+  .app[data-mobile] .route-bottom:empty { display: none; }
+
+  .app[data-mobile] .route-bottom__actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--sp-3);
+  }
+
+  .app[data-mobile] .route-bottom__actions .btn {
+    padding-inline: var(--sp-3);
+  }
+
+  .app[data-mobile] .route-tools {
+    display: flex;
+    justify-self: center;
+    background: var(--c-fill);
+    border-radius: var(--r-full);
+  }
+
+  .app[data-mobile] .route-tools button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 54px;
+    min-width: 108px;
+    padding-inline: var(--sp-5);
+    font-size: var(--fs-15);
+    font-weight: var(--fw-medium);
+    border-radius: var(--r-full);
+  }
+
+  .app[data-mobile] .route-tools button:active {
+    background: var(--c-fill);
+  }
+
+  .app[data-mobile] .route-tools button + button {
+    position: relative;
+  }
+
+  .app[data-mobile] .route-tools button + button::before {
+    position: absolute;
+    left: 0;
+    height: 22px;
+    content: '';
+    width: 1px;
+    background: var(--c-line-2);
+  }
+
+  .app[data-mobile] .route-tools button:disabled,
+  .app[data-mobile] .route-selection button:disabled {
+    opacity: .5;
+  }
+
+  .app[data-mobile] .route-tools button > :first-child {
+    color: var(--c-accent-hover);
+    margin-right: var(--sp-2);
+  }
+
+  .app[data-mobile] .route-site {
+    min-height: 60px;
+    gap: var(--sp-2);
+  }
+
+  .app[data-mobile] .route-site label {
+    position: relative;
+    width: 100%;
+    min-height: 60px;
+    cursor: pointer;
+  }
+
+  .app[data-mobile] .route-site .route-entry__copy {
+    padding-block: var(--sp-2);
+  }
+
+  .app[data-mobile] .route-site[data-picked] {
+    background: var(--c-accent-soft);
+  }
+
+  .app[data-mobile] .route-site .route-settings__latency {
+    font-size: var(--fs-12);
+    white-space: nowrap;
+  }
+
+  .app[data-mobile] .route-site .route-settings__checkbox {
+    position: absolute;
+    opacity: 0;
+    width: 24px;
+    height: 24px;
+  }
+
+  .app[data-mobile] .route-tick {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    border: 1.5px solid currentColor;
+  }
+
+  .app[data-mobile] .route-site .route-tick {
+    width: 23px;
+    height: 23px;
+    margin-right: var(--sp-3);
+    border-color: var(--c-line-2);
+    color: transparent;
+    pointer-events: none;
+  }
+
+  .app[data-mobile] .route-site input:checked + .route-tick {
+    color: var(--c-on-accent);
+    background: var(--bamboo-400);
+    border-color: transparent;
+  }
+
+  .app[data-mobile] .route-site input:focus-visible + .route-tick {
+    outline: 2px solid var(--c-text);
+    outline-offset: 2px;
+  }
+
+  .app[data-mobile] .route-selection button {
+    flex: none;
+    min-height: 44px;
+    padding-inline: var(--sp-3);
+    border-radius: var(--r-full);
+    color: var(--c-accent-hover);
+    font-size: var(--fs-15);
+    font-weight: var(--fw-medium);
+  }
+
+  .app[data-mobile] .route-empty {
+    text-align: center;
+    padding: var(--sp-3);
+  }
+
+  .app[data-mobile] .route-batch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-3);
+    width: 100%;
+    max-width: 420px;
+    justify-self: center;
+  }
+
+  .app[data-mobile] .route-batch .btn:first-child:not(:disabled) {
+    color: var(--c-accent-hover);
+    background: var(--c-accent-soft);
+  }
+
+  .app[data-mobile] .route-filters,
+  .app[data-mobile] .route-settings__add-tabs .tabs {
+    display: flex;
+    gap: 0;
+    padding: var(--sp-1);
+    background: var(--c-fill);
+    border-radius: var(--r-full);
+  }
+
+  .app[data-mobile] .route-settings__add-tabs {
+    border: 0;
+  }
+
+  .app[data-mobile] .route-filters button,
+  .app[data-mobile] .route-settings__add-tabs .tabs__tab {
+    flex: 1;
+    min-height: 44px;
+    font-size: var(--fs-14);
+    color: var(--c-text-2);
+    border-radius: var(--r-full);
+  }
+
+  .app[data-mobile] .route-filters [aria-pressed='true'],
+  .app[data-mobile] .route-settings__add-tabs .tabs__tab[data-active] {
+    color: var(--c-text);
+    font-weight: var(--fw-semibold);
+    background: var(--c-fill-2);
+    box-shadow: none;
+  }
+
+  .app[data-mobile] .route-settings__add-tabs .tabs__tab {
+    font-size: var(--fs-15);
+  }
+
+  /* Personal route configuration and import. */
+  .app[data-mobile] .route-config {
+    padding-inline: var(--sp-4);
+    min-width: 0;
+    text-align: left;
+  }
+
+  .app[data-mobile] .route-config summary {
+    padding-block: var(--sp-3);
+    color: var(--c-text-2);
+    cursor: pointer;
+  }
+
+  .app[data-mobile] .route-config > label {
+    padding-bottom: var(--sp-3);
+  }
+
+  .app[data-mobile] .route-config textarea {
+    max-height: 18vh;
+  }
+
+  .app[data-mobile] .route-settings__body .dialog__actions {
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    margin-top: 0;
+  }
+
+  .app[data-mobile] .route-settings__body .dialog__actions .btn {
+    padding-inline: var(--sp-3);
+  }
+
+  .app[data-mobile] .route-settings__add,
+  .app[data-mobile] .route-settings__form,
+  .app[data-mobile] .route-settings__form label {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+
+  .app[data-mobile] .route-settings__form label {
+    font-size: var(--fs-15);
+    overflow-wrap: anywhere;
+  }
+
+  .app[data-mobile] .route-settings__add,
+  .app[data-mobile] .route-settings__add > div:not(.route-settings__add-tabs),
+  .app[data-mobile] form.route-settings__form {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
+
+  .app[data-mobile] .route-settings__add > div:not(.route-settings__add-tabs),
+  .app[data-mobile] .route-settings__add form {
+    flex: auto;
+    min-height: auto;
+  }
+
+  .app[data-mobile] form.route-settings__form .dialog__actions {
+    margin-top: auto;
+  }
+
+  .app[data-mobile] .route-settings__form .dialog__actions .btn { flex: 1; }
+
+  .app[data-mobile] .route-settings__input { min-height: 48px; }
+
+  .app[data-mobile] form.route-settings__form textarea {
+    max-height: max(80px, (100vh - var(--sat) - var(--keyboard-inset)) / 3);
+  }
+
+  .app[data-mobile] .route-settings__add .route-settings__form,
+  .app[data-mobile] .route-settings__body > .route-settings__form {
+    padding-bottom: 0;
+  }
+
+  .app[data-mobile] .route-add-hint {
+    margin: var(--sp-4) var(--sp-1) 0;
+  }
+
+  .app[data-mobile] .route-file {
+    justify-content: space-between;
+    padding-left: var(--sp-3);
+    overflow-wrap: anywhere;
+    color: var(--c-text-2);
+  }
+
+  .app[data-mobile] .route-file .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  :root[data-mobile] .dialog-shell .dialog__title {
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 380px), (max-height: 640px) {
+    .app[data-mobile] .route-page {
+      --route-pad: var(--sp-3);
+    }
+
+    .app[data-mobile] .route-page__bar {
+      padding-block: var(--sp-1);
+    }
+
+    .app[data-mobile] .route-page__bar h1,
+    .app[data-mobile] .route-page[data-view='list'] h1 {
+      font-size: var(--fs-18);
+    }
+
+    .app[data-mobile] .route-page__bar .icon-btn {
+      margin-right: var(--sp-2);
+    }
+
+    .app[data-mobile] .route-page__footer {
+      padding-bottom: var(--sp-2);
+    }
+
+    .app[data-mobile] .route-columns { gap: var(--sp-4); }
+
+    .app[data-mobile] .route-overview,
+    .app[data-mobile] .route-personal,
+    .app[data-mobile] .route-controls,
+    .app[data-mobile] .route-bottom,
+    .app[data-mobile] .route-sites {
+      gap: var(--sp-2);
+    }
+
+    .app[data-mobile] .route-defaults .route-section-head {
+      margin-bottom: var(--sp-2);
+    }
+
+    .app[data-mobile] .route-entry,
+    .app[data-mobile] .route-site {
+      padding-inline: var(--sp-3);
+    }
+
+    .app[data-mobile] .route-entry__open {
+      min-height: 68px;
+      padding-block: var(--sp-2);
+      margin-right: var(--sp-2);
+    }
+
+    .app[data-mobile] .route-sites__head,
+    .app[data-mobile] .route-selection {
+      padding: var(--sp-2) var(--sp-3);
+      min-height: 68px;
+    }
+
+    .app[data-mobile] .route-mark {
+      width: 34px;
+      height: 34px;
+      margin-right: var(--sp-2);
+      border-radius: var(--r-md);
+    }
+
+    .app[data-mobile] .route-mark svg {
+      width: 21px;
+      height: 21px;
+    }
+
+    .app[data-mobile] .route-entry + .route-entry::before { left: 54px; }
+    .app[data-mobile] .route-settings__body { padding-bottom: var(--sp-2); }
+  }
+
+  @media (min-width: 768px) {
+    .app[data-mobile] .route-page {
+      --route-pad: var(--sp-6);
+    }
+
+    .app[data-mobile] .route-page[data-view='list'],
+    .app[data-mobile] .route-page[data-view='builtIn'],
+    .app[data-mobile] .route-page[data-view='drpy'] {
+      --route-width: 1040px;
+    }
+  }
+
+  @media (min-width: 768px), (min-width: 568px) and (max-height: 480px) {
+    .app[data-mobile] .route-columns {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    .app[data-mobile] .route-defaults {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+  }
+
+  @media (min-width: 768px) and (min-height: 481px) {
+    .app[data-mobile] .route-group--sites {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--sp-4);
+    }
+
+    .app[data-mobile] .route-group--sites > li:nth-child(2)::before { display: none; }
+    .app[data-mobile] .route-group--sites > li:only-child { grid-column: 1 / -1; }
+  }
+
+  @media (min-width: 568px) and (max-height: 480px) {
+    .app[data-mobile] .route-sites {
+      display: grid;
+      grid-template-columns: minmax(260px, 4fr) minmax(0, 5fr);
+      grid-template-rows: minmax(0, 1fr) auto;
+      column-gap: var(--sp-4);
+    }
+
+    .app[data-mobile] .route-controls {
+      overflow-y: auto;
+      align-content: start;
+      overscroll-behavior: contain;
+    }
+
+    .app[data-mobile] .route-site-frame {
+      grid-column: 2;
+      grid-row: 1 / 3;
+    }
+
+    .app[data-mobile] .route-bottom {
+      grid-column: 1;
+      min-height: 0;
+      max-height: 42vh;
+      overflow-y: auto;
+    }
+  }
+
+  /* Measure the usable panel after keyboard and safe-area insets. */
+  .app[data-mobile] .route-settings__body {
+    container-type: size;
+  }
+
+  @container (max-height: 360px) and (max-width: 535px) {
+    .app[data-mobile] .route-overview:has(.route-filter:focus-within) .route-defaults,
+    .app[data-mobile] .route-overview:has(.route-filter:focus-within) .route-advice,
+    .app[data-mobile] .route-overview:has(.route-filter:focus-within) .route-section-head,
+    .app[data-mobile] .route-sites:has(.route-filter:focus-within) .route-sites__head,
+    .app[data-mobile] .route-sites:has(.route-filter:focus-within) .route-test,
+    .app[data-mobile] .route-sites:has(.route-filter:focus-within) .route-bottom {
+      display: none;
+    }
+  }
+
+  @container (max-height: 195px) {
+    .app[data-mobile] .route-sites:has(.route-filter:focus-within) .route-filters {
+      display: none;
+    }
+  }
+}

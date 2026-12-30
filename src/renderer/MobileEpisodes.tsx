@@ -116,7 +116,7 @@ function EpisodeJump({ item, onSelect, onClose }: Pick<EpisodeProps, 'item' | 'o
   }}>
     <input className="field__input" inputMode="numeric" autoComplete="off" autoFocus placeholder={label} aria-label={label}
       aria-invalid={Boolean(value && error)} value={value} onChange={event => setValue(event.target.value.trim())} />
-    <button type="submit" disabled={Boolean(error)} className="btn">{t.action.play}</button>
+    <button type="submit" disabled={Boolean(error)} className="btn btn--primary">{t.action.play}</button>
     {value && error && <span role="status">{error}</span>}
   </form>
 }

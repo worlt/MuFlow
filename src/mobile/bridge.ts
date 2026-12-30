@@ -11,6 +11,7 @@ import { createMobileUpdater, createMobileUpstreamChecker } from './updates'
 import { mobileUserStore } from './user-store'
 import { playbackMetrics } from '../shared/playback-metrics'
 import { mobileReviews } from './reviews'
+import { isRouteId } from './route-library'
 
 export async function installMobileBridge(): Promise<PandaBridge> {
   const cfg = await loadNativeConfig()
@@ -39,6 +40,9 @@ export async function installMobileBridge(): Promise<PandaBridge> {
   const withRoutes = <T>(call: (routes: CustomRoutes) => Promise<T>) => getRoutes().then(call)
   const withDrpy = <T>(call: (drpy: DrpyRoutes) => Promise<T>) => getDrpy().then(call)
   const withPlayback = <T>(call: (playback: MobilePlaybackService) => Promise<T>) => getPlayback().then(call)
+  // The catalogue is shared with playback. Show the station's own credits and
+  // synopsis while the two optional metadata requests run independently.
+  const routeSubject = (id: string) => withPlayback(playback => playback.routeDetail(id))
   let danmu: Promise<InstanceType<typeof import('../main/danmu/service').DanmuService>> | undefined
   const danmuStarts = new Map<string, AbortController>()
   const updater = createMobileUpdater()
@@ -77,10 +81,12 @@ export async function installMobileBridge(): Promise<PandaBridge> {
   const routeApi: PandaBridge['routes'] = {
     get: () => withRoutes(routes => routes.get()),
     config: id => withRoutes(routes => routes.config(id)),
+    probeRoute: id => withRoutes(routes => routes.probeRoute(id)),
     builtInSources: () => withPlayback(playback => playback.builtInSources()),
     builtInSourceList: () => withPlayback(playback => playback.builtInSourceList()),
     probeBuiltInSources: () => withPlayback(playback => playback.probeBuiltInSources()),
     setBuiltInSourceEnabled: (key, enabled) => withRoutes(routes => routes.setBuiltInSourceEnabled(key, enabled)),
+    setBuiltInSourcesEnabled: (keys, enabled) => withRoutes(routes => routes.setBuiltInSourcesEnabled(keys, enabled)),
     removeBuiltIn: () => withRoutes(routes => routes.removeBuiltIn()),
     restoreBuiltIn: () => withRoutes(routes => routes.restoreBuiltIn()),
     add: (name, input) => withRoutes(routes => routes.add(name, input)),
@@ -104,6 +110,7 @@ export async function installMobileBridge(): Promise<PandaBridge> {
     drpy: {
       get: () => withDrpy(drpy => drpy.get()),
       config: groupId => withDrpy(drpy => drpy.config(groupId)),
+      probeGroup: groupId => withDrpy(drpy => drpy.probeGroup(groupId)),
       setEnabled: enabled => withDrpy(drpy => drpy.setEnabled(enabled)),
       removeBuiltIn: () => withDrpy(drpy => drpy.removeBuiltIn()),
       restoreBuiltIn: () => withDrpy(drpy => drpy.restoreBuiltIn()),
@@ -118,14 +125,15 @@ export async function installMobileBridge(): Promise<PandaBridge> {
       home: () => douban.home(),
       filters: type => douban.filters(type),
       channel: (type, query, cursor) => douban.channel(type, query, cursor),
-      detail: id => douban.detail(id),
-      subject: id => douban.subject(id),
-      related: id => douban.related(id),
+      detail: id => isRouteId(id) ? routeSubject(id).then(item => douban.enrichRoute(item)) : douban.detail(id),
+      subject: id => isRouteId(id) ? routeSubject(id).catch(() => douban.subject(id)) : douban.subject(id),
+      related: id => isRouteId(id) ? routeSubject(id).then(item => douban.routeRelated(item)).catch(() => []) : douban.related(id),
       byIds: ids => douban.byIds(ids),
       libraryPage: (ids, cursor, request, cachedOnly) => douban.libraryPage(ids, cursor, request, cachedOnly),
       cancelLibrary: async request => { douban.cancelLibrary(request) },
       search: q => douban.search(q),
       searchResults: q => douban.searchResults(q),
+      searchRoutes: (...args) => withPlayback(playback => playback.searchRoutes(...args)),
       suggest: q => douban.suggest(q),
       titleHints: q => douban.titleHints(q),
       hotSearches: () => douban.hotSearches(),
@@ -196,7 +204,7 @@ export async function installMobileBridge(): Promise<PandaBridge> {
       },
     },
     reviews: mobileReviews,
-    user: mobileUserStore(),
+    user: mobileUserStore(douban.routeLibrary),
     window: {
       minimize: async () => {},
       maximize: async () => {},

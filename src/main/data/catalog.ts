@@ -42,13 +42,13 @@ export function mergeRecord(existing: CatalogRecord | undefined, value: Normaliz
   return { ...existing, ...value, item, updatedAt: Date.now() }
 }
 
-export function librarySlice(ids: string[], cursor: string | undefined, size: number) {
+export function librarySlice(ids: string[], cursor: string | undefined, size: number, normalizeId = (id: string) => `db-${subjectId(id)}`) {
   if (!Array.isArray(ids) || ids.length > 10000) throw new DataError('INVALID_INPUT', 'Too many metadata IDs')
   const start = Number(cursor ?? 0)
   if (cursor !== undefined && (!/^\d{1,5}$/.test(cursor) || start % size !== 0 || start >= ids.length)) {
     throw new DataError('INVALID_INPUT', 'Invalid library cursor')
   }
-  const chunk = ids.slice(start, start + size).map(id => `db-${subjectId(id)}`)
+  const chunk = ids.slice(start, start + size).map(normalizeId)
   return { chunk, next: start + size < ids.length ? String(start + size) : null }
 }
 

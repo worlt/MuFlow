@@ -1,6 +1,13 @@
 # MuFlow session state
 
-**Updated** 2026-12-25
+**Updated** 2026-12-30
+
+## Android and iPad 1.2.17 test candidate
+
+- Android version code 17 and iOS build 24 use the same mobile source. Check search mode switching, Back, route selection after returning from a video, and the Play and Details buttons with both appearance settings. On tablets check portrait, landscape and keyboard clearance in the add form.
+- The player reads the decoded frame size in inline and fullscreen playback. AirPlay remains on Apple devices. Android-only plug-ins remain unavailable on iPad.
+- Typecheck, 105 focused unit tests, 12 core mobile browser checks, Android debug and unsigned release builds, and five bundle checks passed. The iOS packaging job compares the IPA WebBundle with its own build before upload.
+- Next, test the personally signed IPA on iPad. Release publication needs separate approval.
 
 ## Current state
 
