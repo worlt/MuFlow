@@ -46,4 +46,4 @@
 
 Keep this file at major-phase level. Record phase decisions and the next action in `docs/muflow/SESSION_STATE.md`.
 
-- [x] Restore mobile playback after paused-media URL expiry without resetting the same episode, and show native-proxy receive speed below the buffering spinner. Verified all 538 Vitest tests, focused recovery/search tests, Android proxy unit tests, and Chromium/WebKit stale-URL recovery. Full mobile E2E: 282/310 passed, 20 skipped, 8 failed in existing control-centering, danmu boundary, and fullscreen-rotation cases. Rebuilt and verified the local Android APK. iOS native build awaits Xcode (2026-12-31).
+- [x] Simplify the mobile receive-speed text and clear all 6 targeted mobile E2E failures. Full mobile E2E passed 292 tests with 20 skipped. Rebuilt Android debug and unsigned release APKs, installed the debug APK on the authorized phone, and built and verified the unsigned iPhone/iPad IPA with GitHub Actions (2026-12-31).
