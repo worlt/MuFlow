@@ -2,6 +2,19 @@ import { afterEach, expect, test, vi } from 'vitest'
 
 afterEach(() => vi.unstubAllGlobals())
 
+test.each(['rejected', 'offline'])('reports failure when opening the update URL is %s', async reason => {
+  vi.stubGlobal('window', {
+    __PANDA_NATIVE__: { token: 'test-token', platform: 'ipados', origin: 'http://127.0.0.1:9876' },
+    location: { origin: 'http://127.0.0.1:9876', search: '' },
+  })
+  vi.stubGlobal('fetch', async () => {
+    if (reason === 'offline') throw new Error('offline')
+    return new Response(null, { status: 502 })
+  })
+  const { nativeAction } = await import('../src/mobile/native-bridge')
+  await expect(nativeAction('open-url', { url: 'https://github.com/worlt/MuFlow/releases' })).rejects.toThrow('无法打开链接')
+})
+
 test('uses the token-checked Android fullscreen bridge before loopback HTTP', async () => {
   const setFullscreen = vi.fn(() => true)
   const fetch = vi.fn()

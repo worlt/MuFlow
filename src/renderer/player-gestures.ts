@@ -5,9 +5,7 @@ const HOLD_MS = 400
 const MOVE_THRESHOLD = 12
 const DOUBLE_TAP_MS = 280
 const HOLD_RATE = SPEEDS[SPEEDS.length - 1]
-// Keep the center half available for horizontal seeking. The outer quarters
-// are large enough for one-handed vertical adjustments without stealing the
-// existing seek gesture around the middle third.
+// Horizontal swipes seek anywhere. The outer quarters also support vertical adjustments.
 const SIDE_ZONE = 0.25
 
 type GestureMode = 'seek' | 'brightness' | 'volume'
@@ -61,7 +59,7 @@ type Contact = {
   restoreRate?: number
   showHold?: boolean
   rateChange?: { apply(): void; cancel(): void }
-  zone: 'center' | 'side'
+  zone?: 'brightness' | 'volume'
   mode?: GestureMode
   target?: number
 }
@@ -165,7 +163,7 @@ export function usePlayerGestures({ video, enabled, legacyTouch, fullscreen, idl
       element, pointer, bounds,
       startedPaused: element.paused,
       x, y, start: element.currentTime, time: Date.now(),
-      zone: relativeX < SIDE_ZONE || relativeX > 1 - SIDE_ZONE ? 'side' : 'center',
+      zone: relativeX < SIDE_ZONE ? 'brightness' : relativeX > 1 - SIDE_ZONE ? 'volume' : undefined,
     }
     contact.current = current
     if (element.paused) return
@@ -201,17 +199,15 @@ export function usePlayerGestures({ video, enabled, legacyTouch, fullscreen, idl
     const dy = y - current.y
     if (current.mode === undefined) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < MOVE_THRESHOLD) return
-      if (current.zone === 'side') {
-        if (Math.abs(dy) <= Math.abs(dx) * 1.15) return cancel()
-        current.mode = (current.x - bounds.left) / bounds.width < SIDE_ZONE ? 'brightness' : 'volume'
-        clearTimeout(current.hold)
-        clearTap()
-      } else {
-        if (Math.abs(dx) < Math.abs(dy) * 1.4 || !Number.isFinite(element.duration) || element.duration <= 0) return cancel()
+      clearTimeout(current.hold)
+      clearTap()
+      if (Math.abs(dx) >= Math.abs(dy) * 1.4) {
+        if (!Number.isFinite(element.duration) || element.duration <= 0) return cancel()
         current.mode = 'seek'
-        clearTimeout(current.hold)
-        clearTap()
-      }
+      } else if (Math.abs(dy) > Math.abs(dx) * 1.15) {
+        if (!current.zone) return cancel()
+        current.mode = current.zone
+      } else return
     }
     if (current.mode === 'brightness' || current.mode === 'volume') {
       const delta = (current.y - y) / bounds.height

@@ -156,6 +156,7 @@ describe('createMobileUpdater', () => {
     expect(checked).toEqual({
       status: 'available',
       version: '1.2.2',
+      size: 4_000_000,
       canOpenReleases: true,
       canDownload: true,
     })
@@ -252,6 +253,7 @@ describe('createMobileUpdater', () => {
     expect(checked).toEqual({
       status: 'available',
       version: '1.2.2',
+      size: 3_500_000,
       canOpenReleases: true,
       canDownload: true,
     })

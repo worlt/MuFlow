@@ -59,7 +59,7 @@ export type StateAction =
   | { type: 'search:add'; query: string }
   | { type: 'search:clear' }
   | { type: 'settings'; patch: Partial<Settings> }
-export type UpdateResult = { status: 'current' | 'available'; version: string; canOpenReleases?: boolean; canDownload?: boolean } | { status: 'unpublished' }
+export type UpdateResult = { status: 'current' | 'available'; version: string; canOpenReleases?: boolean; canDownload?: boolean; size?: number; notes?: string } | { status: 'unpublished' }
 export type UpdateDownloadProgress = { transferred: number; total: number }
 export type UpstreamUpdateResult =
   | { status: 'current'; adoptedCommit: string; compareUrl: string }
@@ -106,6 +106,9 @@ export interface PandaBridge {
     cancelLibrary(request: string): Promise<void>
     searchResults?(query: string): Promise<SearchResults>
     searchRoutes?: RouteSearch
+    hotSearchFallback?(): Promise<{ hot: string[]; fallback: 'cached' | 'home' } | undefined>
+    /** Bytes received by the native media proxy since it started. Mobile-only. */
+    mediaTransferBytes?(): Promise<number>
     /** Catalogue-derived search terms for local initials completion; no film metadata. */
     titleHints(query: string): Promise<string[]>
     person(id: string): Promise<PersonInfo>

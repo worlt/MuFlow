@@ -4,6 +4,7 @@ import { MAX_ROUTE_BYTES } from '../shared/custom-route-constants'
 import { toBase64Url } from '../shared/hash'
 import { apiHeaders } from '../shared/custom-route-address'
 import { nativeMediaUrl } from '../shared/tvbox-service'
+import { consume, deadline } from './cancellation'
 
 export interface NativeHostConfig {
   token: string
@@ -110,6 +111,18 @@ export function getNativeConfigSync(): NativeHostConfig {
   }
 }
 
+export async function mediaTransferBytes(): Promise<number> {
+  const cfg = getNativeConfigSync()
+  if (!cfg.token || cfg.fixturePort !== undefined) return 0
+  const response = await fetch(`${cfg.origin}/__panda/media-stats/${encodeURIComponent(cfg.token)}`, { cache: 'no-store' })
+  if (!response.ok) throw new Error('Media transfer stats unavailable')
+  const value: unknown = await response.json()
+  if (!value || typeof value !== 'object' || !('bytes' in value) || typeof value.bytes !== 'number' || !Number.isFinite(value.bytes)) {
+    throw new Error('Invalid media transfer stats')
+  }
+  return value.bytes
+}
+
 export interface NativeSystemControls {
   getScreenBrightness(): number
   adjustScreenBrightness(delta: number): number
@@ -167,6 +180,13 @@ export interface ProxyFetchResult {
 const utf8Decoder = new TextDecoder('utf-8')
 
 export async function proxyFetch(url: string, options: ProxyFetchOptions = {}): Promise<ProxyFetchResult> {
+  const limit = deadline(options.signal, (options.timeoutMs ?? 8500) + 2500)
+  try {
+    return await consume(readProxyResponse(url, { ...options, signal: limit.signal }), limit.signal)
+  } finally { limit.dispose() }
+}
+
+async function readProxyResponse(url: string, options: ProxyFetchOptions): Promise<ProxyFetchResult> {
   const cfg = getNativeConfigSync()
   if (!cfg.token) {
     // Standalone browser fallback (only used during browser-only dev/preview).
@@ -286,13 +306,19 @@ export async function registerPlaylist(m3u8Text: string, signal?: AbortSignal): 
 export async function storageRead(key: string): Promise<string | null> {
   const cfg = getNativeConfigSync()
   if (!cfg.token) return window.localStorage.getItem(`panda:${key}`)
-  const res = await fetch(`${cfg.origin}/__panda/storage/${encodeURIComponent(key)}`, {
-    headers: { 'X-Panda-Token': cfg.token },
-    cache: 'no-store',
-  })
-  if (res.status === 404) return null
-  if (!res.ok) throw new Error(`Storage read failed (${res.status})`)
-  return res.text()
+  const limit = deadline(undefined, 5000)
+  try {
+    return await consume((async () => {
+      const res = await fetch(`${cfg.origin}/__panda/storage/${encodeURIComponent(key)}`, {
+        headers: { 'X-Panda-Token': cfg.token },
+        cache: 'no-store',
+        signal: limit.signal,
+      })
+      if (res.status === 404) return null
+      if (!res.ok) throw new Error(`Storage read failed (${res.status})`)
+      return res.text()
+    })(), limit.signal)
+  } finally { limit.dispose() }
 }
 
 export async function storageWrite(key: string, value: string): Promise<void> {
@@ -337,9 +363,9 @@ export async function nativeAction(name: 'fullscreen' | 'open-url', payload: Rec
       body: JSON.stringify(payload),
       signal: controller.signal,
     })
-    if (!response.ok && name === 'fullscreen') throw new Error(extra.fullscreenFailed)
-  } catch (error) {
-    if (name === 'fullscreen') throw error
+    if (!response.ok) throw new Error('Native action rejected')
+  } catch {
+    throw new Error(name === 'fullscreen' ? extra.fullscreenFailed : extra.updateLinkFailed)
   } finally {
     clearTimeout(timer)
   }

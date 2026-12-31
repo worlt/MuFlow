@@ -41,20 +41,48 @@ function chooseSearchLink(event: MouseEvent<HTMLAnchorElement>, word: string, su
   submit(word)
 }
 
-function SearchDiscovery({ hot, waiting, error, retry, submit, active, routes }: {
-  hot: string[]; waiting: boolean; error: unknown; retry: () => void; submit: (word: string) => void; active?: number; routes: boolean
+type SearchChart = { hot: string[]; fallback?: 'cached' | 'home' }
+
+async function loadSearchChart(): Promise<SearchChart> {
+  const data = window.panda.data
+  try { return { hot: await data.hotSearches() } }
+  catch (error) {
+    const fallback = await data.hotSearchFallback?.()
+    if (fallback) return fallback
+    throw error
+  }
+}
+
+function SearchDiscovery({ hot, fallback, waiting, error, retry, submit, active, routes }: SearchChart & {
+  waiting: boolean; error: unknown; retry: () => void; submit: (word: string) => void; active?: number; routes: boolean
 }) {
   const { state, dispatch } = useUser()
   const notify = useNotify()
   const inSuggestions = active !== undefined
+  const mobile = isMobilePlatform(window.panda.app.platform)
+  const recover = mobile && !waiting && Boolean(error || fallback)
+  useEffect(() => {
+    if (!recover) return
+    const refresh = () => { if (document.visibilityState === 'visible' && navigator.onLine) retry() }
+    window.addEventListener('online', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.removeEventListener('online', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [recover, retry])
+  const label = fallback === 'cached' ? extra.hotSearchCached : fallback === 'home' ? extra.hotSearchHome : t.search.hot
   return <>
     {state.searches.length > 0 && <div className="search__group">
       <div className="search__head"><span className="search__label">{t.search.recent}</span><button className="text-btn" onClick={() => { void dispatch({ type: 'search:clear' }).catch(error => notify(errorText(error))) }}>{t.action.clear}</button></div>
       <div className="search__chips">{state.searches.map(word => <a className="chip chip--solid" key={word} href={`#${searchPath(word, routes)}`} title={word} onClick={event => chooseSearchLink(event, word, submit)}><span>{word}</span></a>)}</div>
     </div>}
     <div className="search__group">
-      <div className="search__head"><span className="search__label">{t.search.hot}</span></div>
-      {waiting ? <Spinner /> : error ? <ErrorState error={error} retry={retry} /> : <div className="hotlist" role={inSuggestions ? 'listbox' : 'group'} aria-label={extra.hotSearchSource}>
+      <div className="search__head"><span className="search__label">{label}</span>
+        {fallback && <button type="button" className="text-btn" disabled={waiting} onClick={retry}>{t.action.retry}</button>}
+      </div>
+      {waiting ? <Spinner /> : error ? <ErrorState error={error} retry={retry} context={mobile ? extra.hotSearchUnavailable : undefined} />
+        : <div className="hotlist" role={inSuggestions ? 'listbox' : 'group'} aria-label={fallback ? label : extra.hotSearchSource}>
         {hot.map((word, index) => <a className="hotlist__item" role={inSuggestions ? 'option' : undefined} aria-selected={inSuggestions ? index === active : undefined} id={inSuggestions ? `search-item-${index}` : undefined} href={`#${searchPath(word, routes)}`} key={word} data-highlighted={dataAttr(index === active)} onClick={event => chooseSearchLink(event, word, submit)}>
           <span className="hotlist__rank">{index + 1}</span><span className="hotlist__title">{word}</span>
         </a>)}
@@ -64,10 +92,10 @@ function SearchDiscovery({ hot, waiting, error, retry, submit, active, routes }:
 }
 
 function SearchHome({ routes }: { routes: boolean }) {
-  const hot = useRemote(() => window.panda.data.hotSearches(), [])
+  const hot = useRemote(loadSearchChart, [])
   return <main className="page search-home">
     <h1 className="sr-only">{t.search.label}</h1>
-    <SearchDiscovery routes={routes} hot={hot.data ?? []} waiting={hot.loading} error={hot.error} retry={hot.reload} submit={word => submitSearch(word, routes)} />
+    <SearchDiscovery routes={routes} hot={hot.data?.hot ?? []} fallback={hot.data?.fallback} waiting={hot.loading} error={hot.error} retry={hot.reload} submit={word => submitSearch(word, routes)} />
   </main>
 }
 
@@ -122,11 +150,11 @@ function SearchBox({ currentQuery, routeKey, searchHome, routes, onOpenChange, f
     return () => onOpenChange?.(false)
   }, [open, onOpenChange])
   useEffect(() => { const timer = setTimeout(() => setDebounced(query), query ? 220 : 0); return () => clearTimeout(timer) }, [query])
-  const results = useRemote(async (): Promise<{ suggestions?: MediaItem[]; titles?: string[]; hot?: string[] }> => {
+  const results = useRemote(async (): Promise<{ suggestions?: MediaItem[]; titles?: string[] } & Partial<SearchChart>> => {
     if (!lookup) return {}
-    if (byRoute) return { hot: await window.panda.data.hotSearches() }
+    if (byRoute) return loadSearchChart()
     if (/^[a-z0-9ü'’\s]+$/i.test(debounced.normalize('NFKC'))) return { titles: await window.panda.data.titleHints(debounced) }
-    return debounced ? { suggestions: await window.panda.data.suggest(debounced) } : { hot: await window.panda.data.hotSearches() }
+    return debounced ? { suggestions: await window.panda.data.suggest(debounced) } : loadSearchChart()
   }, [lookup, debounced, online, byRoute], false, JSON.stringify([lookup, debounced, online, byRoute]))
   useLayoutEffect(() => { setDraftRoutes(undefined); dismiss() }, [routeKey, dismiss])
   useBackHandler(open, dismiss)
@@ -202,7 +230,7 @@ function SearchBox({ currentQuery, routeKey, searchHome, routes, onOpenChange, f
         dismiss()
         void dispatch({ type: 'search:add', query: searchTerm(item.title) }).catch(error => notify(errorText(error)))
       }}><Icon name="search" size="sm" /><span className="suggest__text"><Highlight title={item.title} query={query} /></span><span className="suggest__type">{t.nav[item.type]}{item.year ? ` · ${item.year}` : ''}</span></a>) : open ? <EmptyState icon="search-x" text={t.search.empty} /> : null
-        : showPanel && <SearchDiscovery routes={byRoute} hot={hot} waiting={waiting} error={results.error} retry={results.reload} submit={submit} active={active} />}
+        : showPanel && <SearchDiscovery routes={byRoute} hot={hot} fallback={results.data?.fallback} waiting={waiting} error={results.error} retry={results.reload} submit={submit} active={active} />}
     </div>
   </div>
 }

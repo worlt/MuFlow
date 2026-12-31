@@ -39,6 +39,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLContext
 
 data class NativeAction(val name: String, val payload: JsonObject)
@@ -61,6 +62,7 @@ class LocalProxyServer(
     internal var casting: MobileCasting? = null
     private val gson = Gson()
     private val running = AtomicBoolean(false)
+    private val mediaBytesReceived = AtomicLong(0)
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
     private val workers: ExecutorService = Executors.newCachedThreadPool { runnable ->
@@ -261,6 +263,10 @@ class LocalProxyServer(
                         return
                     }
                     handleSegmentProxy(req, output)
+                }
+                req.path == "/__panda/media-stats/$sessionKey" && req.method == "GET" -> {
+                    writeResponse(output, 200, mapOf("Content-Type" to "application/json; charset=utf-8", "Cache-Control" to "no-store"),
+                        "{\"bytes\":${mediaBytesReceived.get()}}".toByteArray(StandardCharsets.UTF_8))
                 }
                 req.path.startsWith("/__panda/storage/") -> {
                     if (!isAuthorizedHeader(req)) {
@@ -957,6 +963,7 @@ class LocalProxyServer(
                 val n = stream.read(buffer, 0, count)
                 if (n <= 0) break
                 output.write(buffer, 0, n)
+                mediaBytesReceived.addAndGet(n.toLong())
                 if (remaining > 0L) remaining -= n
             }
             output.flush()

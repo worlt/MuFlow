@@ -27,6 +27,7 @@ interface GitHubReleaseAsset {
 
 interface GitHubRelease {
   tag_name?: string
+  body?: string
   draft?: boolean
   prerelease?: boolean
   html_url?: string
@@ -35,6 +36,7 @@ interface GitHubRelease {
 
 export interface MobileUpdateAsset {
   version: string
+  notes?: string
   name: string
   url: string
   size: number
@@ -121,6 +123,7 @@ function selectHighestAsset(releases: readonly GitHubRelease[], platform: Mobile
       if (best && compareVersions(version, best.version) <= 0) continue
       best = {
         version,
+        notes: typeof release.body === 'string' ? release.body.trim().slice(0, 600) : undefined,
         name: asset.name,
         url: expectedUrl,
         size: asset.size,
@@ -191,7 +194,8 @@ export function createMobileUpdater(deps: MobileUpdaterDeps = {}): MobileUpdater
     if (compareVersions(latest.version, cfg.version) > 0) {
       pendingAsset = latest
       const canDownload = cfg.platform === 'android' ? Boolean(latest.sha256) : true
-      return { status: 'available', version: latest.version, canOpenReleases: true, canDownload }
+      return { status: 'available', version: latest.version, canOpenReleases: true, canDownload,
+        size: latest.size, notes: latest.notes }
     }
 
     pendingAsset = undefined

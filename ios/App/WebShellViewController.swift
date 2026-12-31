@@ -83,8 +83,9 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
       platformName: platform,
       appVersion: version
     )
-    server.onNativeAction = { [weak self] event in
-      self?.handleNativeAction(event)
+    server.onNativeAction = { [weak self] event, completion in
+      guard let self = self else { completion(false); return }
+      self.handleNativeAction(event, completion: completion)
     }
 
     do {
@@ -228,10 +229,11 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
     webView?.evaluateJavaScript(script, completionHandler: nil)
   }
 
-  private func handleNativeAction(_ event: NativeActionEvent) {
+  private func handleNativeAction(_ event: NativeActionEvent, completion: @escaping (Bool) -> Void) {
     switch event.name {
     case "fullscreen":
       setFullscreen((event.payload["enabled"] as? Bool) ?? false)
+      completion(true)
 
     case "open-url":
       if let raw = event.payload["url"] as? String,
@@ -239,11 +241,13 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
          let scheme = url.scheme?.lowercased(),
          scheme == "https" || scheme == "http"
       {
-        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        UIApplication.shared.open(url, options: [:], completionHandler: completion)
+      } else {
+        completion(false)
       }
 
     default:
-      break
+      completion(false)
     }
   }
 

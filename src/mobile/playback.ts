@@ -466,13 +466,13 @@ export class MobilePlaybackService {
       const url = new URL(source.api)
       url.searchParams.set('ac', 'detail')
       url.searchParams.set(param, value)
-      const res = await proxyFetch(url.href, { headers: PLAYBACK_HEADERS, timeoutMs: 6500, publicOnly: true, signal })
+      const res = await consume(proxyFetch(url.href, { headers: PLAYBACK_HEADERS, timeoutMs: 6500, publicOnly: true, signal }), signal)
       if (res.status < 200 || res.status >= 300) throw new Error(extra.sourceUnavailable)
       return JSON.parse(res.text) as { list?: RawVod[] }
     }
     try {
       const parsed = isCustomSource(source)
-        ? await readCustomCatalogue(source, readRoute, { wd: term, pg: '1' }, signal, this.spiders)
+        ? await consume(readCustomCatalogue(source, readRoute, { wd: term, pg: '1' }, signal, this.spiders), signal)
         : await readBuiltin('wd', term)
       if (!Array.isArray(parsed.list)) throw new Error(extra.sourceUnavailable)
       let detailRequests = 0
@@ -485,7 +485,7 @@ export class MobilePlaybackService {
           const detail = isCustomSource(source)
             ? readCustomDetail(source, readRoute, raw, signal, this.spiders)
             : readBuiltin('ids', vodId).then(result => result.list?.find(row => String(row.vod_id) === vodId))
-          const exact = await detail.catch(error => {
+          const exact = await consume(detail, signal).catch(error => {
             failed = true
             transient ||= transientFailure(error)
             issue ??= drpyCatalogueError(error)
@@ -578,10 +578,18 @@ export class MobilePlaybackService {
   private async catalogue(id: string, pool: RoutePool, retry = false): Promise<Catalogue> {
     checkRoutePool(pool)
     if (!pool.builtInEnabled && !pool.sources.length) throw new Error(extra.customRouteNoneEnabled)
+    // A perfectly valid catalogue may contain expired media URLs or an empty
+    // result. A retry must fetch new records even before the normal TTL expires.
+    if (retry) {
+      this.catalogues.delete(id)
+      // Prefetches for other episodes and qualities can carry the same expired
+      // addresses. Detach old flights so late results cannot repopulate the cache.
+      const prefix = id + ':'
+      this.playbacks.deletePrefix(prefix)
+      for (const key of this.playbackFlights.keys()) if (key.startsWith(prefix)) this.playbackFlights.delete(key)
+    }
     const cached = this.catalogues.get(id)
-    const staleRules = pool.builtInEnabled && this.sourceRules.usingFallback
-    if (cached && (!retry || (!cached.routeItem && !cached.failed && !cached.complete && !staleRules))) return cached
-    if (retry) this.catalogues.delete(id)
+    if (cached) return cached
     const inflight = this.catalogueFlights.get(id)
     if (inflight) return inflight
 
@@ -623,7 +631,6 @@ export class MobilePlaybackService {
       const remember = (entry: Catalogue) => {
         const bytes = jsonBytes(entry.items.map(({ source, lines, vodId }) => [source.key, lines, vodId]))
         // An unrelated failed provider must not repeatedly evict matched catalogues.
-        // Explicit retry still refreshes a partial result through its failed flag.
         const ttl = entry.complete ? CATALOGUE_TTL : pool.builtInEnabled && this.sourceRules.usingFallback ? 5_000
           : entry.items.length ? CATALOGUE_TTL : entry.failed ? 5_000 : 20_000
         this.catalogues.set(id, entry, bytes, ttl)
@@ -1016,6 +1023,7 @@ export class MobilePlaybackService {
 
         let localPlaylistUrl = await registerPlaylist(rewritten, publishSignal)
         for (const master of selected.reverse()) {
+          checkAbort(publishSignal)
           const available = master.renditions.filter(rendition => !rendition.uri || rendition.track)
           for (const type of HLS_RENDITION_TYPES) {
             if (!master.renditions.some(rendition => rendition.type === type) || available.some(rendition => rendition.type === type)) continue
@@ -1031,6 +1039,7 @@ export class MobilePlaybackService {
             return hlsTag('MEDIA', attributes)
           }))
           const header = rewritePlaylist(master.headers.join('\n'), master.base, wrapMedia)
+          checkAbort(publishSignal)
           localPlaylistUrl = await registerPlaylist(['#EXTM3U', header, ...trackLines, hlsTag('STREAM-INF', master.stream), localPlaylistUrl].join('\n'), publishSignal)
         }
 
@@ -1068,7 +1077,8 @@ export class MobilePlaybackService {
     const task = this.playlistPublishes.then(async () => {
       checkAbort(signal)
       const revision = ++this.playlistRevision
-      const playback = await option.publish(signal)
+      // Release the serial queue too if the WebView never settles its fetch.
+      const playback = await consume(option.publish(signal), signal)
       this.registeredAt.set(playback, revision)
       return playback
     })
@@ -1349,7 +1359,7 @@ export class MobilePlaybackService {
     const requested = options.from ?? preferred
     const keep = requested || options.automatic || options.userRetry ? undefined
       : options.failure && options.failedCandidates ? this.selected.get(selectionKey(id, episode, options.episodeKey))?.line : this.confirmedLines.get(id)
-    const key = JSON.stringify([id, options.episodeKey ?? episode, options.quality, preferred, keep])
+    const key = id + ':' + JSON.stringify([options.episodeKey ?? episode, options.quality, preferred, keep])
     const resolve = () => this.resolveEpisode(id, episode, { ...options, from: requested }, pool, keep)
     const cached = this.playbacks.get(key)
     const cachedSourceCooled = Boolean(cached?.playback.sourceKey && options.tryCooledLast &&
@@ -1390,7 +1400,10 @@ export class MobilePlaybackService {
 
   private async resolveEpisode(id: string, episode: number, options: ResolveOptions, pool: RoutePool, keep?: string): Promise<Playback> {
     const resolvedAt = performance.now()
-    let catalogue = await this.catalogue(id, pool, options.userRetry)
+    // Refresh once when a playing address stalls. Subsequent attempts in this
+    // recovery share the result and exclude bad candidates, even with rotating URLs.
+    const reconnect = options.retry && options.failure === 'stall' && options.failedCandidates?.length === 0
+    let catalogue = await this.catalogue(id, pool, options.userRetry || reconnect)
     checkRoutePool(pool)
     const { from, quality } = options
     // A failed address is excluded below. Other DRPY mirrors still get first refusal.

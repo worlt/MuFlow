@@ -43,6 +43,9 @@ const STALL_MS = 20_000
 // cannot change (no source carries the work or the episode) are shown at once.
 const RESOLVE_TRIES = 2
 const RESOLVE_AGAIN_MS = 800
+const MOBILE_RECOVERY_TRIES = 4
+const mobileRecoveryDelay = (attempt: number) => Math.min(800 * 2 ** attempt, 6_000)
+const MOBILE_RECOVERY_ERRORS: string[] = [extra.sourceUnavailable, extra.noEpisode, extra.linesExhausted]
 const AUTO_LINE = '@automatic'
 const SPEED_ITEMS = SPEEDS.map(value => ({ value, label: speedLabel(value) }))
 const FINAL_ANSWERS: string[] = [extra.sourceUnavailable, extra.drpyAccessDenied, extra.drpyMissingDetail, extra.episodeLoginRequired,
@@ -143,6 +146,7 @@ export default function Player({
 }) {
   const { state } = useUser()
   const notify = useNotify()
+  const mobile = isMobilePlatform(window.panda.app.platform)
   const history = useRef(state.history.find(entry => entry.id === id))
   const preferred = requested || Math.min(history.current?.episode ?? 1, 10000)
   const preferredKey = requested ? requestedKey : history.current?.episodeKey
@@ -153,10 +157,11 @@ export default function Player({
   useEffect(() => {
     if (initial || (!availability.data && !availability.error)) return
     const catalogue = availability.data
-    const number = requested || (catalogue ? episodeToPlay(catalogue, preferred, preferredKey) : preferred)
-    const key = requestedKey ?? (catalogue ? catalogue.episodeKeys?.[number - 1] : preferredKey)
+    const hasEpisodes = catalogue?.episodes !== undefined || Boolean(catalogue?.episodeNumbers?.length || catalogue?.episodeKeys?.length)
+    const number = requested || (catalogue && (!mobile || hasEpisodes) ? episodeToPlay(catalogue, preferred, preferredKey) : preferred)
+    const key = requestedKey ?? (catalogue && (!mobile || hasEpisodes) ? catalogue.episodeKeys?.[number - 1] : preferredKey)
     setInitial({ number, key, catalogue })
-  }, [initial, requested, requestedKey, preferred, preferredKey, availability.data, availability.error])
+  }, [initial, requested, requestedKey, preferred, preferredKey, availability.data, availability.error, mobile])
   useEffect(() => {
     if (!embedded || !initial || !requested) return
     const key = requestedKey ?? availability.data?.episodeKeys?.[requested - 1]
@@ -194,7 +199,9 @@ export default function Player({
   const catalogue = incompatible ? initial.catalogue : availability.data
   const media: MediaItem = { ...item.data, ...catalogue, ...(item.data.type === 'variety' ? { unit: '期' as const } : {}) }
   return <PlayerMedia
-    key={embedded ? `${media.id}:${initial.number}:${initial.key ?? ''}` : undefined}
+    // Availability refreshes can add an episode key after the player starts.
+    // Keeping the media component mounted preserves its retry and resume state.
+    key={embedded ? `${media.id}:${initial.number}` : undefined}
     item={media}
     requested={initial.number}
     episodeKey={initial.key}
@@ -298,6 +305,7 @@ function PlayerMedia({
   const [request, setRequest] = useState<{
     revision: number
     retry: boolean
+    automaticRecovery?: boolean
     manualSelection?: boolean
     retainCurrent?: boolean
     userRetry?: boolean
@@ -328,7 +336,15 @@ function PlayerMedia({
   const retryingRequest = askedAgain === request.revision
   // A failed manual choice is the viewer's answer, not a failure to ask again by itself.
   const manualFailed = Boolean(request.from && playback.error)
-  const resolvingAgain = !manualFailed && Boolean(playback.error) && (retryingRequest || (!finalAnswer(playback.error) && resolveTries < RESOLVE_TRIES))
+  const refreshOnOpen = isMobilePlatform(window.panda.app.platform) && !request.retry && resolveTries === 0 &&
+    playback.error instanceof Error && MOBILE_RECOVERY_ERRORS.includes(playback.error.message)
+  // A stale provider URL can fail after a long pause, and its first catalogue
+  // refresh can race a temporarily unavailable provider. Retry a few times in
+  // the background before presenting the manual fallback.
+  const retryMobileRecovery = isMobilePlatform(window.panda.app.platform) && request.automaticRecovery && !request.from && resolveTries < MOBILE_RECOVERY_TRIES &&
+    playback.error instanceof Error && MOBILE_RECOVERY_ERRORS.includes(playback.error.message)
+  const resolvingAgain = !manualFailed && Boolean(playback.error) &&
+    (retryingRequest || refreshOnOpen || retryMobileRecovery || (!finalAnswer(playback.error) && resolveTries < RESOLVE_TRIES))
   useEffect(() => { sessionPreferences.observeDefaults(state.settings) }, [state.settings])
   useEffect(() => {
     let active = true
@@ -339,9 +355,14 @@ function PlayerMedia({
   useEffect(() => { if (playback.data) setResolveTries(0) }, [playback.data])
   useEffect(() => {
     if (!resolvingAgain || retryingRequest) return
-    const timer = setTimeout(() => { setAskedAgain(request.revision); setResolveTries(value => value + 1); setRequest(value => ({ ...value, userRetry: false, retryFailure: undefined, revision: value.revision + 1 })) }, RESOLVE_AGAIN_MS)
+    const timer = setTimeout(() => {
+      setAskedAgain(request.revision); setResolveTries(value => value + 1)
+      setRequest(value => ({ ...value, retry: refreshOnOpen || value.retry, automaticRecovery: retryMobileRecovery || value.automaticRecovery,
+        userRetry: refreshOnOpen || retryMobileRecovery,
+        retryFailure: undefined, revision: value.revision + 1 }))
+    }, retryMobileRecovery ? mobileRecoveryDelay(resolveTries) : RESOLVE_AGAIN_MS)
     return () => clearTimeout(timer)
-  }, [resolvingAgain, playback.error, request.revision, retryingRequest])
+  }, [resolvingAgain, playback.error, request.revision, retryingRequest, refreshOnOpen, retryMobileRecovery, resolveTries])
   const [paused, setPaused] = useState(false)
   const [waiting, setWaiting] = useState(true)
   const [ready, setReady] = useState(false)
@@ -373,6 +394,29 @@ function PlayerMedia({
   const switchError = rejectedSwitch?.revision === request.revision ? rejectedSwitch.error : undefined
   const error = resolvingAgain || bridgingActiveLine || (manualFailed && sourceHealthy.current) ? null : switchError ?? playback.error
   const busy = (!bridgingActiveLine && playback.loading) || waiting || (resolvingAgain && !bridgingActiveLine)
+  const [networkRate, setNetworkRate] = useState<number>()
+  useEffect(() => {
+    if (!isMobilePlatform(window.panda.app.platform) || !busy || !window.panda.data.mediaTransferBytes) {
+      setNetworkRate(undefined)
+      return
+    }
+    let active = true
+    let previous: { bytes: number; at: number } | undefined
+    const sample = async () => {
+      try {
+        const bytes = await window.panda.data.mediaTransferBytes?.()
+        if (!active || bytes === undefined) return
+        const at = performance.now()
+        if (previous && at > previous.at && bytes >= previous.bytes) {
+          setNetworkRate((bytes - previous.bytes) * 1000 / (at - previous.at))
+        }
+        previous = { bytes, at }
+      } catch { /* The proxy stats endpoint is optional in browser fixtures. */ }
+    }
+    void sample()
+    const timer = setInterval(() => { void sample() }, 1000)
+    return () => { active = false; clearInterval(timer) }
+  }, [window.panda.app.platform, busy])
   const reconnecting = request.retry && !request.userRetry && handoffPending.current
   const hideControls = idle && !error && (!busy || reconnecting) && !casting
   const latest = useRef({ item, episode, settings: state.settings, panelOpen, danmuOpen, dragPosition, error, cancelled, volume, muted, hasAlternative, fullscreen, casting })
@@ -636,7 +680,12 @@ function PlayerMedia({
   // when it never showed a picture.
   const keepPosition = () => {
     const v = video.current
-    if (v && sourceHealthy.current) retryPosition.current = v.currentTime
+    if (!v || !sourceHealthy.current) return
+    // A failed WebView resource can reset the clock before dispatching error.
+    // Only accept zero from a decodable source (including an explicit seek).
+    if (v.currentTime > 0 || (!v.error && v.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA)) {
+      retryPosition.current = v.currentTime
+    }
   }
   // An automatic retry after a real failure is not spending a switch budget: every line
   // address still has to be tried. Only the preventive low-buffer switch is rate-limited.
@@ -658,9 +707,22 @@ function PlayerMedia({
     if (!automatic) setIdle(false)
     if (!automatic) setResolveTries(0)
     const rejected = failed?.candidateId ? [...failedCandidates.current].filter(id => !reconnect || id !== failed.candidateId) : undefined
-    setRequest(value => ({ revision: value.revision + 1, retry: true, retainCurrent: automatic && canBridge && !failed,
+    setRequest(value => ({ revision: value.revision + 1, retry: true, automaticRecovery: automatic,
+      retainCurrent: automatic && canBridge && !failed,
       userRetry: !automatic, retryFailure: failure, failedCandidates: rejected }))
   }
+  useEffect(() => {
+    if (!mobile || !error || sourceHealthy.current) return
+    const reconnect = () => {
+      if (document.visibilityState === 'visible' && playRequested.current && !dlnaActive.current && !dlnaConnecting.current) retry()
+    }
+    window.addEventListener('online', reconnect)
+    if (activeSource.current) document.addEventListener('visibilitychange', reconnect)
+    return () => {
+      window.removeEventListener('online', reconnect)
+      document.removeEventListener('visibilitychange', reconnect)
+    }
+  }, [mobile, error])
   const changeLine = (key: string) => {
     const selected = lines?.manual ? lines.current : AUTO_LINE
     if ((key === selected && !error && !pendingLine) || key === pendingLine) return
@@ -1135,7 +1197,7 @@ function PlayerMedia({
           captureFrame(v)
           keepPosition()
           void save()
-          media.targetPosition = v.currentTime
+          media.targetPosition = retryPosition.current ?? v.currentTime
           sourceHealthy.current = false
         }
         beginReattach()
@@ -1175,7 +1237,7 @@ function PlayerMedia({
       on('durationchange', refresh); on('progress', refresh)
       on('play', () => {
         if (v.paused) return
-        startup.setEnabled(playRequested.current); setPaused(false)
+        startup.setEnabled(playRequested.current && !(mobile && document.hidden)); setPaused(false)
         if (!handoffPending.current || !request.retry || request.userRetry) wake()
       })
       const takeOver = () => {
@@ -1208,6 +1270,7 @@ function PlayerMedia({
           void window.panda.data.confirmPlayback(item.id, requested, source.lineKey, episodeKey).catch(() => {})
         }
         sourceStarted = true; started.current = true; activeSource.current = source; sourceHealthy.current = true
+        keepPosition()
         captureFrame(v)
         bufferScene.current = 'playing'; bufferSamples.current = []
         handoffPending.current = false
@@ -1259,6 +1322,7 @@ function PlayerMedia({
         // A playing event can arrive during the initial seek; finish takeover once it settles.
         if (!sourceStarted) takeOver()
         if (reattaching) return
+        keepPosition()
         seekMetric.current?.('ready'); seekMetric.current = undefined
         frameState = createFrameRateState(); finishBuffering(); bufferScene.current = 'seek'; refresh(); void save()
       })
@@ -1269,7 +1333,8 @@ function PlayerMedia({
         if (!playRequested.current && !v.seeking) setPaused(true)
       })
       on('timeupdate', () => {
-        if (reattaching) return
+        if (reattaching || failed) return
+        if (!v.seeking && v.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) keepPosition()
         if (!hasDecodedSize && v.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) updateDecodedResolution()
         // WebKit can resume after a rate change without a matching playing event.
         // Confirm forward progress on the decoded source before hiding the spinner.
@@ -1295,9 +1360,9 @@ function PlayerMedia({
       // even though the current resource has no MediaError and starts normally.
       on('error', () => {
         if (!v.error) return
-        if (!hls.current) fail()
         // A buffered HLS stream can stop with only a native decode error and pause.
-        else if (v.error.code === v.error.MEDIA_ERR_DECODE) recoverHls()
+        if (hls.current && v.error.code === v.error.MEDIA_ERR_DECODE) recoverHls()
+        else fail()
       })
       if (Hls?.isSupported()) {
         // Fill the forward buffer during playback and cap retained media behind the playhead.
@@ -1356,9 +1421,20 @@ function PlayerMedia({
         instance.loadSource(source.url); instance.attachMedia(v)
       } else if (source.format === 'mp4' || v.canPlayType('application/vnd.apple.mpegurl')) v.src = source.url
       else fail()
-      startup.setEnabled(playRequested.current)
+      const visibilityChanged = () => {
+        // Time suspended by the OS isn't evidence of a stalled stream.
+        alive()
+        lastHealthAt = Date.now()
+        lastHealthPosition = v.currentTime
+        bufferSamples.current = []
+        recoveryProgressFrom = undefined
+        startup.setEnabled(!document.hidden && playRequested.current && !failed)
+      }
+      if (mobile) document.addEventListener('visibilitychange', visibilityChanged)
+      startup.setEnabled(playRequested.current && !(mobile && document.hidden))
       // A source can die in the middle of an episode without ever reporting an error.
       const watchdog = setInterval(() => {
+        if (failed || (mobile && document.hidden)) return
         const now = Date.now()
         const elapsed = Math.min(5, Math.max(0, (now - lastHealthAt) / 1000))
         lastHealthAt = now
@@ -1430,6 +1506,7 @@ function PlayerMedia({
       }, 2000)
       detachMedia.current = () => {
         finishFrame('cancelled'); finishStall?.('cancelled')
+        if (mobile) document.removeEventListener('visibilitychange', visibilityChanged)
         active = false; startup.finish(); clearInterval(watchdog); clearInterval(frameMonitor)
         clearTimeout(reattachTimeout)
         if (changeAirPlayAddress.current === changeAddress) changeAirPlayAddress.current = undefined
@@ -1659,7 +1736,7 @@ function PlayerMedia({
     if (embedded && onSelectEpisode) onSelectEpisode(ep, key)
     else if (ep !== episode || key !== episodeKey) go(episodePath(item.id, ep, key), { replace: true })
   }
-  return <Dialog.Root open={!legacyPicker && panelOpen} onOpenChange={legacyPicker ? undefined : setPanelOpen}><Shell className="player" ref={root} data-embedded={dataAttr(embedded)} data-mini={dataAttr(mini)} data-mobile-fullscreen={dataAttr(mobileFullscreen)} data-paused={dataAttr(paused)} data-waiting={dataAttr(busy && !error)} data-error={dataAttr(error)} data-casting={dataAttr(casting)} data-idle={dataAttr(hideControls)}
+  return <Dialog.Root open={!legacyPicker && panelOpen} onOpenChange={legacyPicker ? undefined : setPanelOpen}><Shell className="player" ref={root} data-embedded={dataAttr(embedded)} data-mini={dataAttr(mini)} data-mobile-fullscreen={dataAttr(mobileFullscreen)} data-paused={dataAttr(paused)} data-waiting={dataAttr(busy && !error)} data-error={dataAttr(error)} data-auto-recovery={dataAttr(retryMobileRecovery)} data-casting={dataAttr(casting)} data-idle={dataAttr(hideControls)}
     data-up-next={dataAttr(mini && upNext !== null && !panelOpen)}
     data-choosing-episode={dataAttr(mobile && panelOpen)} data-gesturing={dataAttr(mobile && (gestures.boosting || gestures.preview || gestures.adjustment || dragPosition !== null))}
     onPointerDown={mobile ? undefined : wake} onFocus={wake} onKeyDown={wake}>
@@ -1697,7 +1774,12 @@ function PlayerMedia({
     </header>
     {!casting && !gestures.preview && !gestures.adjustment && <div className="player__center">
       <button className="player__bigplay" aria-label={t.player.play} tabIndex={-1} onClick={play} disabled={!ready}><Icon name="play" /></button>
-      {busy && !error && <span className="spinner" role="status" aria-label={extra.loading} />}
+      {busy && !error && <div className="player__loading">
+        <span className="spinner" role="status" aria-label={extra.loading} />
+        {mobile && networkRate !== undefined && <span className="player__network-rate" role="status">
+          {networkRate < 1024 * 1024 ? `${Math.max(0, networkRate / 1024).toFixed(1)} KB/s` : `${(networkRate / (1024 * 1024)).toFixed(2)} MB/s`}
+        </span>}
+      </div>}
       {error ? <PlaybackError error={error} retry={() => retry()} lines={lines} onChangeLine={changeLine} portalContainer={appHost} /> : null}
     </div>}
     {gestures.adjustment || gestures.boosting || gestures.preview ? <div className="player__gesture" data-speed={dataAttr(gestures.boosting)} data-seeking={dataAttr(Boolean(gestures.preview))} data-adjusting={gestures.adjustment?.kind} role="status">

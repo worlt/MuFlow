@@ -81,11 +81,12 @@ final class LocalProxyServer {
   let webRoot: URL
   let storageRoot: URL
 
-  var onNativeAction: ((NativeActionEvent) -> Void)?
+  var onNativeAction: ((NativeActionEvent, @escaping (Bool) -> Void) -> Void)?
 
   private var listener: NWListener?
   private let queue = DispatchQueue(label: "app.panda.ios.proxy", qos: .userInitiated, attributes: .concurrent)
   private let stateLock = NSLock()
+  private var mediaBytesReceived: Int64 = 0
   private let airPlayLock = NSLock()
   private var airPlay: AirPlayRelay?
   private var playlists: [String: String] = [:]
@@ -394,6 +395,12 @@ final class LocalProxyServer {
       }
       let isMP4 = req.queryItems["format"] == "mp4"
       handleSegmentProxy(req, on: connection, streaming: isMP4 || req.method == "HEAD", mediaType: isMP4 ? "video/mp4" : nil)
+      return
+    }
+    if req.path == "/__panda/media-stats/\(sessionSecret)" && req.method == "GET" {
+      let bytes = currentMediaBytes()
+      sendResponse(connection, status: 200, headers: ["Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"],
+        body: Data("{\"bytes\":\(bytes)}".utf8))
       return
     }
     if req.path.hasPrefix("/__panda/storage/") {
@@ -1009,6 +1016,7 @@ final class LocalProxyServer {
   private func streamSegment(_ request: URLRequest, publicOnly: Bool, mediaType: String?, on connection: NWConnection) {
     Task {
       var started = false
+      var received = 0
       do {
         let bytes: URLSession.AsyncBytes
         let response: HTTPURLResponse
@@ -1064,6 +1072,11 @@ final class LocalProxyServer {
         var chunk = Data()
         chunk.reserveCapacity(65536)
         for try await byte in bytes {
+          received += 1
+          if received >= 65536 {
+            addMediaBytes(Int64(received))
+            received = 0
+          }
           if skip > 0 { skip -= 1; continue }
           chunk.append(byte)
           if remaining > 0 {
@@ -1075,6 +1088,7 @@ final class LocalProxyServer {
             chunk.removeAll(keepingCapacity: true)
           }
         }
+        if received > 0 { addMediaBytes(Int64(received)) }
         if !chunk.isEmpty { try await sendChunk(chunk, on: connection) }
         finishStream(on: connection)
       } catch {
@@ -1086,6 +1100,18 @@ final class LocalProxyServer {
         }
       }
     }
+  }
+
+  private func addMediaBytes(_ value: Int64) {
+    stateLock.lock()
+    mediaBytesReceived &+= value
+    stateLock.unlock()
+  }
+
+  private func currentMediaBytes() -> Int64 {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    return mediaBytesReceived
   }
 
   private func sendChunk(_ data: Data, on connection: NWConnection) async throws {
@@ -1142,10 +1168,16 @@ final class LocalProxyServer {
     let actionName = String(req.path.dropFirst("/__panda/native/".count))
     let payload = ((try? JSONSerialization.jsonObject(with: req.body)) as? [String: Any]) ?? [:]
     let event = NativeActionEvent(name: actionName, payload: payload)
-    DispatchQueue.main.async { [weak self] in
-      self?.onNativeAction?(event)
+    // Opening a URL is asynchronous. A queued main-thread request can still fail.
+    DispatchQueue.main.async {
+      guard let action = self.onNativeAction else {
+        self.sendResponse(connection, status: 503, headers: [:], body: Data())
+        return
+      }
+      action(event) { accepted in
+        self.sendResponse(connection, status: accepted ? 204 : 502, headers: [:], body: Data())
+      }
     }
-    sendResponse(connection, status: 204, headers: [:], body: Data())
   }
 
   private func handleStatic(_ req: ParsedHTTPRequest, on connection: NWConnection) {

@@ -933,6 +933,78 @@ describe('MobilePlaybackService regressions', () => {
     } finally { vi.useRealTimers() }
   })
 
+  it.each(['tap', 'stall'])('refreshes a healthy but expired episode address on %s', async trigger => {
+    let generation = 1
+    mocks.proxyFetch.mockImplementation(async (url: string) => {
+      if (url === SOURCE_RULES_URL) return { status: 200, url, text: rulesManifest }
+      return vodResponse(url, [1, 2].map(n => `第${n}集$https://media.example.org/${n}/v${generation}.mp4`))
+    })
+    stubFetch(async url => url.includes(`v${generation}.mp4`) ? new Response(mp4Bytes) : new Response(null, { status: 403 }))
+    const service = makeService()
+    const original = await service.playback(show.id, 1)
+    expect(original.url).toContain('v1.mp4')
+    expect((await service.playback(show.id, 2)).url).toContain('v1.mp4')
+    generation++
+    const next = trigger === 'tap' ? await service.retryPlayback(show.id, 1)
+      : await service.prepareSwitch(show.id, 1, { quality: '1080P', retry: true, failure: 'stall', failedCandidates: [] })
+    expect(next.url).toContain('v2.mp4')
+    expect((await service.playback(show.id, 2)).url).toContain('v2.mp4')
+  })
+
+  it('releases a stuck catalogue request so a new tap can fetch playable records', async () => {
+    vi.useFakeTimers()
+    try {
+      let blocked = true
+      mocks.proxyFetch.mockImplementation(async (url: string) => {
+        if (url === SOURCE_RULES_URL) return { status: 200, url, text: rulesManifest }
+        if (blocked) return new Promise(() => {})
+        return vodResponse(url, ['第1集$https://media.example.org/new.mp4'])
+      })
+      stubFetch(async () => new Response(mp4Bytes))
+      const service = makeService()
+      const timeout = expect(service.playback(show.id, 1)).rejects.toThrow(extra.sourceUnavailable)
+      await vi.advanceTimersByTimeAsync(11_000)
+      await timeout
+      blocked = false
+      expect((await service.retryPlayback(show.id, 1)).url).toContain('new.mp4')
+    } finally { vi.useRealTimers() }
+  })
+
+  it('releases the HLS publication queue after a native request ignores its timeout', async () => {
+    vi.useFakeTimers()
+    try {
+      mocks.proxyFetch.mockImplementation(async (url: string) => {
+        if (url === SOURCE_RULES_URL) return { status: 200, url, text: rulesManifest }
+        if (url.endsWith('.m3u8')) return { status: 200, url, text: '#EXTM3U\n#EXTINF:6,\nvideo.ts\n#EXT-X-ENDLIST' }
+        return vodResponse(url, url.includes('mixed.') ? ['第1集$https://media.example.org/series.m3u8'] : [])
+      })
+      stubFetch(async () => new Response(new Uint8Array(188).fill(0x47)))
+      mocks.registerPlaylist.mockImplementationOnce(() => new Promise<string>(() => {}))
+      const service = makeService()
+      const timeout = expect(service.playback(show.id, 1)).rejects.toThrow(extra.sourceUnavailable)
+      await vi.advanceTimersByTimeAsync(11_000)
+      await timeout
+      expect(mocks.registerPlaylist).toHaveBeenCalledTimes(1)
+      const retry = expect(service.retryPlayback(show.id, 1)).resolves.toMatchObject({ format: 'hls' })
+      await vi.advanceTimersByTimeAsync(11_000)
+      await retry
+      expect(mocks.registerPlaylist).toHaveBeenCalledTimes(2)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('bypasses a successful empty catalogue on explicit retry', async () => {
+    let published = false
+    mocks.proxyFetch.mockImplementation(async (url: string) => {
+      if (url === SOURCE_RULES_URL) return { status: 200, url, text: rulesManifest }
+      return vodResponse(url, published ? ['第1集$https://media.example.org/new.mp4'] : [])
+    })
+    stubFetch(async () => new Response(mp4Bytes))
+    const service = makeService()
+    await expect(service.playback(show.id, 1)).rejects.toThrow(extra.sourceUnavailable)
+    published = true
+    expect((await service.retryPlayback(show.id, 1)).url).toContain('new.mp4')
+  })
+
   it('retains an accepted source after the catalogue expires and is rebuilt', async () => {
     const config = JSON.parse(rulesManifest)
     config.sources[1].priority = 95

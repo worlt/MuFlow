@@ -27,13 +27,17 @@ import { GENRES, LANES, REGIONS, yearChoices } from '../main/data/taxonomy'
 import { CHANNEL_FALLBACK_COLLECTIONS, PAGE_SIZE, channelCursor, channelRows, fallbackItems, nextChannelCursor } from '../main/data/channel'
 import { proxyFetch, proxyImageUrl, storageRead, storageWrite } from './native-bridge'
 import { jsonBytes, MemoryCache } from './memory-cache'
-import { checkAbort, consume } from './cancellation'
+import { checkAbort, consume, deadline } from './cancellation'
 import { isRouteId, matchRouteSubject, RouteLibrary, routeItem, routeMetadataQuery } from './route-library'
 
 const BASE = 'https://m.douban.com/rexxar/api/v2'
 const LIST_TTL = 10 * 60_000
 const DETAIL_TTL = 24 * 60 * 60_000
 const SEARCH_TTL = 2 * 60_000
+const CHART_BASE = 'https://top.baidu.com/api/board?platform=wise&tab='
+const CHART_TTL = 15 * 60_000
+const CHART_FALLBACK_TTL = 24 * 60 * 60_000
+const CHART_STORAGE = 'hot-search-v1'
 const SEARCH_PAGE_SIZE = 50
 const PAGE_TARGET = 18
 const PAGE_ROUNDS = 4
@@ -76,6 +80,7 @@ export class MobileDoubanService {
   private readonly homeListeners = new Set<(feed: HomeFeed) => void>()
   private readonly libraryControllers = new Map<string, AbortController>()
   private homeLists?: { at: number; lists: HomeLists }
+  private lastChart?: { at: number; hot: string[] }
   private homeFlight?: { top: Promise<void>; all: Promise<void>; shown: () => HomeFeed }
   private titleIndexFlight?: Promise<TitleSearchIndex>
   private storeSaveTimer?: ReturnType<typeof setTimeout>
@@ -160,14 +165,15 @@ export class MobileDoubanService {
   }
 
   private async requestJson<T>(url: string, ttl: number, validate: (value: unknown) => T, signal: AbortSignal): Promise<T> {
+      const chart = url.startsWith(CHART_BASE)
       let lastErr: unknown
       for (let attempt = 0; attempt < 2; attempt++) {
         checkAbort(signal)
         try {
           const res = await proxyFetch(url, {
             method: 'GET',
-            headers: DOUBAN_HEADERS,
-            timeoutMs: 9500,
+            headers: chart ? { Accept: 'application/json' } : DOUBAN_HEADERS,
+            timeoutMs: chart ? 3000 : 9500,
             signal,
           })
           if (res.status === 404) throw new DataError('NOT_FOUND', 'Subject not found', false)
@@ -186,7 +192,7 @@ export class MobileDoubanService {
           return validated
         } catch (err) {
           lastErr = err
-          if (signal.aborted || (err instanceof DataError && !err.retryable)) throw err
+          if (signal.aborted || (err instanceof DataError && !err.retryable && !(chart && err.code === 'INVALID_RESPONSE'))) throw err
           if (attempt === 0) await new Promise(r => setTimeout(r, 450))
         }
       }
@@ -476,7 +482,16 @@ export class MobileDoubanService {
 
   async subject(id: string, signal?: AbortSignal): Promise<MediaItem> {
     if (isRouteId(id)) return routeItem(this.routeLibrary.get(id))
-    const { record: detail } = await this.readSubject(subjectId(id), signal)
+    let detail: Normalized
+    try { ({ record: detail } = await this.readSubject(subjectId(id), signal)) }
+    catch (error) {
+      checkAbort(signal)
+      const saved = this.store.get(id)
+      if (!saved || (error instanceof DataError && error.code === 'NOT_FOUND')) throw error
+      // Catalogue matching can continue from the validated local card even
+      // when the metadata provider is temporarily down.
+      return this.present(saved.item)
+    }
     const item = { ...detail.item, cast: detail.item.cast?.slice(0, LEAD_ACTORS) }
     return this.present(this.keep([{ ...detail, item }])[0]!)
   }
@@ -747,8 +762,54 @@ export class MobileDoubanService {
   }
 
   async hotSearches(): Promise<string[]> {
-    return loadHotSearches(board =>
-      this.fetchJson(`https://top.baidu.com/api/board?platform=wise&tab=${board}`, 15 * 60_000, raw => hotQueries(raw, board)),
-    )
+    // Bound the bridge itself, including time spent queued or reading the body.
+    // One good board is enough if the other doesn't finish shortly afterwards.
+    const limit = deadline(undefined, 7_000)
+    let grace: ReturnType<typeof setTimeout> | undefined
+    try {
+      const hot = await loadHotSearches(async board => {
+        const entries = await this.fetchJson(CHART_BASE + board, CHART_TTL, raw => hotQueries(raw, board), limit.signal)
+        grace ??= setTimeout(limit.dispose, 1_200)
+        return entries
+      })
+      const at = Date.now()
+      if (!this.lastChart || at - this.lastChart.at >= CHART_TTL || this.lastChart.hot.join('\n') !== hot.join('\n')) {
+        this.lastChart = { at, hot: [...hot] }
+        void storageWrite(CHART_STORAGE, JSON.stringify(this.lastChart)).catch(() => {})
+      }
+      return hot
+    } catch (error) {
+      if (limit.signal.aborted) throw new DataError('TIMEOUT', 'Search chart timed out', true)
+      throw error
+    } finally {
+      clearTimeout(grace)
+      limit.dispose()
+    }
+  }
+
+  async hotSearchFallback(): Promise<{ hot: string[]; fallback: 'cached' | 'home' } | undefined> {
+    const recent = (at: number) => at > 0 && at <= Date.now() && Date.now() - at < CHART_FALLBACK_TTL
+    if (!this.lastChart) {
+      const limit = deadline(undefined, 800)
+      try {
+        const raw = await consume(storageRead(CHART_STORAGE), limit.signal)
+        if (raw && raw.length < 8192) {
+          const saved = row(JSON.parse(raw))
+          const at = positive(saved.at)
+          const hot = saved.hot
+          if (at && recent(at) && Array.isArray(hot) && hot.length && hot.length <= 10 &&
+            hot.every(word => typeof word === 'string' && word.trim() && word.length <= SEARCH_QUERY_MAX)) {
+            this.lastChart ??= { at, hot: [...new Set<string>(hot)] }
+          }
+        }
+      } catch { /* The home shelves can still be used without the chart cache. */ }
+      finally { limit.dispose() }
+    }
+    if (this.lastChart && recent(this.lastChart.at)) return { hot: [...this.lastChart.hot], fallback: 'cached' }
+    if (!this.homeLists || !recent(this.homeLists.at)) return
+    const { tvRank, movieRank, animeRank, tv, movies } = this.homeLists.lists
+    const titles = [...tvRank, ...movieRank, ...animeRank, ...tv, ...movies].map(item => item.title)
+    const hot = [...new Set(titles.filter(word => word && word.length <= SEARCH_QUERY_MAX))].slice(0, 10)
+    if (hot.length) return { hot, fallback: 'home' }
   }
 }

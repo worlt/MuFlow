@@ -1,6 +1,45 @@
 # MuFlow mobile handoff
+## Delivery follow-up, 2026-12-31
 
+The current Android source was rebuilt after the recovery and receive-speed changes. `npm.cmd run typecheck`, all 538 Vitest tests, Android `:app:testDebugUnitTest`, and verification of all 277 APK Web assets passed. The debug APK SHA-256 is `7E8E68ED94B660212F2E3E89FE255D62A81EB47BBE7B9FBFAD165620C40990AF`. Its signing certificate matches the installed MuFlow package, and `adb install -r` succeeded on the connected Android phone. Package Manager reports version 1.2.17 / code 17. The app was not launched for visual or live-provider testing.
+
+The focused Playwright rerun still has six failures in the pre-existing inline-control centering and decoded-resolution visibility assertions. The Android fullscreen danmu boundary case passed in that rerun. Recovery and reconnect checks remain green as recorded below. Do not describe the complete mobile E2E suite as passing.
+
+The requested iOS path is the dedicated GitHub Actions `ios-unsigned.yml` workflow. Push the code branch and dispatch that workflow, then download and verify its unsigned IPA and checksum artifact. This is a build artifact only. Do not create a GitHub Release or publish/install the IPA. The local Windows host has no Xcode.
+
+## Current handoff, 2026-12-31 — Mobile paused playback recovery and receive speed
+
+The embedded mobile player now retains its instance when refreshed availability adds an episode key for the same episode. This prevents a catalogue refresh from dropping the current recovery state and resume position. Stale mobile playback addresses trigger bounded background refresh attempts with backoff. After exhaustion, the app still exposes a manual recovery path for persistent network or provider failures.
+
+The spinner now shows recent receive speed in KB/s or MB/s. Android and iOS loopback proxies provide an aggregate byte counter, and the renderer samples it only during buffering. It does not collect media URLs, content, or personal viewing data.
+
+Passed all 538 Vitest tests, 91 focused mobile tests, six targeted Chromium/WebKit cases, Android `LocalProxyServerTest`, all 25 release tests, rule checks, mobile production build, both WebBundle syncs, Android debug build, and verification of all 277 packaged Web assets. Release tests used Git-bundled OpenSSL through a temporary process PATH. The full mobile E2E suite had 282 passes, 20 skips and 8 failures in inline control centering, fullscreen rotation and danmu boundary tests. The stale-URL recovery regression passed on Chromium and WebKit.
+
+The local Android debug APK is `.tmp/packages/MuFlow-1.2.17-recovery-speed/MuFlow-Android-1.2.17-recovery-speed-debug.apk`, SHA-256 `7E8E68ED94B660212F2E3E89FE255D62A81EB47BBE7B9FBFAD165620C40990AF`. It was not installed. The Swift stats endpoint has not been compiled because this Windows computer has no Xcode. The older unsigned IPA does not include that endpoint. No device was operated, signed, pushed or published.
+
+First next steps are to build the current iOS shell on an authorized Mac, package its synchronized WebBundle, and rerun the eight failing mobile E2E cases after reviewing their snapshots. The user should personally test pause/resume and the speed display on Android and iPad after the iOS package is available.
+
+Resume with `阅读 HANDOFF.md 继续执行`.
 Updated 2026-12-31
+
+## Update flow inspection, 2026-12-31
+
+The user asked how the two mobile updaters behave. This inspection left product code and packages unchanged. The recovery packages below are still the latest local ones. The MuFlow releases API returned HTTP 403 on a first request and HTTP 200 with an empty public list on a second unauthenticated request. A separate Releases HTML request timed out. No real update was published, downloaded or installed.
+
+- `src/mobile/updates.ts` selects a higher version from public stable releases with exact filenames. Android requires a GitHub SHA-256 digest. `src/renderer/pages.tsx` shows in-page progress and an install button. `android/app/src/main/java/app/panda/mobile/MobileUpdater.kt` verifies and reuses cached packages. `MainActivity.kt` requests installation permission and hands off to the system. There is no system download notification or durable background task. The debug package requires a compatible signing key for upgrades.
+- `npm.cmd test -- tests/mobile-updates.test.ts` passed 14 cases. JDK 21 `gradlew.bat --offline :app:testDebugUnitTest --tests app.panda.mobile.MobileUpdaterTest` passed four. `playwright.cmd test --config=.tmp/muflow-updater-probe.config.ts` ran two local UI probes with simulated releases and native actions. Android showed 50% and retried installation without downloading twice. WebKit showed the self-signing hint and submitted the expected IPA URL. It also displayed a misleading success notice on a simulated HTTP 502. The latter probe records existing behavior and should be inverted if fixed.
+- If requested, first address the inaccurate iOS open notice in `src/mobile/native-bridge.ts`, `src/renderer/pages.tsx` and the iOS native handoff, then consider Android notification progress and restoring download state. Confirm the release signing path before testing a real in-place update. Do not publish or access devices without explicit authorization.
+
+## Current handoff, 2026-12-31 — Mobile search and playback recovery
+
+Use the local debug APK and unsigned IPA in `.tmp/packages/MuFlow-1.2.17-recovery/`. The IPA keeps the verified build 24 native shell with the current WebBundle. No device access, installation, personal signing or publication took place. See `docs/muflow/SESSION_STATE.md` for checksums.
+
+- `src/mobile/douban.ts` bounds board requests and provides a labelled local fallback through `src/mobile/bridge.ts` and `src/shared/api.ts`. Both search surfaces in `src/renderer/App.tsx` use the new copy in `src/copy.extra.ts`.
+- `src/mobile/playback.ts` refreshes expired catalogues, detaches stale prefetches with `src/mobile/memory-cache.ts` and releases timed-out HLS publication. `src/mobile/route-search.ts` renews search-only addresses by exact station and record. `src/renderer/Player.tsx` retains a decoded position across clock resets and handles reconnect and suspension.
+- Before the fixes, retry could reuse an empty or expired catalogue, the following episode could retain its old URL, and a stuck playlist registration could block later requests. Both browsers also restarted a 9-second playback fixture at zero after a media error. Regression coverage is in `tests/mobile-hot-search.test.ts`, `tests/mobile-playback.test.ts`, `tests/mobile-route-search.test.ts` and `e2e/mobile.spec.ts`.
+- Passed `npm.cmd run typecheck`, `npm.cmd run check:rules`, 168 focused Vitest tests, 38 Chromium/WebKit mobile cases, `npm.cmd run build:mobile`, both mobile syncs, JDK 21 `gradlew.bat --offline :app:assembleDebug`, APK signature and both package integrity checks. Local fixtures cannot establish live provider uptime or long-session device behavior.
+
+Next, after explicit device authorization and personal iOS signing, test cold and cached search with connectivity changes, then interrupt an extended playback session, return from lock, retry and check the position and next episode. Resume with `阅读 HANDOFF.md 继续执行`.
 
 ## Current handoff, 2026-12-31 — Compact landscape controls and saved line names
 

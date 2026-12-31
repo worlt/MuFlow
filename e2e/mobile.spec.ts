@@ -64,6 +64,7 @@ async function mobileFixture(page: Page, platform: 'android' | 'ios' | 'ipados',
     if (path === '/__panda/config.json') {
       return route.fulfill({ json: { token: 'test-token', platform, origin, version: '1.2.5' } })
     }
+    if (path === '/__panda/media-stats/test-token') return route.fulfill({ json: { bytes: 0 } })
     if (path.startsWith('/__panda/storage/')) {
       const key = decodeURIComponent(path.substring('/__panda/storage/'.length))
       if (request.method() === 'GET') {
@@ -2860,6 +2861,50 @@ test('mobile Back refreshes the route count and clears it if the new read fails'
   await expect(app).toHaveCSS('will-change', 'auto')
 })
 
+test('mobile hot searches recover on tap, keep a labelled chart across reload and refresh on reconnect', async ({ page, browserName }) => {
+  const { files } = await mobileFixture(page, browserName === 'chromium' ? 'android' : 'ios')
+  let available = false
+  await page.route(origin + '/__panda/fetch', route => {
+    const url = new URL((route.request().postDataJSON() as { url: string }).url)
+    if (url.hostname === 'top.baidu.com' && !available) return route.fulfill({ status: 503 })
+    return route.fallback()
+  })
+  await page.goto(origin + '/#/search')
+  const home = page.locator('.search-home')
+  await expect(home.getByText(extra.hotSearchUnavailable)).toBeVisible()
+  available = true
+  await home.getByRole('button', { name: '重试' }).tap()
+  await expect(home.locator('.hotlist__title').first()).toHaveText('热搜1')
+  await expect.poll(() => files.has('hot-search-v1')).toBe(true)
+  available = false
+  await page.reload()
+  await expect(home.getByText(extra.hotSearchCached)).toBeVisible()
+  await expect(home.locator('.hotlist__title').first()).toHaveText('热搜1')
+  available = true
+  await page.evaluate(() => dispatchEvent(new Event('online')))
+  await expect(home.getByLabel(extra.hotSearchSource)).toBeVisible()
+  await expect(home.getByText(extra.hotSearchCached)).toHaveCount(0)
+})
+
+test('mobile search panel stays open while retrying unavailable hot searches', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android')
+  if (browserName === 'webkit') await page.setViewportSize({ width: 1024, height: 768 })
+  let available = false
+  await page.route(origin + '/__panda/fetch', route => {
+    const url = new URL((route.request().postDataJSON() as { url: string }).url)
+    if (url.hostname === 'top.baidu.com' && !available) return route.fulfill({ status: 404 })
+    return route.fallback()
+  })
+  await page.goto(origin + '/#/')
+  await page.getByRole('combobox', { name: '搜索' }).tap()
+  const panel = page.locator('.search__panel')
+  await expect(panel.getByText(extra.hotSearchUnavailable)).toBeVisible()
+  available = true
+  await panel.getByRole('button', { name: '重试' }).tap()
+  await expect(panel.locator('.hotlist__title').first()).toHaveText('热搜1')
+  await expect(panel).toBeVisible()
+})
+
 test('search Back reveals the restored page without the View Transition API', async ({ page, browserName }) => {
   await mobileFixture(page, browserName === 'chromium' ? 'android' : 'ios')
   await page.addInitScript(() => Object.defineProperty(document, 'startViewTransition', { value: undefined }))
@@ -4084,6 +4129,54 @@ test('route manager returns to the video after opening from a missing source', a
   await page.getByRole('button', { name: '返回', exact: true }).tap()
   await expect(page).toHaveURL(origin + '/#/detail/' + work)
   await expect(page.locator('.player__video')).toBeAttached()
+})
+
+test('mobile playback refreshes a stale URL in the background and resumes after a long pause', async ({ page, browserName }) => {
+  const host = await videoHost(castVideo, async url => !url.searchParams.has('expired'))
+  page.once('close', host.close)
+  const { sources } = await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android', host.origin)
+  sources.splice(1)
+  let phase: 'initial' | 'down' | 'renewed' = 'initial'
+  let catalogueReads = 0
+  await page.route(host.origin + '/__panda/seg/test-token?*', route => route.continue())
+  await page.route(host.origin + '/__panda/fetch', route => {
+    const url = new URL((route.request().postDataJSON() as { url: string }).url)
+    if (url.hostname !== 'a.fixture.example.org') return route.fallback()
+    catalogueReads++
+    if (phase === 'down') return route.fulfill({ status: 503 })
+    return route.fulfill({ json: { list: [{
+      vod_id: '1', vod_name: '回归影片', vod_year: '2023', type_name: '电影', vod_play_from: 'fixture',
+      vod_play_url: '正片$https://media.fixture.example.org/' + phase + '.mp4',
+    }] } })
+  })
+  await openInlinePlayer(page, host.origin)
+  const video = page.locator('.player__video')
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 12_000 }).toBeGreaterThanOrEqual(2)
+  if (await video.evaluate((v: HTMLVideoElement) => v.paused)) await page.locator('.player__bigplay').tap()
+  await video.evaluate((v: HTMLVideoElement) => { v.currentTime = 9 })
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(9.2)
+  const readsBeforeExpiry = catalogueReads
+  await page.evaluate(() => {
+    let bytes = 0
+    window.panda.data.mediaTransferBytes = async () => bytes
+    setInterval(() => { bytes += 128 * 1024 }, 200)
+  })
+  phase = 'down'
+  // Resume a paused element with an expired address and let it emit a real MediaError.
+  await video.evaluate((v: HTMLVideoElement) => { v.pause(); v.src = '/__panda/seg/test-token?expired'; void v.play().catch(() => {}) })
+  await expect.poll(() => catalogueReads, { timeout: 12_000 }).toBeGreaterThan(readsBeforeExpiry)
+  await expect(page.locator('.player')).toHaveAttribute('data-auto-recovery', '')
+  await expect(page.locator('.player__error')).toHaveCount(0)
+  await expect(page.locator('.player__network-rate')).toBeVisible({ timeout: 5_000 })
+  phase = 'renewed'
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => {
+    const encoded = v.src && new URL(v.src).searchParams.get('u')
+    return encoded ? atob(encoded.replace(/-/g, '+').replace(/_/g, '/')) : ''
+  }), { timeout: 12_000 }).toContain('/renewed.mp4')
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => !v.seeking && v.readyState >= 2 && v.currentTime >= 9)).toBe(true)
+  if (await video.evaluate((v: HTMLVideoElement) => v.paused)) await page.locator('.player__bigplay').tap()
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(10)
+  await expect(page.locator('.player__error')).toHaveCount(0)
 })
 
 test('mobile explicit retry reloads a catalogue after its upstream recovers', async ({ page, browserName }) => {

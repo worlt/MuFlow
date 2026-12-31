@@ -18,6 +18,7 @@ type Session = {
   pool: AbortSignal
   rules: SourceRules
   stations: Station[]
+  inlinePages: Map<string, number>
   // Keep first-result order across pagination and navigation back from playback.
   visible: Station[]
   expires: number
@@ -65,7 +66,7 @@ export class MobileRouteSearch {
       this.library.results.clear()
       this.inline.clear()
       this.session = session = {
-        query, pool: pool.signal, rules, visible: [], expires: Date.now() + CACHE_MS,
+        query, pool: pool.signal, rules, inlinePages: new Map(), visible: [], expires: Date.now() + CACHE_MS,
         stations: sites.map(source => ({ source, page: 0, group: {
           key: siteKey(source), name: stationName(source, pool), items: [], status: 'loading', more: false,
         } })),
@@ -121,7 +122,10 @@ export class MobileRouteSearch {
             const item = routeItem(record)
             if (this.library.results.has(item.id)) continue
             this.library.results.set(item.id, record)
-            if (row.vod_play_url?.trim()) this.inline.set(item.id, row, jsonBytes(row), CACHE_MS)
+            if (row.vod_play_url?.trim()) {
+              current.inlinePages.set(item.id, page)
+              this.inline.set(item.id, row, jsonBytes(row), CACHE_MS)
+            }
             items.push(item)
           }
           station.page = page
@@ -153,17 +157,41 @@ export class MobileRouteSearch {
     const source = stations(pool, rules).find(site => siteKey(site) === record.site)
     const vodId = record.row.vod_id
     if (!source || source.excludedRecordIds?.includes(vodId)) throw new Error(extra.routeNotAvailable)
-    const cached = !refresh && this.session?.pool === pool.signal && this.session.rules === rules ? this.inline.get(id) : undefined
+    const session = this.session?.pool === pool.signal && this.session.rules === rules ? this.session : undefined
+    const page = session?.inlinePages.get(id)
+    if (refresh) this.inline.delete(id)
     const limit = budget(source, pool.signal)
     try {
-      const detail = cached ?? (await consume(readPage(source, { ids: vodId }, limit.signal, this.spiders), limit.signal))
-        .list.find(row => String(row.vod_id) === vodId)
+      let detail = session && this.inline.get(id)
+      // Some stations only publish media URLs in their search results. Renew
+      // from that same page without accepting a different record or station.
+      if (!detail && session && page) {
+        const result = await consume(readPage(source, { wd: session.query, pg: String(page) }, limit.signal, this.spiders),
+          limit.signal).catch(() => { checkAbort(limit.signal) })
+        detail = result?.list.find(row => String(row.vod_id) === vodId && row.vod_play_url?.trim())
+      }
+      if (!detail) {
+        let detailError: unknown
+        const result = await consume(readPage(source, { ids: vodId }, limit.signal, this.spiders), limit.signal)
+          .catch(error => { checkAbort(limit.signal); detailError = error })
+        detail = result?.list.find(row => String(row.vod_id) === vodId && row.vod_play_url?.trim())
+        // History and favorites can outlive the original search session. Only
+        // the saved station's exact record can supply a replacement address.
+        const title = record.row.vod_name.slice(0, SEARCH_QUERY_MAX)
+        if (!detail && title && (!page || session?.query !== title || page !== 1)) {
+          const matches = await consume(readPage(source, { wd: title, pg: '1' }, limit.signal, this.spiders), limit.signal)
+            .catch(error => { checkAbort(limit.signal); detailError ??= error })
+          detail = matches?.list.find(row => String(row.vod_id) === vodId && row.vod_play_url?.trim())
+        }
+        if (!detail && detailError) throw detailError
+      }
       checkRoutePool(pool)
       if (!detail) throw new Error(extra.sourceUnavailable)
       const row = { ...record.row, ...detail, vod_name: detail.vod_name?.trim() || record.row.vod_name,
         type_name: detail.type_name?.trim() || record.row.type_name }
       const updated = routeRecord(record.site, stationName(source, pool), row, source.api)
       if (!updated || !row.vod_play_url) throw new Error(extra.sourceUnavailable)
+      if (page && session === this.session) this.inline.set(id, detail, jsonBytes(detail), CACHE_MS)
       this.library.results.set(id, updated)
       return { source, row, vodId, item: routeItem(updated, row) }
     } finally { limit.dispose() }

@@ -5,7 +5,7 @@ import type { CustomRoutes } from '../shared/custom-routes'
 import type { DrpyRoutes } from '../shared/drpy-routes'
 import { CombinedPlaybackRoutes } from '../shared/playback-routes'
 import { MobileDoubanService } from './douban'
-import { loadNativeConfig, nativeAction } from './native-bridge'
+import { loadNativeConfig, mediaTransferBytes, nativeAction } from './native-bridge'
 import type { MobilePlaybackService } from './playback'
 import { createMobileUpdater, createMobileUpstreamChecker } from './updates'
 import { mobileUserStore } from './user-store'
@@ -137,6 +137,8 @@ export async function installMobileBridge(): Promise<PandaBridge> {
       suggest: q => douban.suggest(q),
       titleHints: q => douban.titleHints(q),
       hotSearches: () => douban.hotSearches(),
+      hotSearchFallback: () => douban.hotSearchFallback(),
+      mediaTransferBytes,
       person: id => douban.person(id),
       personWorks: (id, cursor) => douban.personWorks(id, cursor),
       availability: (id, episode, key) => withPlayback(playback => playback.availability(id, episode, key)),

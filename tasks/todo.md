@@ -40,6 +40,10 @@
 - [x] Add left/right vertical video gestures for brightness and volume in portrait and landscape, while retaining center horizontal seeking and long-press speed. Verified in Chromium and WebKit and rebuilt local Android/iPad test packages (2026-12-31).
 - [x] Package native brightness and media volume gestures for Android and iPad (2026-12-31). The user confirmed the Android gestures on their phone. GitHub Actions built and uploaded the unsigned iPad IPA, and the downloaded file passed SHA-256 verification.
 - [x] Allow both left and right landscape orientations during Android fullscreen playback, with the native rotation animation retained (2026-12-31).
+- [x] Recover mobile hot searches and playback after timeouts, stale media links and reconnects. Verified 168 focused tests, 38 Chromium/WebKit cases and local Android/iOS recovery packages (2026-12-31).
+- [ ] Check hot search, prolonged playback, network switching, lock/unlock and retry position on the target devices with the recovery build. Device access needs explicit approval.
 - [ ] After personal signing, verify the compact player and system brightness and media volume gestures on the iPad in portrait and landscape.
 
 Keep this file at major-phase level. Record phase decisions and the next action in `docs/muflow/SESSION_STATE.md`.
+
+- [x] Restore mobile playback after paused-media URL expiry without resetting the same episode, and show native-proxy receive speed below the buffering spinner. Verified all 538 Vitest tests, focused recovery/search tests, Android proxy unit tests, and Chromium/WebKit stale-URL recovery. Full mobile E2E: 282/310 passed, 20 skipped, 8 failed in existing control-centering, danmu boundary, and fullscreen-rotation cases. Rebuilt and verified the local Android APK. iOS native build awaits Xcode (2026-12-31).

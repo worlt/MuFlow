@@ -241,7 +241,28 @@ test('a spider must resolve the requested VOD id and cannot substitute a differe
   let id = ''
   await search.search(routes, EMPTY_SOURCE_RULES, '同名剧集', signal, groups => { id = groups[0]?.items[0]?.id ?? '' })
   await expect(search.resolve(id, routes, EMPTY_SOURCE_RULES, false)).rejects.toThrow(extra.sourceUnavailable)
-  expect(run).toHaveBeenLastCalledWith(routes.sources[0], { action: 'detail', id: 'vod-1' }, expect.any(AbortSignal))
+  expect(run).toHaveBeenCalledWith(routes.sources[0], { action: 'detail', id: 'vod-1' }, expect.any(AbortSignal))
+  expect(run).toHaveBeenLastCalledWith(routes.sources[0], { action: 'search', keyword: '同名剧集', page: '1' }, expect.any(AbortSignal))
+})
+
+test('retry renews a search-only address from the original page and exact station record', async () => {
+  const routes = pool(station('inline'))
+  const search = new MobileRouteSearch(new RouteLibrary())
+  let renewed = false
+  io.read.mockImplementation(async (url: string) => {
+    const params = new URL(url).searchParams
+    if (!params.has('wd') || params.get('pg') !== '1') return response(url, [])
+    return response(url, renewed ? [{ ...row, vod_id: 'different' }, {
+      ...row, vod_play_url: '正片$https://media.example.org/new.mp4',
+    }] : [row])
+  })
+  let groups: RouteSearchGroup[] = []
+  await search.search(routes, EMPTY_SOURCE_RULES, row.vod_name, signal, value => { groups = value })
+  const id = groups[0]!.items[0]!.id
+  expect((await search.resolve(id, routes, EMPTY_SOURCE_RULES, false)).row.vod_play_url).toContain('one.mp4')
+  renewed = true
+  expect((await search.resolve(id, routes, EMPTY_SOURCE_RULES, true)).row.vod_play_url).toContain('new.mp4')
+  expect((await search.resolve(id, routes, EMPTY_SOURCE_RULES, false)).row.vod_play_url).toContain('new.mp4')
 })
 
 test('history survives reload and undo without storing inline media or altering desktop id validation', async () => {

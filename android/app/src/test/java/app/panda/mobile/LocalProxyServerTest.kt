@@ -168,6 +168,8 @@ class LocalProxyServerTest {
             assertTrue(captured.contains("origin: https://source.example.org"))
             assertTrue(captured.contains("x-video-token: video-token"))
             assertTrue(!captured.contains("x-panda-token") && !captured.contains("connection: private"))
+            assertEquals(200 to "{\"bytes\":3}", request("GET", "/__panda/media-stats/$testKey"))
+            assertEquals(404, request("GET", "/__panda/media-stats/wrong-key").first)
         } finally { upstream.close() }
     }
 

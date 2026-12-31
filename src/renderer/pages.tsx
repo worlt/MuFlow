@@ -1132,6 +1132,12 @@ function LiquidGlassSwitch() {
   </button>
 }
 
+function updateBytes(bytes: number) {
+  if (bytes < 1024) return `${Math.floor(bytes)} B`
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 ** 2).toFixed(1)} MB`
+}
+
 export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boolean }) {
   const { state, dispatch } = useUser()
   const confirm = useConfirm()
@@ -1141,11 +1147,26 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
   const [downloading, setDownloading] = useState(false)
   const [installing, setInstalling] = useState(false)
   const [downloadPercent, setDownloadPercent] = useState<number>()
-  const [update, setUpdate] = useState<{ version?: string; message: string; showReleases?: boolean; canDownload?: boolean; downloaded?: boolean }>()
+  const [downloadDetails, setDownloadDetails] = useState('')
+  const transfer = useRef<{ at: number; start: number; last: number } | undefined>(undefined)
+  const [update, setUpdate] = useState<{ version?: string; message: string; showReleases?: boolean; canDownload?: boolean; downloaded?: boolean; size?: number; notes?: string }>()
   const [upstreamUpdate, setUpstreamUpdate] = useState<UpstreamUpdateResult>()
   const [upstreamChecking, setUpstreamChecking] = useState(false)
   useEffect(() => window.panda.app.onUpdateProgress(({ transferred, total }) => {
     setDownloadPercent(total > 0 ? Math.min(100, Math.floor((transferred / total) * 100)) : undefined)
+    if (window.panda.app.platform !== 'android' || total <= 0) return
+    const now = performance.now()
+    if (!transfer.current || transferred < transfer.current.last) {
+      transfer.current = { at: now, start: transferred, last: transferred }
+    }
+    const sample = transfer.current
+    sample.last = transferred
+    const elapsed = (now - sample.at) / 1000
+    const parts = [`${updateBytes(transferred)} / ${updateBytes(total)}`, fmt(extra.updateRemaining, { size: updateBytes(total - transferred) })]
+    if (elapsed >= 0.5 && transferred > sample.start) {
+      parts.push(fmt(extra.updateSpeed, { speed: updateBytes((transferred - sample.start) / elapsed) }))
+    }
+    setDownloadDetails(parts.join(' · '))
   }), [])
   const clear = async (what: 'history' | 'search') => {
     if (!await confirm({ title: what === 'history' ? t.me.clearHistoryTitle : t.settings.clearSearchesTitle, confirm: t.action.clear, danger: true })) return
@@ -1158,7 +1179,8 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
     try {
       const result = await window.panda.app.checkUpdate()
       if (result.status === 'available') {
-        setUpdate({ version: result.version, message: fmt(extra.updateAvailable, { v: result.version }), showReleases: result.canOpenReleases, canDownload: result.canDownload })
+        setUpdate({ version: result.version, message: fmt(extra.updateAvailable, { v: result.version }), showReleases: result.canOpenReleases,
+          canDownload: result.canDownload, size: result.size, notes: result.notes })
       }
       else setUpdate({ message: result.status === 'current' ? t.settings.upToDate : extra.updateUnpublished })
     } catch (error) { setUpdate({ message: errorText(error) }) }
@@ -1204,6 +1226,8 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
     }
     if (isAndroid) {
       if (update?.downloaded) { await installAndroid(); return }
+      transfer.current = undefined
+      setDownloadDetails('')
       setDownloading(true)
       setDownloadPercent(0)
       let ready = false
@@ -1267,8 +1291,12 @@ export const SettingsPage = memo(function SettingsPage({ tablet }: { tablet: boo
     <section className="setgroup setgroup--about"><h2 className="setgroup__label">{mobile && <Icon name="info" size="sm" />}{t.settings.about}</h2><div className="about"><img className="about__mark" src={muflowLogo} alt="" /><div><div className="about__name">{mobile ? 'MuFlow' : t.app.name}</div>{info.data && <div className="about__version">{fmt(t.app.version, { v: info.data.version })}</div>}</div><button className="btn btn--sm" disabled={checking || downloading || installing} onClick={() => void check()}>{checking ? extra.updateChecking : t.settings.checkUpdate}</button></div>
       <div role="status">{update && <div className="setrow setrow--update">
         <div className="setrow__info">
-          <span className="setrow__label">{update.message}</span>
+          <span className="setrow__label">{isAndroid && update.downloaded ? extra.updateDownloaded : update.message}
+            {mobile && update.size && !downloading ? ` · ${updateBytes(update.size)}` : ''}</span>
+          {mobile && update.notes && <span className="setrow__hint" style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{update.notes}</span>}
           {isAppleMobile && update.canDownload && <span className="setrow__hint">{extra.updateIpaHint}</span>}
+          {isAndroid && update.showReleases && !update.canDownload && <span className="setrow__hint">{extra.updateMissingDigest}</span>}
+          {isAndroid && downloading && <span className="setrow__hint">{downloadPercent === 100 ? extra.updateVerifying : downloadDetails}</span>}
           {isAndroid && downloading && <div className="update-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={downloadPercent ?? 0}><span className="update-progress__fill" style={{ width: `${downloadPercent ?? 0}%` }} /></div>}
         </div>
         {(update.canDownload || update.showReleases) && <div className="setrow__side">
