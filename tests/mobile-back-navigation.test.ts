@@ -100,7 +100,7 @@ describe('mobile back navigation handler', () => {
   it('uses one native landscape session for Android playback and restores browsing on exit', () => {
     const activity = readFileSync(resolve('android/app/src/main/java/app/panda/mobile/MainActivity.kt'), 'utf8')
     expect(activity).not.toContain('"fullscreen-orientation"')
-    expect(activity).toContain('SCREEN_ORIENTATION_SENSOR_LANDSCAPE')
+    expect(activity).toContain('SCREEN_ORIENTATION_USER_LANDSCAPE')
     expect(activity).toContain('requestedOrientation = previousOrientation')
     expect(activity).toContain('BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE')
     expect(activity).toContain('controller.hide(systemBars)')
