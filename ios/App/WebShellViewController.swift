@@ -217,10 +217,9 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
   private func syncSystemControlsState() {
     let volume = systemVolumeView.subviews.compactMap { ($0 as? UISlider)?.value }.first ?? 0.5
     let script = String(
-      format: Locale(identifier: "en_US"),
-      "window.__muflowSetSystemControlsState?.(%.4f, %.4f);",
-      UIScreen.main.brightness,
-      volume
+      format: "window.__muflowSetSystemControlsState?.(%.4f, %.4f);",
+      locale: Locale(identifier: "en_US"),
+      arguments: [Double(UIScreen.main.brightness), Double(volume)]
     )
     evaluateJavascript(script)
   }
