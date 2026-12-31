@@ -5,7 +5,7 @@ The current Android source was rebuilt after the recovery and receive-speed chan
 
 The focused Playwright rerun still has six failures in the pre-existing inline-control centering and decoded-resolution visibility assertions. The Android fullscreen danmu boundary case passed in that rerun. Recovery and reconnect checks remain green as recorded below. Do not describe the complete mobile E2E suite as passing.
 
-The requested iOS path is the dedicated GitHub Actions `ios-unsigned.yml` workflow. Push the code branch and dispatch that workflow, then download and verify its unsigned IPA and checksum artifact. This is a build artifact only. Do not create a GitHub Release or publish/install the IPA. The local Windows host has no Xcode.
+The code was pushed as commit `820dece` to `codex/package-ios-unsigned-20261224`. GitHub Actions run `52937881418` succeeded and produced `.tmp/packages/MuFlow-1.2.17-recovery-speed-ios-ci/MuFlow-iOS-1.2.17-unsigned.ipa` with SHA-256 `1811EB2DCFBBBD1380FFB4E43777204425092471CB10AC2F1F7796D9D7CEAADA`. The sidecar checksum matches. The IPA's embedded manifest validates all 276 Web assets, and its metadata is `app.muflow.ios`, 1.2.17 (24), iPhone and iPad, iOS 15.0+, unsigned. The workflow's own package verification passed. Running the local `verify-ipa` command against the downloaded Mac artifact compares it to the separately built Windows bundle and reports a content mismatch in the first hashed JS asset, so that cross-platform comparison is not a valid additional pass. The IPA was not signed or installed. No GitHub Release was created.
 
 ## Current handoff, 2026-12-31 — Mobile paused playback recovery and receive speed
 
