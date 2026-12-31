@@ -146,7 +146,8 @@ async function makeJarService(sites: Array<{ key: string; name: string; api: str
     provider, name: provider, loggedIn: true, browserLogin: true, credentialKind: 'Cookie',
   }))])) }
   const routes = new CustomRoutes({ read: () => null, write: () => {} }, async () => { throw Error('Unexpected import request') }, spiders)
-  const { routes: [route] } = await routes.add('catalogue regression', JSON.stringify({
+  // Unnamed multi-site imports retain the individual station names.
+  const { routes: [route] } = await routes.add('', JSON.stringify({
     spider: 'https://box.example.org/plugin.jar', sites: sites.map(site => ({ ...site, type: 3 })),
   }))
   await routes.setEnabled(route!.id, true)
@@ -163,6 +164,24 @@ describe('MobilePlaybackService regressions', () => {
     await Promise.all(services.splice(0).map(service => service.close()))
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+  })
+
+  it('refreshes the name of a cached direct line without changing its playback key', async () => {
+    const api = 'https://catalogue.example.org/vod'
+    const entries = ['第1集$https://media.example.org/1.mp4']
+    const routes = new CustomRoutes({ read: () => null, write: () => {} }, async url => ({
+      url, text: vodResponse(url.href, entries).text,
+    }))
+    const { routes: [route] } = await routes.add('我的直连', api)
+    await routes.setEnabled(route!.id, true)
+    await routes.setEnabled(null, false)
+    mocks.proxyFetch.mockImplementation(async (url: string) => vodResponse(url, entries))
+    const service = trackService({ subject: async () => show, getMetadata: () => ({ aliases: [] }) } as never, routes)
+    const [site] = (await routes.pool()).sources
+    expect(site!.name).toBe('catalogue.example.org')
+    expect((await service.sources(show.id, 1)).list).toEqual([{ key: site!.key, name: '我的直连' }])
+    await routes.edit(route!.id, '家庭片库', api)
+    expect((await service.sources(show.id, 1)).list).toEqual([{ key: site!.key, name: '家庭片库' }])
   })
 
   it.each([false, true])('plays a partial catalogue when a failed detail appears before the valid record: %s', async failedFirst => {
@@ -622,7 +641,7 @@ describe('MobilePlaybackService regressions', () => {
     const douban = { subject: async () => show, getMetadata: () => ({ aliases: [] }) }
     const service = trackService(douban as never, routes)
     expect(await service.availability(show.id)).toEqual({ episodes: 30 })
-    expect((await service.sources(show.id, 1)).list.some(source => source.name === 'Verified')).toBe(true)
+    expect((await service.sources(show.id, 1)).list.some(source => source.name === 'JAR · Verified')).toBe(true)
   })
 
   it('exposes the complete named catalogue alongside a short numbered line', async () => {
@@ -907,7 +926,7 @@ describe('MobilePlaybackService regressions', () => {
     try {
       const douban = { subject: async () => show, getMetadata: () => ({ aliases: [] }) }
       const result = trackService(douban as never, routes).sources(show.id, 1)
-      const assertion = expect(result).resolves.toMatchObject({ list: [{ name: 's12' }] })
+      const assertion = expect(result).resolves.toMatchObject({ list: [{ name: 'large route · s12' }] })
       await vi.advanceTimersByTimeAsync(18100)
       await assertion
       expect(started).toHaveLength(13)

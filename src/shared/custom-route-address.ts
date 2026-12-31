@@ -70,6 +70,14 @@ export function looksLikeRouteAddress(input: string): boolean {
   return /^https?:\/\//i.test(input) || /^(?:[\p{L}\p{N}-]+\.)+[\p{L}\p{N}-]+\.?(?=[:/?#]|$)/u.test(input)
 }
 
+/** Labels supplied by a catalogue may contain a host, URL or raw config instead of a name. */
+export function displayRouteLabel(input: string): string {
+  const name = input.replace(/<[^>]*>|&nbsp;|[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/gi, ' ').replace(/\s+/g, ' ').trim()
+  if (/\/\/|^\{|^\[\s*["{\]]|^(?:json|xml)$|\.json(?:$|[?#])/i.test(name)) return ''
+  if (looksLikeRouteAddress(name) && !/^[^.]+\.\d+$/.test(name)) return ''
+  return name
+}
+
 export function inputRouteAddress(input: string): URL {
   if (!looksLikeRouteAddress(input) || /[\s\\]/u.test(input)) throw new Error(extra.customRouteAddress)
   return routeUrl(/^https?:\/\//i.test(input) ? input : 'https://' + input)

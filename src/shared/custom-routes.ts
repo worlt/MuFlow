@@ -1,6 +1,6 @@
 import { extra } from '../copy.extra'
 import { catalogueRequest, parseCustomCatalogue } from './custom-catalogue'
-import { apiHeaders, cmsEndpoint, cmsFallbacks, configRow, inputRouteAddress, isNonVodCms, looksLikeRouteAddress, publishedCmsEndpoints, publishedCmsHelp, routeUrl } from './custom-route-address'
+import { apiHeaders, cmsEndpoint, cmsFallbacks, configRow, displayRouteLabel, inputRouteAddress, isNonVodCms, looksLikeRouteAddress, publishedCmsEndpoints, publishedCmsHelp, routeUrl } from './custom-route-address'
 import { sha256Hex } from './hash'
 import type { LocalSpiders, SpiderJarSpec, SpiderReview, TvBoxPlugin } from './local-spiders'
 import type { PlaySource } from './playback-rules'
@@ -331,13 +331,6 @@ export interface RoutePool {
   searchName?(key: string): string | undefined
 }
 
-function displayLabel(input: string) {
-  const name = input.replace(/<[^>]*>|&nbsp;|[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/gi, ' ').replace(/\s+/g, ' ').trim()
-  if (/:\/\/|^\{|^\[\s*["{\]]|^(?:json|xml)$|\.json(?:$|[?#])/i.test(name)) return ''
-  if (looksLikeRouteAddress(name) && !/^[^.]+\.\d+$/.test(name)) return ''
-  return name
-}
-
 // Keep personal labels out of provider configuration, matching and source identity.
 export class ImportedRouteNames {
   private readonly names = new Map<string, string>()
@@ -346,10 +339,10 @@ export class ImportedRouteNames {
   clear() { this.names.clear() }
 
   add(name: string, sources: readonly CustomSource[]) {
-    const route = name === extra.customRouteImported ? '' : displayLabel(name)
+    const route = name === extra.customRouteImported ? '' : displayRouteLabel(name)
     const base = route || extra.customRouteImported
     const sites = sources.filter(source => source.custom.searchable !== false)
-    const labels = sites.map(site => displayLabel(site.name))
+    const labels = sites.map(site => displayRouteLabel(site.name))
     sites.forEach((site, index) => {
       if (this.names.has(site.key)) return
       const label = labels[index]!

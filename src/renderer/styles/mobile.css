@@ -58,6 +58,8 @@
     --sab: max(env(safe-area-inset-bottom, 0px), var(--native-bottom));
     --sal: max(env(safe-area-inset-left, 0px), var(--native-left));
     --sar: max(env(safe-area-inset-right, 0px), var(--native-right));
+    --keyboard-inset: max(var(--ipad-ime, 0px), var(--android-ime, 0px) / var(--viewport-scale, 1));
+    --panel-bottom: max(var(--sab), var(--keyboard-inset));
     --bottom-nav-h: 0px;
   }
 
@@ -72,11 +74,6 @@
   }
 
   /* ── Tablet (iPad / Android Tablet) ── */
-  :root[data-mobile][data-form-factor='tablet'] {
-    /* The keyboard covers the navigation bar on edge-to-edge Android windows. */
-    --panel-bottom: max(var(--sab), var(--android-ime, 0px));
-  }
-
   .app[data-mobile][data-form-factor='tablet'] {
     --tablet-rail-w: calc(80px + var(--sal));
     --bar-h: calc(64px + var(--sat));
@@ -197,6 +194,11 @@
 
   .app[data-mobile] .mobile-tab-page[data-active] {
     z-index: 1;
+  }
+
+  .app[data-mobile] .mobile-tab-page[data-preview] {
+    pointer-events: none;
+    will-change: transform;
   }
 
   /* Keep the Home scroll layer stable through the Channel opacity animation. */
@@ -392,34 +394,34 @@
   }
 
   .app[data-mobile] .topbar .search__mode {
-    display: inline-flex;
+    position: relative;
+    display: grid;
     flex: none;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    min-height: 44px;
-    margin: -3px -9px -3px -14px;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -3px 0 -3px -14px;
+    color: var(--c-text);
     border-radius: var(--r-full);
   }
 
-  .app[data-mobile] .topbar .search__mode[aria-pressed='true'] {
-    min-width: 0;
-    padding-inline: 13px 0;
-    margin-right: 0;
-    color: var(--c-accent);
-    font-size: var(--fs-13);
-    font-weight: var(--fw-semibold);
+  .app[data-mobile] .topbar .search__mode::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    width: 1px;
+    height: 14px;
+    background: var(--c-line-2);
   }
 
-  .app[data-mobile] .topbar .search__mode[aria-pressed='true'] .field__icon {
-    margin-right: 4px;
+  .app[data-mobile] .topbar .search__mode .field__icon {
+    --icon: 19px;
+    margin: 0;
     color: inherit;
   }
 
-  .app[data-mobile] .topbar .search__mode span {
-    padding-right: var(--sp-2);
-    border-right: 1px solid var(--c-line-2);
-    white-space: nowrap;
+  .app[data-mobile] .topbar .search__mode[aria-pressed='true'] {
+    color: var(--c-accent);
   }
 
   .app[data-mobile] .topbar .field__clear {
@@ -441,34 +443,78 @@
     z-index: 2;
   }
 
-  /* Touch cards: restrained frosted glass play badge + compact corner remove button. */
+  /* Keep multi-select actions in reach on long lists, below the safe area. */
+  .app[data-mobile] .library .page__head {
+    position: sticky;
+    top: var(--bar-h);
+    z-index: 4;
+    background: var(--c-bg);
+  }
+
+  .app[data-mobile] .library .page__head::before {
+    position: absolute;
+    inset: calc(-1 * var(--bar-h)) 0 100%;
+    background: var(--c-bg);
+    content: '';
+    pointer-events: none;
+  }
+
+  .app[data-mobile] .library .page__tools {
+    gap: var(--sp-3);
+  }
+
+  .app[data-mobile] .library .page__tools .library__select {
+    color: var(--c-accent);
+  }
+
+  .app[data-mobile] .library__actions {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: var(--sp-2);
+  }
+
+  .app[data-mobile] .library__actions button {
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+
+  .app[data-mobile] .library button.card__link {
+    position: relative;
+    width: 100%;
+    text-align: left;
+  }
+
+  .app[data-mobile] .card__check {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--r-full);
+    background: rgb(var(--ink-rgb) / 0.55);
+    box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.9);
+  }
+
+  .app[data-mobile] .card__link[aria-pressed='true'] .card__check {
+    background: var(--c-accent);
+    color: var(--c-bg);
+    box-shadow: none;
+  }
+
+  .app[data-mobile] .card__link[aria-pressed='true'] .card__media {
+    outline: 2px solid var(--c-accent);
+    outline-offset: -2px;
+  }
+
+  /* Mobile cards open details on tap. Leave the artwork clear except for removal. */
   .app[data-mobile] .card__play {
     display: none;
-  }
-
-  .app[data-mobile] .card__play--center {
-    display: grid;
-    inset: 0;
-    width: 38px;
-    height: 38px;
-    color: rgb(255 255 255 / 0.94);
-    background: rgb(var(--ink-rgb) / 0.48);
-    box-shadow:
-      inset 0 0 0 1px rgb(255 255 255 / 0.24),
-      0 4px 14px rgb(0 0 0 / 0.34);
-    backdrop-filter: blur(8px);
-    opacity: 1;
-    scale: 1;
-  }
-
-  .app[data-mobile][data-platform='android'] .card__play--center {
-    background: rgb(var(--ink-rgb) / 0.56);
-    backdrop-filter: none;
-  }
-
-  .app[data-mobile] .card__play--center .icon {
-    --icon: 17px;
-    translate: -0.5px 0;
   }
 
   .app[data-mobile] .card__remove {
@@ -490,16 +536,6 @@
     background: rgb(var(--ink-rgb) / 0.56);
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
     border-radius: var(--r-full);
-  }
-
-  .app[data-mobile][data-form-factor='phone'] .card__play--center {
-    width: 34px;
-    height: 34px;
-    scale: 1;
-  }
-
-  .app[data-mobile][data-form-factor='phone'] .card__play--center .icon {
-    --icon: 15px;
   }
 
   .app[data-mobile] .card--wide .card__media::after {
@@ -658,7 +694,28 @@
   .app[data-mobile][data-form-factor='tablet'] .topbar .search,
   .app[data-mobile][data-form-factor='tablet'] .topbar .search:focus-within,
   .app[data-mobile][data-form-factor='tablet'] .topbar .search[data-open] {
-    width: clamp(158px, 28vw, 340px);
+    --search-width: clamp(244px, 28vw, 340px);
+    width: var(--search-width);
+    transition: none;
+  }
+
+  /* Let the arrow grow into the category row. Keep the field under the finger. */
+  .app[data-mobile][data-form-factor='tablet'] .topbar .search[data-back] {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    width: calc(var(--search-width) + 44px + var(--sp-2));
+  }
+
+  .app[data-mobile] .topbar__back {
+    flex: none;
+    width: 44px;
+    height: 44px;
+  }
+
+  .app[data-mobile][data-form-factor='tablet'] .search[data-back] .field {
+    flex: 1;
+    min-width: 0;
   }
 
   .app[data-mobile][data-form-factor='tablet'] .topbar .search__panel {
@@ -669,6 +726,10 @@
   .app[data-mobile][data-form-factor='tablet'] .tablet-topbar__row[data-search] .search {
     flex: 1;
     min-width: 0;
+  }
+
+  .app[data-mobile][data-form-factor='tablet'] .tablet-topbar__row[data-search] .search__panel {
+    width: calc(100% - 44px - var(--sp-2));
   }
 
   /* ── Phone Sticky Topbar (Search Row + Channel Tabs Row) ── */
@@ -689,9 +750,6 @@
   }
 
   .app[data-mobile][data-form-factor='phone'] .topbar__back {
-    flex: none;
-    width: 44px;
-    height: 44px;
     margin-left: -10px;
   }
 
@@ -980,6 +1038,7 @@
 
   .app[data-mobile] .m-hero__card {
     position: relative;
+    isolation: isolate;
     display: block;
     width: 100%;
     overflow: hidden;
@@ -1048,6 +1107,7 @@
     inset: 0;
     z-index: 1;
     pointer-events: none;
+    border-radius: inherit;
     background:
       linear-gradient(
         0deg,
@@ -1159,14 +1219,13 @@
     z-index: 4;
     display: flex;
     align-items: center;
-    gap: 2px;
     max-width: 100%;
     transform: translateX(-50%);
   }
 
   .app[data-mobile] .m-hero__dot {
     position: relative;
-    width: 14px;
+    width: 24px;
     height: 32px;
     touch-action: manipulation;
   }
@@ -1219,7 +1278,8 @@
 
   /* Retaining Home keeps its animations alive. Give the current slide a
      fresh interval on return so autoplay cannot race the navigation. */
-  .app[data-mobile] .mobile-tab-page[data-keep-layout][hidden] .m-hero__dot .hero__timer {
+  .app[data-mobile] .mobile-tab-page[data-keep-layout][hidden] .m-hero__dot .hero__timer,
+  .app[data-mobile] .mobile-tab-page[data-preview] .m-hero__dot .hero__timer {
     animation-name: none;
   }
 
@@ -1395,7 +1455,6 @@
   }
 
   .app[data-mobile][data-form-factor='tablet'] .m-hero__dot {
-    width: 16px;
     height: 38px;
   }
 
@@ -1582,11 +1641,18 @@
     box-shadow: var(--sh-1);
   }
 
+  /* WebKit can composite a fading image separately from its rounded frame. */
+  .app[data-mobile] :is(.card__media, .poster, .route-card__poster) > :is(.img, .card__fallback) {
+    border-radius: inherit;
+  }
+
   .app[data-mobile] .card__media::after {
     /* Older WebViews ignore inset with auto and retain the desktop top: 46%. */
     top: auto;
     bottom: 0;
     height: 48px;
+    border-bottom-left-radius: inherit;
+    border-bottom-right-radius: inherit;
     background: linear-gradient(transparent, rgb(0 0 0 / 0.86));
   }
 
@@ -1650,6 +1716,9 @@
   .app[data-mobile] .cast__avatar {
     position: relative;
     grid-template: 100% / 100%;
+  }
+
+  .app[data-mobile] .cast__item .cast__avatar {
     margin-inline: auto;
   }
 
@@ -1765,15 +1834,23 @@
     line-clamp: 2;
   }
 
-  .app[data-mobile][data-form-factor='phone'] .feature__actions {
+  .app[data-mobile] .feature__actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--sp-2);
+  }
+
+  .app[data-mobile][data-form-factor='tablet'] .feature__actions {
+    max-width: 296px;
+    gap: var(--sp-3);
+  }
+
+  .app[data-mobile][data-form-factor='phone'] .feature__actions {
     margin-top: auto;
     padding-top: var(--sp-3);
   }
 
-  .app[data-mobile][data-form-factor='phone'] .feature__actions .btn {
+  .app[data-mobile] .feature__actions .btn {
     min-width: 0;
     height: 44px;
     padding-inline: var(--sp-2);
@@ -1782,12 +1859,12 @@
     border-radius: var(--r-full);
   }
 
-  .app[data-mobile][data-form-factor='phone'] .feature__actions .btn--primary {
+  .app[data-mobile] .feature__actions .btn--primary {
     color: var(--c-on-accent);
     background: var(--c-accent);
   }
 
-  .app[data-mobile][data-form-factor='phone'] .feature__actions .btn:not(.btn--primary) {
+  .app[data-mobile] .feature__actions .btn:not(.btn--primary) {
     background: var(--c-fill);
     box-shadow: inset 0 0 0 1px var(--c-line);
   }
@@ -1859,6 +1936,22 @@
     background: var(--c-fill-2);
   }
 
+  :root[data-mobile] .menu--player-speed .menu__label {
+    text-align: center;
+  }
+
+  :root[data-mobile] .menu--player-speed .menu__item {
+    position: relative;
+    justify-content: center;
+    padding-inline: var(--sp-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :root[data-mobile] .menu--player-speed .menu__check {
+    position: absolute;
+    right: var(--sp-3);
+  }
+
   :root[data-mobile] .dialog-shell,
   :root[data-mobile] .dialog-viewport {
     padding: max(var(--sat), 16px) max(var(--sar), 16px) max(var(--sab), 16px) max(var(--sal), 16px);
@@ -1877,6 +1970,7 @@
   }
 
   :root[data-mobile] .about-document__head .btn {
+    flex: none;
     min-height: 44px;
   }
 
@@ -1923,8 +2017,10 @@
 
   :root[data-mobile] .toast__action {
     flex: none;
+    min-width: 44px;
     min-height: 44px;
     margin-block: -10px;
+    margin-inline: -8px -12px;
     color: var(--c-accent);
   }
 }
@@ -2052,6 +2148,17 @@
     flex-wrap: wrap;
     gap: var(--sp-2);
     align-items: center;
+  }
+
+  .app[data-mobile] .page__head.page__head--person {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: var(--sp-3);
+  }
+
+  .app[data-mobile] .page__head--person .cast__avatar {
+    flex: none;
+    margin-bottom: 0;
   }
 
   .app[data-mobile][data-form-factor='tablet'] .page__head--person .page__kicker {
@@ -2376,6 +2483,10 @@
     padding-inline: var(--gutter);
   }
 
+  .app[data-mobile][data-form-factor='tablet'] .route-search__layout {
+    grid-template-columns: clamp(112px, 14vw, 168px) minmax(0, 1fr);
+  }
+
   .app[data-mobile] .route-search__rail {
     position: sticky;
     top: calc(var(--bar-h) + var(--sp-2));
@@ -2430,7 +2541,13 @@
   }
 
   .app[data-mobile] .route-search__head { padding: 0 2px var(--sp-3); }
-  .app[data-mobile] .route-search__head h2 { font-size: var(--fs-16); font-weight: var(--fw-bold); }
+  .app[data-mobile] .route-search__head h2 {
+    min-width: 0;
+    font-size: var(--fs-16);
+    font-weight: var(--fw-bold);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
   .app[data-mobile] .route-search__head > span { flex: none; }
   .app[data-mobile] .route-search__grid {
     display: grid;
@@ -2508,7 +2625,7 @@
     background: var(--c-fill);
     border-radius: var(--r-xs);
   }
-  .app[data-mobile] :is(.route-card__source, .route-search__head h2, .route-card__meta span) {
+  .app[data-mobile] :is(.route-card__source, .route-card__meta span) {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -2582,6 +2699,7 @@
   }
 
   .app[data-mobile] .settings__body :is(.select, .btn--sm) {
+    position: relative;
     min-height: 34px;
     height: 34px;
     min-width: 44px;
@@ -2594,6 +2712,13 @@
     background: var(--c-fill);
     box-shadow: inset 0 0 0 1px var(--c-line);
     padding-inline: 12px;
+  }
+
+  /* Match the switch's 44px touch height while keeping the 34px pill. */
+  .app[data-mobile] .settings__body :is(.select, .btn--sm)::before {
+    position: absolute;
+    inset: -5px 0;
+    content: '';
   }
 
   .app[data-mobile] .settings__body .btn--sm.btn--primary {
@@ -3082,6 +3207,9 @@
     gap: 2px;
     min-height: 44px;
     margin-block: -6px;
+    /* The chevron makes the label look a little left-heavy. Keep the
+       hit area unchanged while moving the visible group two pixels right. */
+    padding-inline: 13px 9px;
     color: var(--c-text-2);
   }
 
@@ -3487,8 +3615,12 @@
     display: none;
   }
 
-  .app[data-mobile][data-form-factor='tablet'] .player[data-mini] {
-    border-radius: 12px;
+  /* Keep the loading shell, decoded frames and handoff at the stage radius.
+     The stage itself goes edge to edge in fullscreen. */
+  .app[data-mobile] .mobile-watch__player,
+  .app[data-mobile] .mobile-watch__player .player,
+  .app[data-mobile] .mobile-watch__player :is(.player__video, .player__handoff, .player__error-art) {
+    border-radius: inherit;
   }
 
   .app[data-mobile][data-form-factor='tablet'] .mobile-watch[data-fullscreen-view] .mobile-watch__stage {
@@ -3701,26 +3833,28 @@
      Mobile & Tablet Player
      ══════════════════════════════════════════════════════════════════ */
   .app[data-mobile] .player {
+    /* The shared player uses these for transient controls over video. */
+    --blur-soft: none;
+    --blur-glass: none;
+    --c-glass-strong: var(--c-raised);
     /* clip prevents browsers from programmatically scrolling .player off-axis on focus/popover */
     overflow: hidden;
     overflow: clip;
   }
 
+  .app[data-mobile] .player__bigplay {
+    background: rgb(0 0 0 / 0.6);
+    box-shadow: none;
+  }
+
   .app[data-mobile][data-form-factor='phone'] .player:not([data-mini]) .player__bigplay {
     width: 52px;
     height: 52px;
-    background: rgb(var(--ink-rgb) / 0.42);
-    box-shadow: 0 6px 18px rgb(0 0 0 / 0.26), inset 0 0 0 1px rgb(var(--paper-rgb) / 0.14);
-    backdrop-filter: blur(10px);
   }
 
   .app[data-mobile][data-form-factor='phone'] .player:not([data-mini]) .player__bigplay .icon {
     --icon: 22px;
     translate: -0.5px 0;
-  }
-
-  .app[data-mobile][data-platform='android'][data-form-factor='phone'] .player .player__bigplay {
-    backdrop-filter: none;
   }
 
   .app[data-mobile] .player__danmu {
@@ -3776,7 +3910,7 @@
   .app[data-mobile] .player__source-notice-pill {
     gap: 4px;
     padding: 2px 8px 2px 5px;
-    background: rgb(var(--ink-rgb) / 0.72);
+    background: rgb(20 23 30 / 0.95);
     font-size: var(--fs-13);
     line-height: 1.25;
   }
@@ -3806,12 +3940,10 @@
     animation-play-state: paused;
   }
 
-  .app[data-mobile] .player:not([data-mini]) .player__video {
-    touch-action: pan-y;
-  }
-
-  .app[data-mobile] .player[data-mini] .player__video {
-    touch-action: manipulation;
+  .app[data-mobile] .player__video {
+    /* The video is fixed above/beside the scrolling details. A native pan
+       would cancel an active hold as soon as the finger drifts vertically. */
+    touch-action: none;
   }
 
   .app[data-mobile] .player__gesture {
@@ -3825,21 +3957,27 @@
     width: max-content;
     max-width: 90%;
     height: 42px;
-    padding-inline: 18px;
+    padding-inline: 12px;
     margin: auto;
     font-size: var(--fs-14);
-    font-weight: var(--fw-medium);
+    font-weight: var(--fw-normal);
     font-variant-numeric: tabular-nums;
-    color: var(--paper-50);
+    color: rgb(var(--paper-rgb) / 0.64);
     pointer-events: none;
-    background: rgb(var(--ink-rgb) / 0.86);
+    background: rgb(var(--ink-rgb) / 0.24);
     border-radius: var(--r-full);
-    box-shadow: var(--sh-2);
-    animation: fade-in var(--dur-1) var(--ease-out);
+    box-shadow: none;
+    animation: none;
   }
 
   .app[data-mobile] .player__gesture .icon {
-    color: var(--c-accent);
+    color: rgb(var(--bamboo-rgb) / 0.62);
+  }
+
+  .app[data-mobile] .player__gesture-speed {
+    padding-left: 5px;
+    color: rgb(var(--paper-rgb) / 0.52);
+    border-left: 1px solid rgb(var(--paper-rgb) / 0.14);
   }
 
   .app[data-mobile] .player__gesture time + span {
@@ -3850,6 +3988,11 @@
   .app[data-mobile] .player__gesture[data-speed] {
     top: calc(60px + var(--sat));
     bottom: auto;
+    height: 36px;
+  }
+
+  .app[data-mobile] .player[data-mini] .player__gesture:not([data-speed]) {
+    bottom: 24px;
     height: 36px;
   }
 
@@ -4143,6 +4286,7 @@
   .app[data-mobile] .player__skip {
     right: max(var(--gutter), var(--sar));
     bottom: calc(104px + var(--sab));
+    background: var(--c-raised);
   }
 
   .app[data-mobile] .upnext {
@@ -4165,7 +4309,7 @@
     padding-top: calc(var(--sat) + 6px);
     padding-right: var(--sar);
     padding-bottom: var(--sab);
-    background: var(--c-glass-strong);
+    background: var(--c-surface);
     border-left: 1px solid var(--c-line);
     border-radius: var(--r-lg) 0 0 var(--r-lg);
   }
@@ -4199,10 +4343,9 @@
     min-height: 0;
     overflow: hidden;
     color: var(--c-text);
-    background: var(--c-raised);
+    background: var(--c-surface);
     border-left: 1px solid var(--c-line-2);
     border-radius: var(--r-lg) 0 0 var(--r-lg);
-    box-shadow: var(--sh-3);
   }
 
   .app[data-mobile] .line-sheet[data-compact] {
@@ -4217,8 +4360,8 @@
     display: flex;
     flex: none;
     align-items: center;
-    min-height: 52px;
-    padding: calc(var(--sat) + 4px) max(4px, var(--sar)) 4px 16px;
+    min-height: 54px;
+    padding: calc(var(--sat) + 4px) max(var(--sp-4), var(--sar)) 4px 16px;
     border-bottom: 1px solid var(--c-line);
   }
 
@@ -4262,8 +4405,10 @@
   }
 
   .app[data-mobile] .line-sheet__item {
+    position: relative;
     display: flex;
     align-items: center;
+    justify-content: center;
     width: 100%;
     min-height: 48px;
     padding: 10px 12px 10px 14px;
@@ -4271,7 +4416,7 @@
     font: inherit;
     font-size: var(--fs-14);
     line-height: 1.4;
-    text-align: left;
+    text-align: center;
     background: transparent;
     border: 0;
     border-radius: var(--r-md);
@@ -4294,17 +4439,20 @@
   }
 
   .app[data-mobile] .line-sheet__label {
-    flex: 1;
+    flex: 0 1 auto;
     min-width: 0;
+    max-width: calc(100% - 36px);
     overflow-wrap: anywhere;
+    text-align: center;
   }
 
   .app[data-mobile] .line-sheet__check {
+    position: absolute;
+    right: 12px;
     display: grid;
     flex: none;
     place-items: center;
     width: 24px;
-    margin-left: 12px;
     color: var(--c-accent);
   }
 
@@ -4324,10 +4472,31 @@
     width: min(364px, calc(100vw - var(--sp-6)));
     max-height: min(520px, calc(100vh - 116px - var(--sat) - var(--sab)));
     max-height: min(520px, calc(100svh - 116px - var(--sat) - var(--sab)));
-    /* Full-screen blur over live video is expensive on mobile WebView; keep the
-       panel readable with a solid-ish surface while dragging sliders. */
-    background: rgb(var(--ink-rgb) / 0.94);
+    background: var(--c-surface);
+    box-shadow: none;
     backdrop-filter: none;
+  }
+
+  /* Keep Close reachable while the settings scroll on short screens. */
+  .app[data-mobile] .danmu-pop[data-fullscreen] {
+    padding-top: 0;
+    scroll-padding-top: 54px;
+    overscroll-behavior: contain;
+  }
+
+  .app[data-mobile] .danmu-pop[data-fullscreen] .danmu-pop__head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    flex: none;
+    min-height: 54px;
+    background: var(--c-surface);
+    border-bottom: 1px solid var(--c-line);
+  }
+
+  .app[data-mobile] .danmu-pop[data-fullscreen] .danmu-pop__title {
+    flex: none;
+    font-size: var(--fs-16);
   }
 
   .app[data-mobile] .danmu-pop__close {
@@ -4356,7 +4525,18 @@
     border-radius: var(--r-full);
   }
 
-  /* ── Phone Player: Portrait 16:9 Embedded Mini-Player ── */
+  /* Keep time labels legible over bright video, even with glass disabled. */
+  .app[data-mobile] .player :is(.player__ep, .player__time > span) {
+    color: rgb(var(--paper-rgb) / 0.92);
+  }
+
+  .app[data-mobile] .player[data-mini] .player__shade {
+    background:
+      linear-gradient(to bottom, rgb(0 0 0 / 0.76), rgb(0 0 0 / 0.64) 32px, transparent 72px),
+      linear-gradient(to top, rgb(0 0 0 / 0.86), rgb(0 0 0 / 0.63) var(--controls-shade, 64px), transparent calc(var(--controls-shade, 64px) + 44px));
+  }
+
+  /* ── Inline player on the detail page ── */
   .app[data-mobile][data-form-factor='phone'] .player__volume {
     display: none;
   }
@@ -4365,6 +4545,29 @@
     gap: 4px;
     height: 44px;
     padding: 0 var(--sp-2) 0 var(--sp-1);
+  }
+
+  .app[data-mobile] .player__heading--resolution {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .app[data-mobile] .player__heading-title {
+    gap: 6px;
+    width: 100%;
+  }
+
+  .app[data-mobile] .player__heading .player__quality-readout {
+    padding: 0;
+    font-size: 10px;
+    line-height: 1.1;
+    color: rgb(var(--paper-rgb) / 0.48);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
   }
 
   .app[data-mobile] .player[data-mini] .player__top .icon-btn {
@@ -4397,9 +4600,44 @@
 
   .app[data-mobile] .player__mini-actions {
     display: flex;
-    flex: none;
-    gap: 2px;
+    gap: var(--inline-action-gap);
     align-items: center;
+    justify-self: end;
+    min-width: 0;
+    max-width: min(100%, 340px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .app[data-mobile] .player:not([data-mini]) .player__group--actions {
+    flex: 1;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  .app[data-mobile] .player:not([data-mini]) .player__danmu-wrap {
+    margin-right: 0;
+  }
+
+  .app[data-mobile] .player:not([data-mini]) .player__speed-picker {
+    order: 1;
+  }
+
+  .app[data-mobile] .player:not([data-mini]) .player__episodes {
+    order: 2;
+  }
+
+  .app[data-mobile] .player:not([data-mini]) .player__line-picker {
+    order: 3;
+  }
+
+  .app[data-mobile] .player:not([data-mini]) .player__quality-picker {
+    order: 4;
+  }
+
+  .app[data-mobile] .player :is(.player__speed-picker, .player__line-picker, .player__episodes) {
+    justify-content: center;
+    text-align: center;
   }
 
   .app[data-mobile] .player__mini-actions .btn--ghost {
@@ -4428,9 +4666,22 @@
   }
 
   .app[data-mobile] .player[data-mini] .player__bar {
-    gap: 2px;
+    /* Balance the two ends around the pickers and danmu. A long clock
+       can still claim its natural width before the pickers scroll. */
+    --inline-action-gap: 6px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content) max-content;
+    gap: var(--inline-action-gap);
     height: 40px;
     margin-top: 0;
+  }
+
+  .app[data-mobile] .player[data-mini] .player__group--actions {
+    display: contents;
+  }
+
+  .app[data-mobile] .player[data-mini] .player__fullscreen {
+    justify-self: end;
   }
 
   .app[data-mobile] .player[data-mini] .player__bar .icon-btn {
@@ -4458,27 +4709,13 @@
     min-width: 0;
   }
 
-  .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__mini-actions {
-    flex: 0 1 auto;
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
+  .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bar {
+    --inline-action-gap: clamp(0px, 10vw - 36px, 8px);
   }
 
-  @media (orientation: landscape) and (max-width: 680px) {
-    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__time span {
-      display: none;
-    }
-  }
-
-  /* Two rows inside the picture. Keep the time labels clear of the thumb at both ends. */
-  @media (orientation: portrait) {
-    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__shade {
-      background:
-        linear-gradient(to bottom, rgb(0 0 0 / 0.65), transparent 62px),
-        linear-gradient(to top, rgb(0 0 0 / 0.86), rgb(0 0 0 / 0.52) 48px, transparent 100px);
-    }
-
+  /* In landscape the detail column takes 312px including gutters. Keep
+     both clocks beside the timeline when the video is narrow. */
+  @media (orientation: portrait), (orientation: landscape) and (max-height: 500px) {
     .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bottom {
       padding: 0 8px 2px;
       text-shadow: 0 1px 3px rgb(0 0 0 / 0.65);
@@ -4527,10 +4764,6 @@
       --icon: 24px;
     }
 
-    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__group:last-child {
-      gap: clamp(2px, 1.5vw, 10px);
-    }
-
     .app[data-mobile][data-form-factor='phone'] .player[data-mini]:not([data-idle]):not([data-error]) .player__center {
       bottom: 24px;
     }
@@ -4539,18 +4772,46 @@
   .app[data-mobile] .player[data-mini] .player__bigplay {
     width: 48px;
     height: 48px;
-    background: rgb(var(--ink-rgb) / 0.5);
-    box-shadow: 0 6px 18px rgb(0 0 0 / 0.3), inset 0 0 0 1px rgb(255 255 255 / 0.2);
   }
 
-  @media (max-width: 350px) {
-    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__group:last-child {
-      gap: 0;
+  @media (orientation: landscape) and (max-height: 500px) {
+    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bar {
+      --inline-action-gap: clamp(0px, 10vw - 67.2px, 8px);
+    }
+  }
+
+  @media (max-width: 356px), (orientation: landscape) and (max-height: 500px) and (max-width: 668px) {
+    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bottom {
+      padding-inline: 4px;
     }
 
-    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bar .btn--ghost {
+    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bar .icon-btn {
       min-width: 40px;
-      padding-inline: 4px;
+    }
+
+    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bar :is(.btn--ghost, .player__quality-readout) {
+      min-width: 40px;
+      padding-inline: 1px;
+      font-size: var(--fs-12);
+    }
+  }
+
+  /* Below 320px of video width, keep each set of actions together. */
+  @media (orientation: landscape) and (max-height: 500px) and (max-width: 631px) {
+    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__shade {
+      --controls-shade: 106px;
+    }
+
+    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__bar {
+      grid-template-columns: 1fr auto 1fr;
+      height: auto;
+    }
+
+    .app[data-mobile][data-form-factor='phone'] .player[data-mini] .player__mini-actions {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      justify-self: center;
+      max-width: 100%;
     }
   }
 
@@ -4624,7 +4885,6 @@
 
   .app[data-mobile][data-form-factor='tablet'] .player[data-mini] .player__bar {
     height: 48px;
-    gap: 6px;
   }
 
   .app[data-mobile][data-form-factor='tablet'] .player[data-mini] :is(.player__top, .player__bar) :is(.icon-btn, .btn--ghost) {
@@ -4653,7 +4913,7 @@
   .app[data-mobile][data-form-factor='phone'] .player[data-embedded]:not([data-mini]) .player__shade {
     background:
       linear-gradient(to bottom, rgb(0 0 0 / 0.84) 0%, rgb(0 0 0 / 0.56) 20%, rgb(0 0 0 / 0) 40%),
-      linear-gradient(to top, rgb(0 0 0 / 0.86) 0%, rgb(0 0 0 / 0.52) 20%, rgb(0 0 0 / 0) 42%);
+      linear-gradient(to top, rgb(0 0 0 / 0.86), rgb(0 0 0 / 0.64) calc(84px + var(--sab)), transparent calc(148px + var(--sab)));
   }
 
   .app[data-mobile][data-form-factor='phone'] .player[data-embedded]:not([data-mini]) .player__top {
@@ -4682,7 +4942,7 @@
 
   .app[data-mobile][data-form-factor='phone'] .player[data-embedded]:not([data-mini]) .player__bar {
     gap: 4px;
-    height: 42px;
+    height: 44px;
     margin-top: 0;
   }
 
@@ -4693,7 +4953,7 @@
 
   .app[data-mobile][data-form-factor='phone'] .player[data-embedded]:not([data-mini]) .player__bar .btn--ghost {
     min-width: 44px;
-    height: 42px;
+    height: 44px;
     padding-inline: 9px;
     font-size: var(--fs-13);
   }
@@ -4737,7 +4997,8 @@
       top: 15px;
     }
 
-    .app[data-mobile][data-form-factor='phone'] .player:not([data-mini]) .player__group:first-child {
+    /* The transport row is positioned against .player__bottom, alongside .seek. */
+    .app[data-mobile][data-form-factor='phone'] .player:not([data-mini]) .player__group--transport {
       position: absolute;
       inset: 0 var(--controls-end) auto var(--controls-start);
       height: 44px;
@@ -4750,7 +5011,7 @@
       height: 44px;
     }
 
-    .app[data-mobile][data-form-factor='phone'] .player:not([data-idle]):not([data-choosing-episode]) .player__group:first-child .icon-btn {
+    .app[data-mobile][data-form-factor='phone'] .player:not([data-idle]):not([data-choosing-episode]) .player__group--transport .icon-btn {
       pointer-events: auto;
     }
 
@@ -4765,17 +5026,9 @@
       display: none;
     }
 
-    .app[data-mobile][data-form-factor='phone'] .player:not([data-mini]) .player__group:last-child {
+    .app[data-mobile][data-form-factor='phone'] .player:not([data-mini]) .player__group--actions {
       flex: 1;
       gap: 8px;
-    }
-
-    .app[data-mobile][data-form-factor='phone'] .player:not([data-mini]) .player__danmu-wrap {
-      margin-right: auto;
-    }
-
-    .app[data-mobile][data-form-factor='phone'] .player__episodes {
-      order: 1;
     }
   }
 
@@ -4797,12 +5050,9 @@
     width: auto;
     max-height: none;
     padding: var(--sp-3) max(var(--gutter), var(--sar)) calc(var(--sp-5) + var(--sab)) max(var(--gutter), var(--sal));
-    background: var(--c-surface);
     border: none;
     border-top: 1px solid var(--c-line-2);
     border-radius: var(--r-lg) var(--r-lg) 0 0;
-    box-shadow: none;
-    backdrop-filter: none;
   }
 
   .app[data-mobile][data-form-factor='phone'] .danmu-pop[data-embedded][data-fullscreen] {
@@ -4814,16 +5064,19 @@
     bottom: 0;
     left: auto;
     z-index: var(--z-popover);
-    width: min(360px, 54vw);
+    width: min(360px, 60vw);
     max-height: none;
-    padding: var(--sp-3) max(var(--sp-4), var(--sar)) max(22px, calc(var(--sab) + 14px)) var(--sp-4);
-    background: rgb(var(--ink-rgb) / 0.94);
+    padding: 0 max(var(--sp-4), var(--sar)) max(22px, calc(var(--sab) + 14px)) var(--sp-4);
     border: none;
     border-left: 1px solid var(--c-line-2);
     border-radius: var(--r-lg) 0 0 var(--r-lg);
   }
 
   @media (orientation: landscape) {
+    .app[data-mobile][data-form-factor='phone'] .line-sheet:not([data-compact]) {
+      width: min(360px, 60vw);
+    }
+
     .app[data-mobile][data-form-factor='phone'] .danmu-pop[data-embedded]:not([data-fullscreen]) {
       top: var(--sat);
       left: auto;
@@ -4837,6 +5090,19 @@
     min-height: 40px;
   }
 
+  .app[data-mobile] .danmu-pop__chips {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .app[data-mobile] .danmu-pop__chips .chip {
+    flex: 1 0 40px;
+    justify-content: center;
+    min-width: max-content;
+    padding-inline: 5px;
+    font-variant-numeric: tabular-nums;
+  }
+
   .app[data-mobile] .danmu-pop__input {
     height: 40px;
     font-size: var(--fs-16);
@@ -4848,6 +5114,37 @@
 }
 
 @layer motion {
+  @keyframes mobile-return-out {
+    to { transform: translateX(100%); }
+  }
+
+  @keyframes mobile-return-in {
+    from { transform: translateX(-14%); opacity: 0.76; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root[data-mobile]::view-transition {
+      pointer-events: none;
+    }
+
+    :root[data-mobile]::view-transition-old(root),
+    :root[data-mobile]::view-transition-new(root) {
+      mix-blend-mode: normal;
+      animation: mobile-return-in 265ms cubic-bezier(.22, .68, .24, 1) both;
+    }
+
+    :root[data-mobile]::view-transition-old(root) {
+      z-index: 1;
+      box-shadow: 0 0 32px rgb(0 0 0 / 0.36);
+      animation-name: mobile-return-out;
+    }
+
+    :root[data-mobile] .dialog-shell .dialog[data-ending-style] {
+      translate: 0 18px;
+      scale: 0.97;
+    }
+  }
+
   @keyframes mobile-hero-timer {
     from { opacity: 0; }
     to { opacity: 0; }
@@ -4967,7 +5264,7 @@
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .app[data-mobile][data-platform='android'][data-form-factor='phone'] > .mobile-tab-page:is([data-tab='channel'], [data-tab='settings'])[data-active] {
+    .app[data-mobile][data-platform='android'][data-form-factor='phone'] > .mobile-tab-page:is([data-tab='channel'], [data-tab='settings']):is([data-active], [data-preview]) {
       animation: mobile-tab-arrive var(--dur-2) var(--ease-out);
     }
 
@@ -5069,5 +5366,86 @@
       will-change: auto;
       transform: none !important;
     }
+  }
+
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__bottom {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 2px;
+    padding: 0 max(var(--sp-2), var(--sal)) max(var(--sp-1), var(--sab));
+  }
+
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__bar,
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__group--transport,
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__group--actions,
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__danmu-wrap {
+    display: contents;
+  }
+
+  .app[data-mobile] .player[data-mobile-fullscreen] :is(.player__volume, .player__quality-picker) {
+    display: none;
+  }
+
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__time {
+    display: contents;
+    margin: 0;
+    font-size: var(--fs-12);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__time > time {
+    order: 3;
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__time > span {
+    order: 5;
+    display: flex;
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__time-divider {
+    display: none;
+  }
+
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__bottom > .seek {
+    order: 4;
+    flex: 1 1 48px;
+    min-width: 36px;
+    height: 40px;
+    /* Keep the thumb clear of both clocks at the ends of the track. */
+    margin: 0 6px;
+  }
+
+  .app[data-mobile] .player[data-mobile-fullscreen] .seek__track { top: 18px; }
+  .app[data-mobile] .player[data-mobile-fullscreen] .seek__thumb { top: 13px; }
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__play { order: 1; }
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__next { order: 2; }
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__danmu-btn { order: 6; }
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__danmu-cfg { order: 6; }
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__speed-picker { order: 7; }
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__episodes { order: 8; }
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__line-picker { order: 9; }
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__fullscreen { order: 10; }
+
+  .app[data-mobile] .player[data-mobile-fullscreen] :is(.player__play, .player__next) .icon {
+    --icon: 24px;
+  }
+
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__bottom :is(.icon-btn, .btn--ghost) {
+    flex: none;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    padding-inline: 4px;
+  }
+
+  .app[data-mobile] .player[data-mobile-fullscreen] .player__bottom .btn--ghost {
+    width: auto;
+    min-width: 36px;
+    font-size: var(--fs-12);
   }
 }

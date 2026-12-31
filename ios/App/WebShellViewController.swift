@@ -1,11 +1,14 @@
 import UIKit
 import WebKit
+import MediaPlayer
 
-final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
   private var webView: WKWebView!
   private var proxyServer: LocalProxyServer?
   private var bootErrorLabel: UILabel?
   private var isFullscreen = false
+  private let systemVolumeView = MPVolumeView(frame: .zero)
+  private var initialScreenBrightness: CGFloat = UIScreen.main.brightness
   private let configureWebView: (WKWebViewConfiguration) -> Void
 
   init(configureWebView: @escaping (WKWebViewConfiguration) -> Void = { _ in }) {
@@ -41,7 +44,22 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
   override func viewDidLoad() {
     super.viewDidLoad()
     view.backgroundColor = UIColor(red: 11.0 / 255.0, green: 12.0 / 255.0, blue: 15.0 / 255.0, alpha: 1.0)
+    installSystemVolumeView()
     startServerAndLoadWebView()
+  }
+
+  private func installSystemVolumeView() {
+    systemVolumeView.showsRouteButton = false
+    systemVolumeView.showsVolumeSlider = true
+    systemVolumeView.alpha = 0.01
+    systemVolumeView.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(systemVolumeView)
+    NSLayoutConstraint.activate([
+      systemVolumeView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      systemVolumeView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      systemVolumeView.widthAnchor.constraint(equalToConstant: 1),
+      systemVolumeView.heightAnchor.constraint(equalToConstant: 1),
+    ])
   }
 
   private func startServerAndLoadWebView() {
@@ -94,13 +112,62 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
     if let jsonData = try? JSONSerialization.data(withJSONObject: bootstrapPayload),
        let jsonText = String(data: jsonData, encoding: .utf8)
     {
+      let controlScript = """
+      window.__PANDA_NATIVE__ = \(jsonText);
+      (function() {
+        const native = window.__PANDA_NATIVE__;
+        const token = native.token;
+        let brightness = 1;
+        let volume = 0.5;
+        const clamp = (value) => Math.min(1, Math.max(0, Number(value) || 0));
+        const post = (name, value) => {
+          try { window.webkit.messageHandlers.muflowNative.postMessage({ name, token, value }); } catch (_) {}
+        };
+        window.__muflowSetSystemControlsState = (nextBrightness, nextVolume) => {
+          brightness = clamp(nextBrightness);
+          volume = clamp(nextVolume);
+        };
+        window.MuFlowNative = Object.assign(window.MuFlowNative || {}, {
+          getScreenBrightness(requestToken) {
+            return requestToken === token ? brightness : -1;
+          },
+          adjustScreenBrightness(delta, requestToken) {
+            if (requestToken !== token) return -1;
+            brightness = clamp(brightness + Number(delta || 0));
+            post('screen-brightness', brightness);
+            return brightness;
+          },
+          resetScreenBrightness(requestToken) {
+            if (requestToken !== token) return false;
+            post('screen-brightness-reset', 0);
+            return true;
+          },
+          getSystemVolume(requestToken) {
+            return requestToken === token ? volume : -1;
+          },
+          setSystemVolume(next, requestToken) {
+            if (requestToken !== token) return -1;
+            volume = clamp(next);
+            post('system-volume', volume);
+            return volume;
+          },
+          adjustSystemVolume(delta, requestToken) {
+            if (requestToken !== token) return -1;
+            volume = clamp(volume + Number(delta || 0));
+            post('system-volume', volume);
+            return volume;
+          }
+        });
+      })();
+      """
       let script = WKUserScript(
-        source: "window.__PANDA_NATIVE__ = \(jsonText);",
+        source: controlScript,
         injectionTime: .atDocumentStart,
         forMainFrameOnly: true
       )
       config.userContentController.addUserScript(script)
     }
+    config.userContentController.add(self, name: "muflowNative")
 
     let wv = WKWebView(frame: view.bounds, configuration: config)
     wv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -114,10 +181,52 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
     wv.uiDelegate = self
     view.addSubview(wv)
     self.webView = wv
+    view.bringSubviewToFront(systemVolumeView)
 
     if let url = URL(string: "\(server.origin)/index.html") {
       wv.load(URLRequest(url: url))
     }
+  }
+
+  func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+    guard message.name == "muflowNative",
+          let body = message.body as? [String: Any],
+          let token = body["token"] as? String,
+          token == proxyServer?.sessionSecret,
+          let name = body["name"] as? String
+    else { return }
+
+    switch name {
+    case "screen-brightness":
+      if let value = body["value"] as? NSNumber {
+        UIScreen.main.brightness = min(1.0, max(0.05, CGFloat(truncating: value)))
+      }
+    case "screen-brightness-reset":
+      UIScreen.main.brightness = initialScreenBrightness
+    case "system-volume":
+      if let value = body["value"] as? NSNumber,
+         let slider = systemVolumeView.subviews.compactMap({ $0 as? UISlider }).first
+      {
+        slider.setValue(min(1.0, max(0.0, Float(truncating: value))), animated: false)
+      }
+    default:
+      break
+    }
+  }
+
+  private func syncSystemControlsState() {
+    let volume = systemVolumeView.subviews.compactMap { ($0 as? UISlider)?.value }.first ?? 0.5
+    let script = String(
+      format: Locale.US,
+      "window.__muflowSetSystemControlsState?.(%.4f, %.4f);",
+      UIScreen.main.brightness,
+      volume
+    )
+    evaluateJavascript(script)
+  }
+
+  private func evaluateJavascript(_ script: String) {
+    webView?.evaluateJavaScript(script, completionHandler: nil)
   }
 
   private func handleNativeAction(_ event: NativeActionEvent) {
@@ -199,6 +308,10 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
   }
 
   // MARK: - WKNavigationDelegate
+
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    syncSystemControlsState()
+  }
 
   func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
                completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {

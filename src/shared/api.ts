@@ -50,6 +50,8 @@ export type WindowState = { maximized: boolean; fullscreen: boolean }
 export type StateAction =
   | { type: 'favorite'; id: string }
   | { type: 'favorite:remove'; id: string }
+  | { type: 'favorite:restore'; id: string; index: number }
+  | { type: 'favorite:remove-many' | 'history:remove-many'; ids: string[] }
   | { type: 'history:record'; entry: HistoryEntry }
   | { type: 'history:remove'; id: string }
   | { type: 'history:restore'; entry: HistoryEntry }

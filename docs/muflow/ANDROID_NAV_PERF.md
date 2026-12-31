@@ -1039,3 +1039,200 @@ Run `python .tmp/nav-perf/peak-stage.py 1798522334888 1798522422036 179852251436
 The four Home → Channel cases were 1798522334888 sample 28, 1798522422036 sample 12, and 1798522514368 samples 36 and 48. Settings → Home was 1798522334888 sample 51. In the worst case (sample 12), the earlier issue interval overlapped 120.1 ms of the 123.7 ms sync wait. Examine the first two production intervals when reproducing this tail, even when the reported longest native span is the fourth row.
 
 The final preflight, `color-clean.mjs` and local hash verified B3B0B2513CFA, Home at scroll zero, centered lens, settled scale, active timer, glass enabled at 78%, no dialog, no temporary stylesheet or running probe, zero ADB forwards and no remaining files from the last trace block. No WebView, device setting or account changes.
+
+### Android UI fixes in-place recheck, 2026-12-29
+
+The UI-fix APK `E6D6521D095F` was installed in place with `adb install -r` and verified against the local file. The on-device fixture review covered both appearance states, undo restoration, person-heading spacing, settings and carousel touch targets, route-heading wrapping, recommendation retry, and flat player controls. This review did not collect navigation frame timings and provides no new evidence about the unresolved Home or Channel long frames. The phone returned to Home with zero ADB forwards.
+
+## Episode focus and route return follow-up, 2026-12-29
+
+- Fixed episode-picker focus restoration in `src/renderer/pages.tsx`. The trigger is focused in a layout effect after React removes inert from its parent. Focused mobile E2E passed 17 cases in Chromium and WebKit with one expected WebKit skip. Coverage includes close, Back, Escape, episode selection, reduced motion, restored focus, and stationary player layout.
+- On the authorized Android 15 phone, the episode sheet closed with Back and focus returned to 全部选集 in 3/3 runs. Inline media remained playing and its top edge stayed at 42.2 CSS px while the sheet moved from 263.3 to 895.3 px. The test used in-memory fixtures.
+- Tested a temporary Android-phone route light reveal against the existing View Transition in six interleaved native Back samples, with Liquid Glass enabled and a matched 265 ms animation. On Settings returns, median peak rAF gaps were 198.3 ms with the existing View Transition and 181.6 ms with the light reveal. Median native longest frame spans were 287.5 and 285.7 ms, and median counts over 50 ms were 5 and 6. Form-to-list medians were 66.2 and 82.6 ms. The mixed small-sample results do not establish a gain. The light reveal was removed.
+- The phone remains on the original View Transition behavior. Navigation long frames remain unresolved, and the 265 ms route animation does not imply smooth frame pacing. Do not repeat this light-reveal variant. Seek producer attribution before another app change.
+- Final focus-only APK is `.tmp/return-focus/MuFlow-debug.apk`, version 1.2.16 / 16, SHA-256 `832B4C7C0AA0F4443377A3BF707C74FCA3721807B1D5CEFEA6309A0301D0FB80`. It was installed in place with a matching v2 certificate. First-install time stayed `2026-12-24 11:55:15`. User state and backup hashes are unchanged. Home and metadata caches changed during app startup. The phone returned to Home with Liquid Glass enabled and zero ADB forwards.
+- Local scratch evidence is in ignored `.tmp/return-focus/` and `.tmp/glass-swipe/review/episode.json`. No provider access, real library edits, display changes, WebView update, or publication occurred.
+
+## Android route manager → Settings — root layout during return, 2026-12-29
+
+### Where the slow frame begins
+
+Used the authorized Android 15 phone, WebView 131.0.6778.260, 60 Hz and the installed debug package `832B4C7C0AA0`. The app served its original Web assets for diagnosis. Storage and route data came from memory. Native Back returned from the add form to the list, then from the list to Settings. Each series discarded its warm-up. The screen stayed at 393 × 895 CSS px with Liquid Glass on. Thermal status 3 still disagreed with the cool HAL readings. No system setting changed.
+
+The probe marked the JavaScript Back handler, View Transition start, update callback, ready and finish. It read new MuFlow `gfxinfo framestats` rows by field name through 1,030 ms after the input command returned. A native span runs from IntendedVsync to FrameCompleted. The submission interval runs from IssueDrawCommandsStart to CommandSubmissionCompleted. Each SurfaceFlinger match required a unique main-surface acquire fence equal to GpuCompleted, ordered frame and buffer records, and presentation fences. For a quiet screen the last few fences came through only after further draws. Excluded the pilot with missing fences and triggered those draws after closing the sample in subsequent traces.
+
+- With only user timing and surface tracing (`sf-1798538228343`, six warmed pairs), median peak native spans were 163.8 ms for the list and 351.1 ms for Settings. In all six Settings returns the longest submission was **two frames before** the peak. Its median duration of 231.1 ms overlapped 210.9 ms of the next frame's sync wait. The peak frame was already 214.7 ms late at Vsync. The buffer with the long submission reached GPU completion just 1.0 ms after submission and had a median 352.9 ms gap from the preceding presentation. These intervals overlap. The selected buffer gives a timing reference, without proving the exact displayed pixels.
+- In `sched-1798538329262`, four of five warmed Settings traces had complete clock, buffer, WebView draw and scheduler wake matches. Excluded one Settings and one list trace for missing wakes. The longest Settings submission included a median 324.0 ms in `WebViewFunctor::drawGl`. RenderThread slept for 280.2 ms in intervals ending with a wake from the WebView GPU thread. During those waits the GPU thread spent 208.1 ms on CPU, including 116.1 ms flushing raster commands. Its 56.1 ms asleep largely coincided with shared image creation. This identifies CPU work and synchronization in WebView. It cannot establish GPU hardware saturation. Tracing changes the timings.
+- In `trace-1798538131320` the five Settings callbacks spent a median 31.6 ms in the initial scroll assignment, including style recalculation and layout. The two trigger focus calls together took 3.2 ms. Renderer and decoder raster IDs did not pair exactly. Excluded layer-specific decoder times throughout. Renderer task counts below use only RasterTask layer IDs and LayerTree node labels. No ID shifting or attribution by image dimensions.
+- A separate diagnostic (`edge-1798538450579`) isolated the 32 px shadow on `::view-transition-old(root)` with the same two 265 ms animations. It accounted for 15 renderer tasks on that pseudo-element. Settings still peaked at 355–369 ms in the two shadow-free returns. Excluded one list return for invalid native timing. Kept the shadow. The previously rejected light reveal was never reintroduced.
+
+### Why the lighting restarted
+
+`AppContent` cleaned up `data-mobile` and `data-form-factor` whenever `showBottomNav` changed. On return, `PageScroll` restored scroll and focus before the parent's next layout effect. The browser recalculated styles while both root attributes were absent. Restoring them then started five unnecessary opacity transitions on `.app::before` and the four `.setgroup::before` backgrounds. The glass preference itself never changed.
+
+In `root-1798538559056`, an interleaved diagnostic held just those two root attributes stable on the installed bundle. Both arms used the same instrumentation, entered the manager from Settings and pressed native Back. All four controls lacked the attributes at the scroll setter and started five lighting transitions. All four treatments had the attributes and started zero. Between the update callback and the end of the longest submission, median renderer raster tasks fell from 56 to 36.5. The original outgoing shadow still accounted for 15 tasks in each arm. Separate layers for Settings groups and lighting went away, with their content still painted. Median peak native span fell from 363.8 to 249.7 ms. The callback duration rose from 83.8 to 91.6 ms, so the gain was downstream of the synchronous layout. A six-pair untraced diagnostic (`rootNative-1798538637904`) also reproduced five versus zero lighting starts and 300.1 versus 179.0 ms median peak spans.
+
+`src/renderer/App.tsx` now updates the bottom-nav attribute in its own layout effect. The layout markers change with the device layout. No change to the Liquid Glass CSS, switch, old-frame shadow, dock, incoming tab fade, return animation or episode focus code. The new `mobile Back keeps the phone layout` regression checks the root at focus time and the final dock state. Both Chromium and WebKit observed the missing marker before the fix.
+
+### Compiled Web bundles on the same phone
+
+For the verification passes, the installed MuFlow WebView loaded temporary, in-memory responses for the test page and static JS/CSS. A was a local copy verified against all 277 Web entries in the installed APK. B was the rebuilt production mobile bundle. Each trial reloaded Settings, checked the actual App script filename, tapped the route manager and used native Back. A preliminary hash-only navigation failed that filename guard and produced no measurements. In both arms the dock tint, selected lens, focus, scroll position, glass tier, two 265 ms page animations and 180 ms Settings fade were checked. No script patched the root attributes in these verification passes.
+
+The direct-return block `webquiet-1798538870513` used no WebView trace, Perfetto, rAF loop or View Transition wrapper. The order after warm-up was BAAB ABBA BAAB. Six trials per build gave median longest native spans **351.0 → 279.7 ms** (ranges 229.3–392.9 and 218.8–287.7). Median longest submission fell from 236.3 to 199.9 ms. Frame spans of at least 50 ms occurred in 37/44 and 33/45 rows. These are counts of measured frame spans, separate from Android's official jank metric.
+
+The second block `webSF-1798538967611` repeated the two-step Back path with user timing and SurfaceFlinger, order ABBA BAAB after warm-up. All 16 measured returns had ordered buffer matches. The table shows independent medians in ms, four visits per build on each path. The presentation gap ends at the buffer with the longest submission.
+
+| Return | Peak native span A → B | Longest submission A → B | Presentation gap A → B | Spans ≥50 ms A → B |
+| --- | --- | --- | --- | --- |
+| Add form → list | 153.2 → 135.8 | 135.9 → 122.3 | 239.5 → 189.8 | 21/47 → 21/52 |
+| List → Settings | 353.5 → 266.2 | 261.1 → 197.8 | 407.4 → 333.5 | 22/26 → 23/35 |
+
+Across both blocks all ten A Settings returns started five lighting transitions, and all ten B returns started zero. Focus returned to the manager link every time. The form and list share one full-screen manager and do not change dock visibility. Treat the form results as a variability check. On Settings the median count of long spans in the second block remained 5.5, and the B peak still reached 336.0 ms. The change removes a repeatable render cost. Long frames remain.
+
+For the next investigation, separate the outgoing route capture (median 168.5 ms between View Transition start and the update callback on B) from the remaining post-ready submission. The latter still overlapped 178.9 ms of the next sync wait. Inspect outgoing document raster and WebView capture work before changing motion or materials. Keep the episode trigger focus fix.
+
+Local evidence is under ignored `.tmp/return-trace/`. Run `python .tmp/return-trace/webreport.py webquiet-1798538870513 webSF-1798538967611`, `python .tmp/return-trace/ab.py root-1798538559056 rootNative-1798538637904 edge-1798538450579` and `python .tmp/return-trace/producer.py trace-1798538131320 sf-1798538228343 sched-1798538329262`. Each device pass checked foreground, device, installed APK, WebView, refresh, transport and seven non-cache file hashes. The phone finished on normal Home with glass on, no overlay, no ADB forwards and unchanged user state and backup. No APK installation, release action or system changes.
+
+## Android route return — old frame capture and dock padding, 2026-12-29
+
+The reference B includes the stable phone layout markers above. D also sets the dock style attribute before child layout effects. Each trial loaded a production mobile bundle in the same Android 15 debug WebView, using the in-memory fixture and native Back. We alternated builds after a discarded warm-up. The phone remained on APK `832B4C7C0AA0`, WebView 131.0.6778.260 and 60 Hz. HAL readings were cool despite a reported thermal status of 3. All timings below are independent medians in ms. Frame spans go from intended vsync to frame completion. The submission interval runs from issue of draw commands to submission completion. Its overlap with the following sync wait is counted only once.
+
+### Outgoing page
+
+In `webDraw-1798540114568`, four B returns had four document raster tasks each before the update callback. Of the 160.7 ms from transition start to that callback, the request-to-copy interval was 79.4 ms and the Skia copy itself took 2.9 ms. The WebView draw took 90.2 ms. RenderThread spent 69.1 ms asleep before a wake from the app GPU thread. Raster flushes occupied 53.3 ms of GPU-thread CPU time within those waits. These intervals overlap. Renderer layer IDs identify task counts only. The decoder IDs do not justify assigning individual flushes to elements.
+
+Isolating the app layer left two tasks. Giving the switches separate layers localized the two repaints to their decorative outlines. An experimental build R combined an app opacity hint on the list with two inset borders. The old-page tasks disappeared and capture fell to 79.4 ms, but the post-ready submission rose from 167.6 to 228.2 ms. Missing wakes excluded one post-ready scheduling breakdown per build. The untraced block `webquiet-1798540217149` confirmed a peak increase from 265.2 to 293.6 ms on six returns per build. After visiting the form, `webSF-1798540318019` also showed an increase from 252.6 to 297.4 ms with a presentation gap of 247.7 → 356.6 ms. Removed the experimental CSS and its implementation-specific test. The original switch outlines, focus, shadow and motion remain.
+
+### Settings layout
+
+An interrupted inline SVG probe contained only control samples. In the completed `webDraw-1798540547877` diagnostic, all four list and eleven Settings icon bounds matched between external and local references. Local references removed two dock repaint regions but left a large Settings repaint. Longest submission was 193.3 → 199.7 ms and the presentation gap was 291.8 → 319.3 ms, three visits per arm. Kept the existing sprite.
+
+The previous layout fix kept the phone and form-factor markers present, but the parent's layout effect still applied `data-bottom-nav` after `PageScroll` set the offset and restored focus. Both browser engines observed 32 px bottom padding at focus versus 100 px before leaving Settings. In the phone diagnostic `webDraw-1798540686082`, moving just the dock style earlier removed a 14.7 ms style recalculation between the end of the update callback and `ready`. That interval fell from 17.6 to 2.7 ms. With the normal sprite, the median Settings scroll layer task count through the longest submission fell from 11 to 6. An extra arm combining the timing change with local icons also had 6. The final change in `AppContent` uses `useInsertionEffect` for that root attribute alone. It reads no component refs or geometry. The CSS file in B and D is identical (`index-i3stKQ6E.css`).
+
+### Compiled dock timing check
+
+The reference chunk was `App-DIEfEYEk.js`, the corrected one `App-Cc2tLsnf.js`. Checked both bundles against their integrity manifests. Native timing used no frame polling. The quiet blocks used no View Transition wrapper, WebView trace or Perfetto. SurfaceFlinger blocks matched each app frame to an ordered main-surface buffer via its acquire fence and GPU completion. “Back to present” ends at the buffer containing the longest submission. “Gap” is the interval from the preceding presentation to that buffer. These are timing bounds on what was visible.
+
+| Path and sampling | Visits per build | Peak frame B → D | Longest submission B → D | Back to present B → D | Gap B → D |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| List → Settings, quiet | 6 | 246.7 → 200.7 | 205.9 → 179.4 | — | — |
+| Form → list, surface | 4 | 140.3 → 156.4 | 120.5 → 136.2 | 378.3 → 382.7 | 182.5 → 212.0 |
+| List → Settings after form, surface | 4 | 248.7 → 191.2 | 199.2 → 162.6 | 576.6 → 526.3 | 296.7 → 299.6 |
+| Form → list, quiet after scrolling Settings | 4 | 137.2 → 152.5 | 124.0 → 136.8 | — | — |
+| List → Settings, quiet after scrolling Settings | 4 | 267.5 → 212.4 | 229.1 → 176.9 | — | — |
+| List → Settings, full draw trace | 4 | 268.3 → 217.3 | 214.3 → 186.2 | 626.1 → 551.3 | 385.4 → 313.8 |
+
+The direct quiet block had 33/51 → 32/62 spans of at least 50 ms. Both medians were five long spans per return. Entering the list from Settings was mixed at 130.1 → 144.3 ms in that block and 136.2 → 134.9 ms in the surface block. The form and list both hide the dock, so their Back path never changes this attribute. The slower form-to-list sample and almost unchanged Settings presentation gap in the lighter trace limit any general claim about smoothness.
+
+On all four full D traces the dock attribute was already set at the initial scroll assignment. The post-callback style recalculation fell from 15.5 to 0 ms. From callback through the end of the longest submission, the 993 × 3046 scroll-layer repaint and two smaller dock repaints appeared in all four B and no D samples. Median renderer raster tasks were 37 → 30 overall and 11 → 6 in the scroll layer. The outgoing shadow still accounted for 15 tasks per return. One D sample lacked a scheduler wake for the post-ready draw, so the wake breakdown uses four B and three D draws. One unrelated list entry on B failed the native timestamp guard. All eight Back presentations matched.
+
+In that breakdown the post-ready WebView draw was 211.3 → 171.9 ms and RenderThread sleep followed by a GPU-thread wake was 183.8 → 136.5 ms. Across all eight captures, four document tasks remained per return before the update. D still spent 80.9 ms between request and copy and 4.0 ms copying. The earlier dock style applies after capture, so the 181.3 → 162.3 ms difference in old capture cannot be attributed to this fix. On D the longest submission overlapped 159.6 ms of the next sync wait, with the peak one or two rows later. Do not add the waits or infer a hardware limit.
+
+### Repeated form returns
+
+The scrolled quiet block restored the exact 120 CSS px offset and manager link focus on all eight measured Settings returns. To recheck the slower form → list step, the last quiet block opened the form twice without leaving the same list, verifying an absent dock and attribute before and after each Back. Four list visits per build produced these medians.
+
+| Return | Peak frame B → D | Longest submission B → D |
+| --- | ---: | ---: |
+| First form → list | 153.3 → 145.2 | 139.2 → 129.3 |
+| Second form → list | 101.7 → 129.1 | 90.9 → 89.3 |
+| List → Settings after both | 257.7 → 199.3 | 197.2 → 163.7 |
+
+On the second return, D samples 2 and 3 peaked three rows after the longest submission, with 49.5 and 65.9 ms between intended and actual vsync. D sample 5 peaked one row later with a 101.0 ms sync wait. The difference in frame peaks cannot be explained by the longest submission alone. This control does not establish a cause. The form → list path and residual long frames remain open. A useful next capture would match the first four native rows of both consecutive form returns to surface buffers, even when the first row itself is the longest.
+
+Across all five B/D comparisons the dock marker was present at focus on 22/22 D Settings returns and absent on 22/22 B returns. All kept the phone markers, both 265 ms page animations, 180 ms Settings fade, 78% dock, centered lens, trigger focus and no extra lighting starts. The phone returned to Home with glass on, seven non-cache file hashes unchanged, no overlay and no ADB forwards. No installation, WebView update, display or thermal change.
+
+Reproduce the analysis from the project root using the ignored timing records. The harnesses verify the chunk names and the installed APK before comparisons.
+
+```powershell
+python .tmp/return-trace/both.py webDraw-1798540114568
+python .tmp/return-trace/both.py webDraw-1798541090962
+python .tmp/return-trace/stages.py webDraw-1798540547877 webDraw-1798540686082 webDraw-1798541090962
+python .tmp/return-trace/dock.py webquiet-1798540847045 webSF-1798540954992 webDraw-1798541090962 webPairquiet-1798541189407 webPairquiet-1798541348652
+python .tmp/return-trace/timeline.py webSF-1798540954992 webDraw-1798541090962
+python .tmp/return-trace/form_visits.py webPairquiet-1798541189407 webPairquiet-1798541348652
+```
+
+## Consecutive form returns and Settings repaint, 2026-12-29
+
+### Where the delay appeared
+
+In the previous quiet sample `webPairquiet-1798541348652`, D visits 2 and 3 had their longest submissions in row 1 (84.4 and 94.2 ms). In row 3 the sync waits were 62.6 and 81.5 ms. Row 4 started 49.5 and 65.9 ms late and had the largest frame spans. Visit 5 peaked in row 3 after a 101.0 ms sync wait. There are no presentation fences in this quiet sample.
+
+For a separate check, `repeat-sf.mjs` ran native Back twice from the add form on the same list, then once from the list to Settings. The two builds were the previously measured B and D. `webSF-1798542270145` matched every row of all 24 measured returns by GPU completion to a unique main-surface acquire fence. The match requires ordered dequeue, submission, queue, latch and presentation, consecutive surface frame numbers and changing buffer IDs. It accepts a longest submission in row 1. Neither form return had a dock. All eight Settings returns restored focus and both animations completed.
+
+| Path | Visits per build | Peak native span B to D (ms) | Largest adjacent presentation gap B to D (ms) |
+| --- | ---: | ---: | ---: |
+| First form return | 4 | 137.3 to 146.3 | 223.2 to 224.4 |
+| Second form return | 4 | 107.5 to 98.5 | 154.1 to 145.9 |
+| Settings after both | 4 | 278.3 to 181.6 | 302.8 to 184.4 |
+
+On seven of eight second returns the largest frame span was in row 4, which reached the screen only 16.5 to 33.1 ms after row 3. The largest presentation gap was before row 2 or 3 in all eight. In D visit 1 the first four surface frames 7248 through 7251 were presented at 162.9, 300.4, 316.9 and 333.5 ms from Back. A single frame span can include waits on earlier work. The previous second-visit slowdown did not repeat in this sample. The first-visit native increase remains a caveat. The gap between adjacent measured presentations excludes the time until the first buffer and cannot establish when specific pixels became visible.
+
+### Work after the main submission
+
+On the four D Settings captures in `webDraw-1798541090962`, shared image creation and raster flushes overlapped the longest submission for medians of 54.3 and 86.5 ms respectively. The corresponding values in the last three submissions' combined window were 1.1 and 48.0 ms. Those intervals overlap the native spans. No cost is assigned to a layer using dimensions or unmatched raster IDs. Nine of the remaining renderer tasks on every visit belonged to the document and dock layers. Four or five more belonged to the scroll viewport. The fade layer covers the viewport but excludes the background and dock.
+
+The first diagnostic `webDraw-1798542453968` changed the capture element, a body opacity hint, or both. All three reduced final work but two increased the peak and the scope would extend beyond Settings. The narrower `webDraw-1798542570432` compared D, a Settings-only body capture (H) and a compositing hint on the active Android phone Settings app container (I). The run stopped at the pre-input page guard before visit 8. It retained two D, two H and three I returns. The specific failed predicate was unavailable. Later checks waited for transient notices and kept every foreground, route, glass and overlay guard. No results from the interrupted visit were used.
+
+The two H samples had a median maximum presentation gap of 385.5 ms versus 278.6 ms on D. I removed all nine document and dock tasks at the end in each of three traces, though two I traces had extra viewport tasks during the main draw. On `webquiet-1798542725279`, the median longest submission among the final three rows fell from 75.8 to 35.0 ms and the peak over the whole return was 193.3 to 196.3 ms. Excluded I visit 7 for invalid native timing. Browser checks at 320 and 393 CSS px showed identical pixels for D and I before, during and after Back. Both widths showed a changed shadow with an experimental narrower outgoing box, so it was discarded before device testing.
+
+### Why the restricted app layer was also removed
+
+The first compiled trial (I, `App-CG_WQ-4U.js`) used the hint whenever Android phone Settings was active. After a warm-up the direct block `webquiet-1798542967123` had four visits per build. The median peak among the final three rows was 98.9 to 48.7 ms. In `webSF-1798543040112` after visiting the form, the largest of the last three presentation gaps went from 123.1 to 33.0 ms, yet the buffer with the longest submission was presented at 483.3 to 523.2 ms from Back. On the form return the peak was 138.4 to 131.3 ms and the largest presentation gap 198.2 to 189.7 ms.
+
+In `webDraw-1798543269465` with Settings scrolled 120 px, I eliminated all nine late document and dock tasks on four returns. The scroll viewport still had work and the full peak moved from 237.6 to 242.3 ms. One unrelated I entry failed timestamp validation. In the small ordinary tab check `webTabsquiet-1798543171670` (two warmed circuits each), both the Settings and Home peak medians increased, from 119.7 to 146.3 and 132.3 to 145.0 ms. A planned reverse-order repeat did not launch due to a mistyped local script name. The samples do not establish a general tab regression. The next trial excluded ordinary tab switches.
+
+In J (`App-DoOY4G-t.js`, `index-Dp5MTYlv.css`), `AppContent` marked the document on an Android phone when the last committed route was the manager and the new route was Settings. Leaving the path or phone layout removed the marker. The app received an opacity hint under normal motion with CSS View Transition support. This created a stacking context until departure.
+
+The control D is the saved production bundle with the earlier padding fix. Both mobile bundles use the same installed APK and in-memory fixtures. The timing harness checks the actual loaded App and CSS asset names, source and destination, manager heading, link focus, dock marker, centered lens, glass and completed animations. Results below exclude warm-ups. The final three rows are a consistent way to sample late work without a tracing wrapper. They can include overlapping waits. Gaps are measured between actual consecutive presentations, and the last buffer can follow the animation's finish.
+
+| Warm visits per build | Path | Median peak span D → J (ms) | Median peak over the final three rows (ms) |
+| --- | --- | ---: | ---: |
+| 4 | Direct Back to Settings, no trace | 207.5 → 207.1 | 96.6 → 54.5 |
+| 2 | Form → list, full trace | 175.8 → 168.3 | 73.3 → 65.3 |
+| 2 | List → scrolled Settings, full trace | 260.3 → 239.8 | 126.5 → 62.0 |
+
+In `webquiet-1798543493893`, spans of at least 50 ms increased from 21/40 to 24/37. The interrupted session saved two complete pairs per build in `webDrawPair-1798543565167`. The late document and dock count fell from nine to zero in both J traces. The median largest presentation gap increased from 280.7 to 313.7 ms even though the last three gaps improved (largest gap 123.9 to 66.0 ms). The main submission still had 15 outgoing shadow tasks.
+
+To test the cost of removing the layer, each trial first opened the manager and pressed native Back. The test waited for Settings to settle before tapping Home, which had no cached page yet. In `webTabsquiet-1798543790435`, all eight measured visits completed two four-tab circuits with a centered lens, hidden inert tabs, and the marker gone from the first tap onward. Excluded J visit 3 from first-exit timing due to invalid native timestamps. The median first Home peak rose from 160.6 to 209.8 ms. The later, warmed Home peak fell from 120.5 to 98.7 ms. Channel, Library and Settings on the warmed circuit measured 71.4 → 114.8, 87.8 → 93.3 and 93.6 → 114.3 ms. The marker was absent in both arms on that circuit, so these differences do not isolate the cost of the hint.
+
+A pilot that only tapped Home timed out reloading the wrong route on the next visit. It contained just the warm-up. After explicitly reopening Settings before reload, `webExitquiet-1798544028324` repeated the first exit in the reverse order JDDJ DJJD JDDJ. On six visits per build the first Home peak rose from 149.6 to 197.0 ms and the longest submission from 90.6 to 147.9 ms. Counts of spans at least 50 ms fell from 48/128 to 40/143. The repeated peak increase outweighs the late improvement on Back for this trial.
+
+In `webDraw-1798544193275`, all arms used the same J bundle with a temporary style applied before entry. The control suppressed the app hint. A background-only hint and app isolation were each tested twice. They left five and nine late document or dock tasks respectively, versus nine on the control. Their final three rows peaked at 92.2 and 82.4 ms versus 76.3 ms. Neither justified a product change. Browser tests also exposed activation of J on a forward hash change and after disabling reduced motion following a motion-free return. Removed the route marker, insertion effect and extra app hint. Kept the existing Settings viewport hint and original shadow.
+
+### Keeping the route group description stable at focus
+
+In both browser engines D restored the expected scroll offset, link focus and bottom inset, but the focused link's accessible description was a generic hint. The group count replaced the hint after two asynchronous reads, even after a group had just been turned off. The manager had already rendered the confirmed count.
+
+N (`App-CZcyfNWz.js`) uses the same CSS as D (`index-i3stKQ6E.css`). On a departure to Settings, `RouteSettings` saves just the displayed count in the bounded in-memory page record. An unfinished write or incomplete snapshot supplies no count. `MobileRouteLink` uses the count during the first read and clears it from page memory on mount. A fresh result takes precedence. An error restores the generic hint. No route names or configurations are copied. All tests used the normal app code and fixture data.
+
+The direct block `webCountquiet-1798544505468` used the order DNND NDDN after warm-up. The untraced probe checked the text at the focus event and again after settling. It also tapped Home for the same first-exit check as J. In four returns per build, the description agreed with the manager at focus on 0/4 D and 4/4 N. All eight matched after settlement. The median peak frame span on entry was 116.3 → 108.1 ms, direct Back 157.5 → 152.8 ms, last three Back rows 102.4 → 83.2 ms and first Home exit 188.8 → 176.7 ms. Spans of at least 50 ms during Back were 24/51 → 25/53. This small sample establishes a label fix. It cannot establish smooth animation.
+
+In `webDrawPair-1798544622561` the test started 120 CSS px down Settings, opened the manager, visited Add and used native Back twice. Four visits per build after warm-up yielded all 16 ordered surface matches. All eight Settings returns restored the 120 px offset, manager link focus, dock padding marker and both 265 ms animations with the original 32 px shadow. The label again matched at focus on 0/4 D and 4/4 N. The phone also completed eight tab changes on N, with a centered lens, active destination and hidden inert siblings.
+
+| Traced path | Median peak span D → N (ms) | Median largest adjacent presentation gap D → N (ms) | Median Back to presentation of longest submission D → N (ms) |
+| --- | ---: | ---: | ---: |
+| Add → list | 149.3 → 152.2 | 195.5 → 222.1 | 415.1 → 410.2 |
+| List → Settings | 218.4 → 245.4 | 334.6 → 278.0 | 566.0 → 586.1 |
+
+The Settings native peak increased in this block even though the largest adjacent presentation gap decreased. In N visits 2 and 5 the first submission starting after ready lasted about 13 and 12 ms and preceded the longest submission. The corresponding buffers reached the screen 384 and 284 ms after Back. The longest submissions reached it at 605 and 482 ms. Those intermediate presentations split the gap. An earlier buffer alone does not establish that the incoming page appeared earlier. In visits 2 and 3 an additional viewport repaint covered 993 × 3046 device pixels. N visits 5 and 8 had no such repaint. A large repaint also occurred on D visit 4. These observations do not uniquely identify the cause.
+
+All eight old-page captures had four document raster tasks, with the capture interval at 183.7 → 184.3 ms. After ready, the longest submission measured 176.8 → 178.5 ms and overlapped the next sync wait by 158.8 → 155.9 ms. Exclude D visits 4 and 6 and N visit 8 from the post-ready scheduler breakdown due to missing wake matches. D visit 1 had 15 unresolved layer labels. Do not treat these as zero shadow tasks or as a match by size. The late dock and document work remains. No new layer, motion, opacity or outline change is retained.
+
+`first_draw.py` matched the draw enclosing the Skia copy, the first submission starting after ready, and the longest submission to ordered main-surface presentations. In D visit 6 and N visits 2 and 5 the first post-ready WebView draw ended **before** the first mapped scroll viewport task and first recorded tree activation after the update. The main draw began after both events in every visit. Using just the first post-ready presentation gives 554.4 → 478.5 ms from Back. Using the two presentations enclosing the copy and main draws gives a 350.2 → 344.1 ms interval, including intermediate buffers. Neither interval identifies the pixels on screen. The two extra early frames in N explain why the smaller maximum gap needs a separate check.
+
+In `webPairquiet-1798544888537`, the same scrolled path ran without WebView or system tracing, frame polling or a transition wrapper. Order after warm-up was NDDN DNND. Four visits per build gave median entry peaks of 101.4 → 95.6 ms, Add → list 136.9 → 154.9 ms and list → Settings 199.1 → 196.4 ms. Spans of at least 50 ms on Settings increased from 20/45 to 23/42. The form and list share one manager, and the Settings count is saved only when the manager is left. The slower form result and the conflicting traced peaks rule out a general speedup claim. Across the three final blocks, all 12 N Settings returns had the correct description at focus versus none of the 12 D returns. All 16 scrolled visits across both builds restored 120 CSS px. The comparison supports retaining the count for accessibility.
+
+The user accepted the current behavior as usable and asked to skip further performance optimization. This investigation is closed unless the user explicitly reopens it. Intermittent long frames remain and are documented above. No claim of smooth or dropped-frame-free navigation is made. The installed APK is unchanged at `832B4C7C0AA0`. WebView 131.0.6778.260 and 60 Hz remained unchanged. The phone finished on Home with glass on, all seven non-cache file hashes unchanged, no overlay and no ADB forwards.
+
+Run these local analyses from the project root. The inputs and harnesses are in the ignored scratch directory. Each timing script discards visit zero.
+
+```powershell
+python .tmp/return-trace/final_frames.py webquiet-1798543493893 webDrawPair-1798543565167 webTabsquiet-1798543790435 webExitquiet-1798544028324
+python .tmp/return-trace/exit_result.py webDraw-1798544193275 webCountquiet-1798544505468
+python .tmp/return-trace/final_frames.py webCountquiet-1798544505468 webDrawPair-1798544622561 webPairquiet-1798544888537
+python .tmp/return-trace/count_result.py webCountquiet-1798544505468 webDrawPair-1798544622561 webPairquiet-1798544888537
+python .tmp/return-trace/first_draw.py webDrawPair-1798544622561
+python .tmp/return-trace/both.py webDrawPair-1798544622561
+```

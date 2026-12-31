@@ -1,8 +1,162 @@
-# Android bottom-navigation performance handoff
+# MuFlow mobile handoff
 
-Updated 2026-12-29
+Updated 2026-12-31
 
-## Current handoff, 2026-12-29 — Android outgoing dock color
+## Current handoff, 2026-12-31 — Compact landscape controls and saved line names
+
+The latest 1.2.17 test packages and the 844 px comparison image `control-spacing.png` are in `.tmp/packages/MuFlow-1.2.17-player-compact/`. The Android debug APK uses code 17. The unsigned IPA reuses the verified build 24 native shell from the previous entry with a new WebBundle. No device was accessed, no installation or release signing was performed, and nothing was published.
+
+The mobile line menu now uses the saved search labels in both display modes. The inline speed menu centers all five rates independently of the check mark. Fullscreen puts episodes directly before lines. At 844 px the seek track grew from 356 to 423 px. The intermediate layout measured 396 px.
+
+TypeScript, 130 focused Vitest cases, the mobile build, both bundle syncs, and JDK 21 `:app:assembleDebug` passed. Chromium and WebKit passed 25 focused cases with one expected Android-only skip. Both packages passed the 277-entry Web asset checks. The final section of `docs/muflow/SESSION_STATE.md` has checksums and implementation details.
+
+Next, check the new packages on the target devices after approval for device access and personal iOS signing. Resume with `阅读 HANDOFF.md 继续执行`.
+
+## Current handoff, 2026-12-31 — Left transport buttons matched
+
+The fullscreen play/pause and next-episode controls now use 40 × 40 touch areas and 24 px icons. Their adjacent gap remains 2 px, matching the compact right-side controls. The timeline and route-label changes from the previous entry remain in place.
+
+Typecheck and the focused mobile playback selection passed 9 Chromium/WebKit cases with one expected Android-only legacy skip. Mobile assets were rebuilt and synchronized. JDK 21 `:app:assembleDebug` passed. Packages are in `.tmp/packages/MuFlow-1.2.17-player-left-buttons/`.
+
+Android debug APK SHA-256 is `b3c24f0076f394ccda88b1997d6c5c6645ba971d454f5d5f791c23b75d3ad3be`. Unsigned iOS IPA SHA-256 is `1d39548f04c15a7a8f38de1e9d54118dce4a41683f0aa10243cc4a8a5d152260`. Both passed the 277-entry Web asset checks. Neither package was installed or published.
+
+Next, check the button balance and touch comfort on Android and a personally signed iPad installation. Resume with `阅读 HANDOFF.md 继续执行`.
+
+The Android APK from this entry was installed with `adb install -r` on the previously authorized phone. Package Manager confirmed version 1.2.17 / code 17. The IPA remains unsigned and was not installed.
+
+## Current handoff, 2026-12-31 - Vertical brightness and volume gestures
+
+The latest source adds mobile video gestures in `src/renderer/player-gestures.ts` and `src/renderer/Player.tsx`. Touches beginning in the outer left quarter and moving vertically adjust local video brightness. Touches beginning in the outer right quarter and moving vertically adjust media volume. The center half keeps horizontal seek previews. Direction locking prevents diagonal side movement from becoming a seek, and side movement cancels the long-press speed timer. Pointer and legacy Android touch paths share the implementation.
+
+Brightness is a player-local CSS `filter: brightness()` value from 0.35 to 1.5. It is not persisted and does not call a system brightness API. Volume reuses the existing settings and media element state. Both adjustments show a percentage status pill. This was chosen for Android and iPad compatibility without native shell changes.
+
+`npm.cmd run typecheck` passed. The focused mobile Playwright selection passed 11 Chromium/WebKit cases with one expected WebKit legacy Android skip. `npm.cmd run build:mobile`, both 276-asset shell syncs, Android `:app:assembleDebug`, `verify-apk`, and `verify-ipa` passed. The explicit old JDK path probe failed because `C:\E\dev-tools\jdk21` does not exist. The configured path is `C:\E\dev-tools\jdk-21`, and Gradle completed successfully.
+
+Packages are in `.tmp/packages/MuFlow-1.2.17-vertical-swipe/`.
+
+- Android debug APK `MuFlow-Android-1.2.17-vertical-swipe-debug.apk`, SHA-256 `18583ECFB2C83C5EA02904224DCB1489A2F699C0D596EAB5A42F2AE8D827463B`
+- Unsigned iOS IPA `MuFlow-iOS-1.2.17-vertical-swipe-unsigned.ipa`, SHA-256 `e160eb4a67f66e0af9525cd0b6c4e962ecb30583dc1d2cef39e4ef71328bfe9`
+
+Neither package was installed. The IPA is a local WebBundle repack of the previously verified unsigned native shell and still requires the user's personal signing. Physical Android and iPad rendering remains unverified.
+
+Next, install the APK only after explicit user approval, then review left/right swipes in portrait and landscape. The user will sign and sideload the IPA independently. Resume with `阅读 HANDOFF.md 继续执行`.
+
+## Historical handoff, 2026-12-30 — Player labels centered and APK installed
+
+Latest shared-player refinement is in `src/renderer/Player.tsx`, `src/renderer/styles/mobile.css`, and `e2e/mobile.spec.ts`. The speed, line, and episode labels are centered inside their existing buttons. The buttons themselves keep their current placement and geometry. The episode action is hidden from the phone's inline mini-player, where the episode strip is already available, and shown in fullscreen. Custom source display labels omit URL-shaped line details.
+
+`npm.cmd run typecheck`, `npm.cmd run build:mobile`, and `npm.cmd exec vitest -- run tests/playback-sources.test.ts` passed. The focused mobile Playwright selection passed 5 Chromium/WebKit checks with one expected WebKit legacy Android skip. It asserts centered text styles and the inline/fullscreen episode visibility.
+
+Latest local packages are in `.tmp/packages/MuFlow-1.2.17-player-text-center/`. APK `MuFlow-Android-1.2.17-player-text-center-debug.apk` SHA-256 `b36ece5a5623f0220e918c930ff2d728062ff0ce54cb908dee75a99e458790e0`; APK verification confirmed all 277 Web assets. It was installed with `adb install -r` on the previously authorized Android phone. Package Manager reports `app.muflow.mobile` 1.2.17 / code 17. IPA `MuFlow-iOS-1.2.17-player-text-center-unsigned.ipa` SHA-256 `f787c91cf46347ced6360983495e2571a15eb5ab934033a7d902fbc3313ada55`; IPA verification confirmed 277 Web assets, iOS build 24, iOS 15 minimum, and universal iPhone/iPad family. The IPA reuses the verified unsigned native shell and replaces its WebBundle. This is a local repack, not a fresh Xcode or CI build. The user handles iPad signing and installation. No source push, release signing or publication.
+
+Next, the user can review the installed APK and personally sign/install the IPA. The WebKit browser test cannot verify native iPad button rendering or playback-rate transitions. Resume prompt: `阅读 HANDOFF.md 继续执行`.
+
+## Historical handoff, 2026-12-30 — Player polish APK installed
+
+The latest Android test APK is `.tmp/packages/MuFlow-1.2.17-player-polish/MuFlow-Android-1.2.17-player-polish-debug.apk` (SHA-256 `ab69cb05a21f82c4b7aad3778f745302bb1cbdbea64c9b063b1fd4d1aaac0686`). It keeps version 1.2.17 / code 17 and was installed over the prior build on the authorized Android phone. Package Manager confirms 1.2.17 / code 17. The app was not launched. The matching unsigned IPA is `.tmp/packages/MuFlow-1.2.17-player-polish/MuFlow-iOS-1.2.17-player-polish-unsigned.ipa` (SHA-256 `eaa599c927b5301eb053979070f87cc8133b5a2e736fad1718d351bbf65c5d25`), iOS build 24. It reuses the previously verified 1.2.17 unsigned native shell and replaces its WebBundle with the latest 277 verified entries. This was a local repack, not a new Xcode or GitHub Actions build. No IPA install, source push, release signing or publication.
+
+Shared player changes are in `src/renderer/styles/mobile.css`. Fixed quality text sits on a separate subtle line below title and episode, and stays hidden until decoded video dimensions are available. It no longer falls back to a requested or guessed 1080P/480P label. Hold feedback is lighter, and inline actions stay right-aligned in Danmu, speed, episode, line order. The episode action is shown in fullscreen and omitted from the phone's inline mini-player. The existing frame-aligned playback-rate transition remains. Browser WebKit here exposes no usable video-frame callbacks for the local profile, so iPad hardware rate-switch hitching remains unverified. No source push, release signing or publication.
+
+## Historical handoff, 2026-12-30 — MuFlow 1.2.17 awaits iPad testing
+
+The user paused publication and authorized just the test branch and unsigned IPA workflow. `worlt/MuFlow` branch `codex/mobile-1.2.17-test` is at `97acc2e72aab56c966ad92cfc4c9fbd96676c02a`. GitHub Actions run `52716987408` succeeded. Leave the original working tree on `codex/package-ios-unsigned-20261224` intact. It includes local diagnostics, uncommitted edits and two locally untracked renderer modules already included in the test commit. Do not push that whole working tree. The local upstream tag `v1.2.17` points to `47a45e0` and must stay separate.
+
+Use `.tmp/packages/MuFlow-1.2.17-test/MuFlow-iOS-1.2.17-unsigned.ipa` (24) and `MuFlow-Android-1.2.17-debug.apk` (17) in the same directory. Both checksums match. The packaged Web UI passed 40 WebKit checks and 39 Chromium checks, with five platform-specific skips. No real device test or installation in this phase. See the final section of `docs/muflow/SESSION_STATE.md` for the source changes, validation commands, logs, hashes and limitations.
+
+Next, wait for the user's personal iPad signing and test feedback. Keep Back on both platforms. Preserve the prior decision to skip further Android frame profiling. No merge, tag, release signing or publication without fresh explicit authorization.
+
+## Historical handoff, 2026-12-29 — Back behavior accepted, frame optimization skipped
+
+Read the last sections of `docs/muflow/ANDROID_NAV_PERF.md` and `docs/muflow/SESSION_STATE.md`. Preserve all existing uncommitted work on `codex/package-ios-unsigned-20261224`. No installation or publication is pending. The user has accepted the current Android Back behavior as usable and asked to skip further work on frame pacing. Do not continue the Android return-frame investigation unless the user explicitly reopens it. Preserve the 265 ms slide, original shadow, Liquid Glass and opt-out, 78% dock, tab fade, focus and app data.
+
+- Finished the consecutive form analysis. The highest native span on the second return often occurs later than the largest presentation gap. Removed trial J's whole-app opacity hint from `src/renderer/App.tsx` and `src/renderer/styles/mobile.css`. It reduced late work but increased the median peak on the first subsequent Home visit from 149.6 to 197.0 ms. Do not reinstate that experiment. Kept the device and early dock style fixes.
+- In `src/renderer/RouteSettings.tsx`, `RouteSettings` saves the confirmed count on departure to Settings via `PageMemory.saveRouteGroupCount` in `src/renderer/page-memory.ts`. `MobileRouteLink` in `src/renderer/MobileRouteList.tsx` uses this during the first read only. The generic hint no longer replaces the group count at focus. `e2e/mobile.spec.ts` covers changed counts, fresh results, read failure, layout and motion. Updated both documents above and `tasks/todo.md`.
+- D is the saved reference in `.tmp/return-trace/dock-bundle`. N is `dist-mobile/` with `App-CZcyfNWz.js` and the same `index-i3stKQ6E.css`. Chromium and WebKit both failed the new focus check against D. On the phone all 12 N returns matched the count at focus versus zero D. The untraced scrolled Settings median peak was 199.1 → 196.4 ms. The preceding form peak rose from 136.9 to 154.9 ms. The traced Settings peak rose from 218.4 to 245.4 ms. This fixes the description. The frame-pacing effort is closed as skipped at the user's request. The behavior is accepted as usable, with intermittent long frames still present.
+- Passed `npm.cmd run build:mobile`, `node scripts/mobile-bundle.mjs verify`, `npm.cmd run typecheck`, 10 unit tests and 82 focused mobile Playwright cases with two WebKit skips. See `.tmp/return-trace/verify-count.ps1` for selections. `.tmp/return-trace/count-image.ps1` compared 14 identical Chromium captures. A Home-only pilot failed to navigate back to Settings on reload and was discarded. The corrected script opens Settings first. Earlier shell warning handling and a scratch helper encoding error were fixed before the successful reruns. The three manifests for D, J and N each verified 276 assets.
+
+Further profiling and frame optimization are skipped per the user's request. Leave the source, local bundle and installed APK as-is. Resume this investigation only if the user asks to reopen it.
+
+## Historical handoff, 2026-12-29 — Dock padding is in place before Settings focus
+
+Continue from the last sections of `docs/muflow/ANDROID_NAV_PERF.md` and `docs/muflow/SESSION_STATE.md`. Preserve all unrelated work on `codex/package-ios-unsigned-20261224`, including the separate device markers, episode focus, Liquid Glass and opt-out, 78% dock, fade, 265 ms View Transition and original shadow. The old light reveal, altered switch borders with an app layer and inline icon sprite are rejected. No installation or publication is pending.
+
+In `src/renderer/App.tsx`, `AppContent` now sets the dock style attribute with `useInsertionEffect` before `PageScroll` reads layout. The regression in `e2e/mobile.spec.ts` measures padding, marker state and saved offset when the manage link receives focus. The interrupted switch experiment and its test have been removed. The final mobile stylesheet matches the pre-experiment reference. The new code is in source and `dist-mobile/`. The authorized phone still has debug 1.2.16 / 16 `832B4C7C0AA0`, which includes episode focus but neither of the two recent layout changes. The WebView samples used in-memory fixtures only.
+
+The compiled B → D comparison lowered median peak frame spans on direct Settings returns from 246.7 to 200.7 ms. The old capture still has four document tasks. In a separate two-step return the Settings peak fell from 248.7 to 191.2 ms, but the gap to the preceding presentation was essentially unchanged and the form → list peak increased. Long frames remain. Typecheck, mobile build, bundle verification, four Liquid Glass unit checks and git diff --check passed. The final browser selection passed 80 tests with two platform skips. The session record includes commands and exclusions. The phone finished on Home with glass enabled, no ADB forwards and seven non-cache hashes unchanged.
+
+1. Run `python .tmp/return-trace/stages.py webDraw-1798541090962` and `python .tmp/return-trace/both.py webDraw-1798541090962`. Treat D as the new baseline. Sample 1 lacks a scheduler wake for post-ready attribution. The scheduling and native frame durations overlap.
+2. Run `python .tmp/return-trace/form_visits.py webPairquiet-1798541189407 webPairquiet-1798541348652`. In the second form return the median peak rose 101.7 to 129.1 ms while the longest submission was 90.9 vs 89.3 ms. Check samples 2, 3 and 5. The second return can peak three rows later. For the Settings path, compare captures 1, 4, 6 and 7 on D. Check shared-image allocation and raster flush timing during the first post-ready WebView draw and the final repaint after the transition. Compare each buffer with the preceding two rows and its actual presentation. Never assign decoder time by tile size or unmatched ID. Keep any new experiment separate until both return paths and entry are verified.
+3. For further authorized device work, inspect `.tmp/return-trace/pre.ps1`, `validated.mjs`, `scrolled.mjs` and `twice.mjs` before sampling. The guards check the specific phone, build, transport, refresh, WebView, and seven stored files. Recheck the bundle names before reuse. No detailed invalidation tracing (prior WebView crash), device setting changes, private data, replacement APK, signing or publication.
+
+## Historical handoff, 2026-12-29 — Settings return layout fixed locally, long frames remain
+
+Read the last section of `docs/muflow/ANDROID_NAV_PERF.md` and `docs/muflow/SESSION_STATE.md` before continuing. Preserve the uncommitted work on `codex/package-ios-unsigned-20261224`, including episode focus, Liquid Glass and its opt-out, the 78% dock, tab animation, route View Transition and original shadow. The light-reveal comparison was already rejected. No installation or publication is pending.
+
+This pass split the `data-bottom-nav` layout effect from the device markers in `src/renderer/App.tsx` (`AppContent`). The old cleanup removed `data-mobile` and `data-form-factor` while `PageScroll` measured and restored focus. Restoring them restarted opacity transitions on the app background and four Settings groups. Added the `mobile Back keeps the phone layout` regression in `e2e/mobile.spec.ts`. Other product changes in the working tree predate this pass.
+
+The phone still runs 1.2.16 / 16 debug `832B4C7C0AA0`, including the episode fix. Only `dist-mobile/` and local test files were rebuilt. The new layout fix was sampled in memory in that WebView. Never assume the installed APK contains this new change. This session's authorization was for sampling on the same phone with fixture data, without installation or changes to user data or device settings.
+
+Both compiled-bundle comparisons improved median peak frame spans when returning to Settings (351.0 → 279.7 ms and 353.5 → 266.2 ms). The new build still reached 336.0 ms. The diagnostic shadow removal was discarded. The missing-fence pilot and mismatched raster IDs cannot support per-layer timing. Typecheck and mobile build passed. Chromium/WebKit gave 57 passes and three platform skips, then 18 passes in the supplemental selection. See the session record for commands. Phone left on Home with glass enabled, seven non-cache hashes unchanged and no ADB forwards.
+
+1. From the project root run `python .tmp/return-trace/webreport.py webquiet-1798538870513 webSF-1798538967611` and `python .tmp/return-trace/producer.py sf-1798538228343 sched-1798538329262`. Review `collect.mjs`, `producer.py` and `pre.ps1` under the same ignored folder. The last file checks the previous installed hash and transport. Check the current device and authorization before any new device test. The harness expects specific App chunk names.
+2. Look at the remaining delay **before** the View Transition update callback, then the long WebView draw after ready. Match each native frame to the main surface and inspect the two rows before the peak. Keep unmatched decoder IDs out of per-layer CPU totals. Avoid detailed invalidation tracing, which previously crashed this WebView. No WebView, display or thermal changes.
+3. Keep diagnostics separate from production edits. Require repeated native and presentation checks, stable focus and unaltered glass and animation. Do not remove the shadow or change the return motion on the strength of a single diagnostic.
+
+## Historical handoff, 2026-12-29 — Episode focus restored, route pacing remains open
+
+The Android phone now runs .tmp/return-focus/MuFlow-debug.apk, MuFlow 1.2.16 / 16, SHA-256 832B4C7C0AA0F4443377A3BF707C74FCA3721807B1D5CEFEA6309A0301D0FB80. Installed with adb install -r over the prior authorized build. The signing certificate matches, and firstInstallTime remains 2026-12-24 11:55:15. The phone finished on Home with Liquid Glass on and no ADB forwards. User state and its backup are unchanged. Home and metadata caches updated during normal startup. No provider or user library changes were made.
+
+src/renderer/pages.tsx now restores episode-trigger focus in a layout effect after React removes inert from the playback body. Focus, close button, Back, Escape, selected-episode changes, and reduced motion have browser regressions. The installed Android fixture review confirmed focus on 全部选集 in 3/3 Back closes while inline playback continued and the video remained stationary. Evidence is .tmp/glass-swipe/review/episode.json.
+
+The proposed Android-phone route light reveal was removed after interleaved on-device A/B showed no consistent improvement over the existing View Transition. On Settings return, median peak rAF intervals were 198.3 ms for the current View Transition and 181.6 ms for the light reveal. Native frame maxima and over-50 ms counts were neutral or worse for the treatment. Route return stutter remains unresolved. Preserve the existing animation and Liquid Glass, and avoid claiming that navigation is smooth. A/B timing evidence is local at .tmp/return-focus/phone-ab.json.
+
+Checks passed with npm.cmd run typecheck, npm.cmd run build:mobile, focused mobile Chromium/WebKit E2E (17 passed, one expected WebKit skip), Android asset sync (276 files), JDK 21 :app:assembleDebug, v2 certificate verification, focused native Android fixture review, and git diff --check. The existing large-chunk warning and Git line-ending notices remain. No release signing or publication occurred.
+
+Next, pursue a new route-return trace that attributes a specific app operation before changing the animation. Keep phone data and Liquid Glass unchanged. No further device session is pending.
+
+Resume prompt: Read HANDOFF.md and docs/muflow/SESSION_STATE.md. Continue MuFlow's Android route-return frame investigation without repeating the rejected light-reveal A/B. Keep the verified episode focus restoration, existing Liquid Glass, user data, and current uncommitted changes intact.
+
+## Historical handoff, 2026-12-29 — Android in-place update and motion review
+
+Installed the local MuFlow Android debug APK `.tmp/glass-swipe/MuFlow-debug.apk` (1.2.16 / 16, SHA-256 prefix `2B3E29CE26C4`) over `E6D6521D095F` on the authorized phone. Verified all nine app storage files before launch and all seven non-cache files after testing. The phone returned to normal Home with Liquid Glass enabled and no ADB forwards. No installation remains pending. No product code was changed in this review.
+
+The focus finding and route-frame evidence in this historical review are resolved or superseded by the current handoff above. See the new session-state entry for the verified focus fix and the remaining frame-pacing limitation.
+
+## Historical handoff, 2026-12-29 — Search, Liquid Glass and mobile transitions
+
+The new local debug APK is `.tmp/glass-swipe/MuFlow-debug.apk` (1.2.16 / 16, SHA-256 prefix `2B3E29CE26C4`). Its v2 signature and matching debug certificate were checked. This pass did not access a device. The last verified installed package was `E6D6521D095F`. Preserve the existing uncommitted changes. The latest request restores icon-only search modes and adds glass to search actions, About sheets and route creation. Keep controls over the video plain. Home, category and library swipes now preview the real adjacent page. Back reveals the prior page, and the episode picker slides down.
+
+See the last section of `docs/muflow/SESSION_STATE.md` for files, checks, limitations and the optional next step. The packaged UI passed 99 focused browser cases with three platform skips. The preview MP4 and overview PNG are in `.tmp/glass-swipe/`. If separately authorized for a phone update, recheck device identity, installed APK and certificate first. Preserve user data. Older install scripts reference previous builds.
+
+## Historical handoff, 2026-12-29 — Android UI review fixes
+
+The local Android debug build is `.tmp/phone-fixes/MuFlow-debug.apk` (1.2.16 / 16, SHA-256 prefix `E6D6521D095F`). It fixes the stale undo notice, person heading, touch targets, long route heading and recommendation error. Its signing certificate matches the previously tested build `825E940101D5`. The comparison in `.tmp/phone-fixes/MuFlow-Android-UI.png` uses Chromium and fixture data. See the final section of `docs/muflow/SESSION_STATE.md` for the checks.
+
+The package was installed in place on the authorized Android phone with `adb install -r`, retaining the original first-install time and app data. The installed APK hash matches the local build. The on-device fixture recheck passed in both Liquid Glass states for undo recovery, person heading spacing, settings touch targets, carousel targets, route heading wrapping, recommendation retry, and plain player surfaces. Evidence is `.tmp/phone-fixes/device-review.json`. Preserve existing work and the plain player styling. A live-provider test was not performed.
+
+## Historical handoff, 2026-12-29 — Android phone appearance review
+
+Installed the requested `.tmp/library-swipe/MuFlow-debug.apk` (1.2.16 / 16, SHA-256 prefix `825E940101D5`) in place on the authorized phone and verified the installed hash. The phone is back on Home with Liquid Glass enabled as before. No installation or publication is pending. Local comparison report at `.tmp/phone-ui-review/MuFlow-Android-Review.html`. See the latest section of `docs/muflow/SESSION_STATE.md` for findings and limitations. No product code edits in this review.
+
+If fixes are requested, prioritize the stale removal toast after undo, the spacing between the avatar and name on the person page, and the small settings and undo targets. Preserve the plain playback controls and the existing worktree. Use fixture records for mutation tests. Earlier device preflights reference older hashes.
+
+## Historical handoff, 2026-12-29 — Search labels, page swipes and library editing
+
+The local Android debug 1.2.16 / 16 package is `.tmp/library-swipe/MuFlow-debug.apk` (SHA-256 prefix `825E940101D5`). Its certificate matches the previous debug package `78CEEE1CBE73`. No device was accessed or updated in this pass. See the last entry of `docs/muflow/SESSION_STATE.md` for changes and checks. Preserve the working tree. For a separately authorized Android check, verify the installed version and signature first, keep app data and use fixtures for deletion tests.
+
+## Historical handoff, 2026-12-29 — Search, episode alignment and route actions
+
+Completed and verified on the authorized Android phone. MuFlow debug 1.2.16 / 16 (`78CEEE1CBE73`) replaced `64025CB0A347` in place. No install is pending. See the last section of `docs/muflow/SESSION_STATE.md` and the local phone captures at `.tmp/route-finish/MuFlow-Android.png`. Keep the existing working tree and the plain controls over video. For any separately authorized phone test, check the installed build first with `.tmp/route-finish/post.ps1` from the project root. Older checks target earlier packages.
+
+## Historical handoff, 2026-12-29 — Detail controls and notifications
+
+The earlier Android debug APK `.tmp/detail-glass/MuFlow-detail-debug.apk` (`64025CB0A347`) was present on the phone before the latest update. Its detail and notification changes are included in the current build. The previous verified device build `68DBCF3C3444` is preserved locally at `.tmp/detail-glass/previous.apk`.
+
+## Historical handoff, 2026-12-29 — Plain mobile video controls
+
+Completed and installed in place. The current Android debug build is 1.2.16 / 16, SHA-256 prefix `68DBCF3C3444`. Keep Liquid Glass outside the video. See the final section of `docs/muflow/SESSION_STATE.md` for implementation, test results and the local screenshot overview. Preserve the current working tree. No further installation is pending. Before any separately authorized phone test, verify the device and installed build using `.tmp/player-visual/installed-pre.ps1` from the project root. The older preflights and one-time installation scripts below are historical.
+
+## Historical handoff, 2026-12-29 — Android outgoing dock color
 
 **Completed for this pass by user acceptance.** The user considers the outgoing dock color and press-release alignment a worthwhile completed optimization. Overall frame pacing still has occasional long frames. If work resumes, the next goal is continued optional profiling on the same authorized Android phone. Keep Home, Channel, Library and Settings functional, preserve the 78% glass dock and opt-out, press and lens, fades, scrolling, focus, filter swipes, inert hidden pages, pagination, reduced motion and carousel. The current fix synchronizes the outgoing color and the release. Long frames remain. This is a follow-up within an existing phase. Read AGENTS.md, docs/muflow/DEVELOPMENT_PLAYBOOK.md, the latest docs/muflow/SESSION_STATE.md and the final sections of docs/muflow/ANDROID_NAV_PERF.md including “Control for the measurement stylesheet”. Check the existing dirty tree on codex/package-ios-unsigned-20261224. Do not discard earlier uncommitted work. All older preflight and install instructions below are historical.
 

@@ -94,19 +94,33 @@ export function PosterBox({ item, className, fallback = true }: { item: MediaIte
   return <div className={`poster ${className}`}><MediaImage src={item.poster} eager fallback={fallback ? <span className="card__fallback">{item.title}</span> : null} /></div>
 }
 
-export const MediaCard = memo(function MediaCard({ item, wide = false }: { item: MediaItem; wide?: boolean }) {
+type CardSelection = { checked: boolean; toggle: () => void }
+
+function CardLink({ href, title, selection, children }: { href: string; title: string; selection?: CardSelection; children: ReactNode }) {
+  if (!selection) return <a className="card__link" href={href}>{children}</a>
+  return <button type="button" className="card__link" aria-label={title} aria-pressed={selection.checked} onClick={selection.toggle}>
+    {children}
+    <span className="card__check" aria-hidden="true">{selection.checked && <Icon name="check" size="sm" />}</span>
+  </button>
+}
+
+export const MediaCard = memo(function MediaCard({ item, wide = false, selection, onRemove }: {
+  item: MediaItem; wide?: boolean; selection?: CardSelection; onRemove?: (id: string) => void
+}) {
   const status = statusText(item)
   const score = scoreText(item)
   const sub = item.routeName ?? (!item.tagline && isMobilePlatform(window.panda?.app.platform) ? item.genres.join(' ') : cardSub(item))
   return <div className={`card${wide ? ' card--wide' : ''}`} data-id={item.id}>
-    <a className="card__link" href={`#/detail/${item.id}`}>
+    <CardLink href={`#/detail/${item.id}`} title={item.title} selection={selection}>
       <div className="card__media" data-status={dataAttr(status)}>
         <MediaImage src={wide ? wideImage(item) : item.poster} className="card__img" fallback={<span className="card__fallback">{item.title}</span>} />
         {item.tag && <span className="tag">{item.tag}</span>}{status && <span className="card__status">{status}</span>}{score && <span className="card__score">{score}</span>}
       </div>
       <div className="card__title" title={item.title}>{item.title}</div>{sub && <div className="card__sub" title={sub}>{sub}</div>}
-    </a>
-    <div className="card__over"><a className="card__play" href={`#/play/${item.id}`} aria-label={`${t.action.play} ${item.title}`} tabIndex={-1}><Icon name="play" /></a></div>
+    </CardLink>
+    {!selection && <div className="card__over">{onRemove
+      ? <button type="button" className="card__remove" aria-label={`${extra.removeFavorite} ${item.title}`} onClick={() => onRemove(item.id)}><Icon name="close" size="sm" /></button>
+      : <a className="card__play" href={`#/play/${item.id}`} aria-label={`${t.action.play} ${item.title}`} tabIndex={-1}><Icon name="play" /></a>}</div>}
   </div>
 })
 
@@ -127,17 +141,20 @@ export function HistoryRemoveButton({ history, label, compact = false }: { histo
   return compact ? <Tip label={t.action.remove}>{button}</Tip> : button
 }
 
-export function ContinueCard({ item, history, showOverlay = true }: { item: MediaItem; history: HistoryEntry; showOverlay?: boolean }) {
+export function ContinueCard({ item, history, showOverlay = true, selection }: { item: MediaItem; history: HistoryEntry; showOverlay?: boolean; selection?: CardSelection }) {
   const progress = progressText(item, history)
   const mobile = isMobilePlatform(window.panda?.app.platform)
   return <div className="card card--wide" data-id={item.id}>
-    <a className="card__link" href={mobile ? `#/detail/${item.id}` : `#/play/${item.id}`}>
+    <CardLink href={mobile ? `#/detail/${item.id}` : `#/play/${item.id}`} title={item.title} selection={selection}>
       <div className="card__media"><MediaImage src={wideImage(item)} className="card__img" fallback={<span className="card__fallback">{item.title}</span>} />
         {history.duration > 0 && <span className="card__progress"><i style={{ '--p': `${progressPercent(history)}%` } as CSSProperties} /></span>}
       </div>
       <div className="card__title" title={item.title}>{item.title}</div>{progress && <div className="card__sub">{mobile ? progress.replace(' · ', ' ') : progress}</div>}
-    </a>
-    {showOverlay && <div className="card__over"><span className="card__play card__play--center" aria-hidden="true"><Icon name="play" /></span><HistoryRemoveButton history={history} compact label={`${t.action.remove} ${item.title}`} /></div>}
+    </CardLink>
+    {showOverlay && !selection && <div className="card__over">
+      {!mobile && <span className="card__play card__play--center" aria-hidden="true"><Icon name="play" /></span>}
+      <HistoryRemoveButton history={history} compact label={`${t.action.remove} ${item.title}`} />
+    </div>}
   </div>
 }
 
@@ -233,8 +250,8 @@ export function Tabs({ items, value, onChange, variant = '' }: { items: readonly
   </div>
 }
 
-export function SelectMenu<T extends string | number>({ items, value, onChange, children, className = 'select', label, side = 'bottom', align = 'end', disabled, portalContainer }: {
-  items: { value: T; label: string }[]; value: T; onChange: (value: T) => void; children: ReactNode; className?: string; label?: string; side?: 'top' | 'bottom'; align?: 'start' | 'center' | 'end'; disabled?: boolean; portalContainer?: HTMLElement | null
+export function SelectMenu<T extends string | number>({ items, value, onChange, children, className = 'select', popupClassName, label, side = 'bottom', align = 'end', disabled, portalContainer }: {
+  items: { value: T; label: string }[]; value: T; onChange: (value: T) => void; children: ReactNode; className?: string; popupClassName?: string; label?: string; side?: 'top' | 'bottom'; align?: 'start' | 'center' | 'end'; disabled?: boolean; portalContainer?: HTMLElement | null
 }) {
   const [open, setOpen] = useState(false)
   useBackHandler(open, () => setOpen(false))
@@ -255,7 +272,7 @@ export function SelectMenu<T extends string | number>({ items, value, onChange, 
   return <Menu.Root open={open} onOpenChange={setOpen}>
     <Menu.Trigger className={className} aria-label={label} disabled={disabled}>{children}</Menu.Trigger>
     <Menu.Portal container={portalContainer ?? undefined}><Menu.Positioner className="layer-popover" side={side} align={align} sideOffset={POPUP_OFFSET_PX} collisionPadding={POPUP_OFFSET_PX}>
-      <Menu.Popup className="menu">
+      <Menu.Popup className={popupClassName ? `menu ${popupClassName}` : 'menu'}>
         <Menu.RadioGroup value={value} onValueChange={next => onChange(next as T)}>
           {side === 'top' && label && <Menu.GroupLabel className="menu__label">{label}</Menu.GroupLabel>}
           {items.map(item => <Menu.RadioItem closeOnClick className="menu__item" value={item.value} key={item.value}><span>{item.label}</span><Menu.RadioItemIndicator className="menu__check"><Icon name="check" size="sm" /></Menu.RadioItemIndicator></Menu.RadioItem>)}

@@ -6,12 +6,14 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.graphics.Rect
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
@@ -38,6 +40,7 @@ import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
     private lateinit var rootLayout: FrameLayout
@@ -57,6 +60,7 @@ class MainActivity : Activity() {
     private var exitToast: Toast? = null
     private var cloudLoginDialog: CloudDriveLoginDialog? = null
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
+    private var systemVolumePosition: Double? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -397,6 +401,93 @@ class MainActivity : Activity() {
                 }
             }
             return true
+        }
+
+        @JavascriptInterface
+        fun getScreenBrightness(token: String): Double {
+            if (!validNativeCall(token)) return -1.0
+            return runOnUiThreadSync(-1.0) {
+                val current = window.attributes.screenBrightness
+                if (current in 0f..1f) current.toDouble() else systemScreenBrightness()
+            }
+        }
+
+        @JavascriptInterface
+        fun adjustScreenBrightness(delta: Double, token: String): Double {
+            if (!validNativeCall(token) || !delta.isFinite()) return -1.0
+            return runOnUiThreadSync(-1.0) {
+                val current = window.attributes.screenBrightness.let {
+                    if (it in 0f..1f) it.toDouble() else systemScreenBrightness()
+                }
+                val next = (current + delta).coerceIn(0.05, 1.0)
+                window.attributes = window.attributes.apply { screenBrightness = next.toFloat() }
+                next
+            }
+        }
+
+        @JavascriptInterface
+        fun resetScreenBrightness(token: String): Boolean {
+            if (!validNativeCall(token)) return false
+            return runOnUiThreadSync(false) {
+                window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+                true
+            }
+        }
+
+        @JavascriptInterface
+        fun getSystemVolume(token: String): Double {
+            if (!validNativeCall(token)) return -1.0
+            val audio = getSystemService(AudioManager::class.java) ?: return -1.0
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (max <= 0) return 0.0
+            return audio.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble() / max
+        }
+
+        @JavascriptInterface
+        fun setSystemVolume(value: Double, token: String): Double {
+            if (!validNativeCall(token) || !value.isFinite()) return -1.0
+            val audio = getSystemService(AudioManager::class.java) ?: return -1.0
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (max <= 0) return 0.0
+            val next = (value.coerceIn(0.0, 1.0) * max).roundToInt().coerceIn(0, max)
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
+            systemVolumePosition = next.toDouble()
+            return next.toDouble() / max
+        }
+
+        @JavascriptInterface
+        fun adjustSystemVolume(delta: Double, token: String): Double {
+            if (!validNativeCall(token) || !delta.isFinite()) return -1.0
+            val audio = getSystemService(AudioManager::class.java) ?: return -1.0
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (max <= 0) return 0.0
+            val actual = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toDouble()
+            val position = systemVolumePosition
+            val base = if (position == null || kotlin.math.abs(position - actual) > 1.0) actual else position
+            val nextPosition = (base + delta * max).coerceIn(0.0, max.toDouble())
+            val next = nextPosition.roundToInt().coerceIn(0, max)
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
+            systemVolumePosition = nextPosition
+            return next.toDouble() / max
+        }
+
+        private fun validNativeCall(token: String): Boolean = token == sessionKey && !isFinishing && !isDestroyed
+
+        private fun systemScreenBrightness(): Double = try {
+            Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128).toDouble() / 255.0
+        } catch (_: Exception) {
+            0.5
+        }
+
+        private fun <T> runOnUiThreadSync(default: T, action: () -> T): T {
+            if (Looper.myLooper() == Looper.getMainLooper()) return action()
+            val result = AtomicReference(default)
+            val latch = CountDownLatch(1)
+            runOnUiThread {
+                try { result.set(action()) } finally { latch.countDown() }
+            }
+            latch.await(1, TimeUnit.SECONDS)
+            return result.get()
         }
     }
 

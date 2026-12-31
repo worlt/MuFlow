@@ -424,25 +424,6 @@
     box-shadow: inset 0 0 0 1px rgb(231 240 250 / 0.12);
   }
 
-  :root[data-mobile][data-liquid-glass] .app[data-mobile] .card__play--center {
-    background: var(--lg-orb-solid);
-    box-shadow: var(--lg-rim-orb), var(--lg-shadow-orb);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-
-  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .card__play--center {
-    background: var(--lg-sheen-orb), var(--lg-orb);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.32),
-      inset 0 0 0 1px rgb(255 255 255 / 0.16),
-      var(--lg-shadow-orb);
-  }
-
-  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .card__play--center .icon {
-    filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.75));
-  }
-
   :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .card__remove .icon {
     color: white;
     background: var(--lg-sheen-orb), var(--lg-orb);
@@ -513,9 +494,10 @@
   /* Secondary buttons use the same painted crystal as the other controls.
      Primary actions stay solid so the next step remains obvious. Keep the
      image-specific glass button on its own treatment because it sits over
-     poster and video content. */
+     poster content. Player controls and their portaled sheets stay plain. */
   :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile]
-    :is(.btn:not(.btn--primary):not(.btn--danger):not(.btn--glass):not(:disabled):not([data-disabled]), .icon-btn:not(.icon-btn--media):not(:disabled):not([data-disabled])) {
+    :is(.btn:not(.btn--primary):not(.btn--danger):not(.btn--glass):not(:disabled):not([data-disabled]),
+        .icon-btn:not(.icon-btn--media):not(:disabled):not([data-disabled])):not(:where(.player *, .danmu-pop *, .line-sheet *, .cast-dialog *)) {
     color: var(--c-text);
     background: var(--lg-inset-light), rgb(195 222 250 / 0.1);
     background-clip: padding-box;
@@ -525,7 +507,8 @@
   }
 
   :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile]
-    :is(.btn:not(.btn--primary):not(.btn--danger):not(.btn--glass):not(:disabled):not([data-disabled]), .icon-btn:not(.icon-btn--media):not(:disabled):not([data-disabled]))
+    :is(.btn:not(.btn--primary):not(.btn--danger):not(.btn--glass):not(:disabled):not([data-disabled]),
+        .icon-btn:not(.icon-btn--media):not(:disabled):not([data-disabled])):not(:where(.player *, .danmu-pop *, .line-sheet *, .cast-dialog *))
     :is([aria-expanded='true'], [aria-pressed='true'], [aria-current='page'], [data-active], [data-checked], [aria-checked='true']) {
     color: #c1ffe1;
     background: var(--lg-lens-bg), rgb(var(--bamboo-rgb) / 0.19);
@@ -534,13 +517,15 @@
 
   @media (hover: hover) {
     :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile]
-      :is(.btn:not(.btn--primary):not(.btn--danger):not(.btn--glass):not(:disabled):not([data-disabled]), .icon-btn:not(.icon-btn--media):not(:disabled):not([data-disabled])):hover {
+      :is(.btn:not(.btn--primary):not(.btn--danger):not(.btn--glass):not(:disabled):not([data-disabled]),
+        .icon-btn:not(.icon-btn--media):not(:disabled):not([data-disabled])):not(:where(.player *, .danmu-pop *, .line-sheet *, .cast-dialog *)):hover {
       background: var(--lg-control), rgb(216 239 255 / 0.14);
     }
   }
 
   :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile]
-    :is(.btn:not(.btn--primary):not(.btn--danger):not(.btn--glass):not(:disabled):not([data-disabled]), .icon-btn:not(.icon-btn--media):not(:disabled):not([data-disabled])):active {
+    :is(.btn:not(.btn--primary):not(.btn--danger):not(.btn--glass):not(:disabled):not([data-disabled]),
+        .icon-btn:not(.icon-btn--media):not(:disabled):not([data-disabled])):not(:where(.player *, .danmu-pop *, .line-sheet *, .cast-dialog *)):active {
     color: #c1ffe1;
     background: var(--lg-lens-bg), rgb(var(--bamboo-rgb) / 0.24);
     box-shadow: var(--lg-rim-accent), 0 2px 7px -4px rgb(var(--bamboo-rgb) / 0.3);
@@ -561,8 +546,8 @@
   /* Paint only the secondary action or current selection. The list and its
      track keep their original surfaces and require no extra blur pass. */
   :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] :is(
-    .watch-fav, .feature__actions .btn:not(.btn--primary, .btn--danger),
-    .episode-picker__head .text-btn[aria-expanded='false']
+    .watch-fav, .watch-summary__toggle,
+    .episode-sheet .episode-picker__head .text-btn[aria-expanded='false']
   ) {
     color: var(--c-text);
     background: var(--lg-inset-light), rgb(195 222 250 / 0.1);
@@ -570,18 +555,35 @@
     box-shadow: var(--lg-inset-rim);
   }
 
-  /* A 32px visible pill inside the existing 44px hit area. */
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .watch-head .credits {
+    background: var(--lg-panel-light), rgb(195 222 250 / 0.075);
+    box-shadow: var(--lg-rim-surface);
+  }
+
+  /* Subtract the transparent block borders from the horizontal radius too.
+     The painted ends are semicircles inside the full-height touch targets. */
   :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] :is(
-    .watch-eps__all, .episode-picker__head .text-btn[aria-expanded]
+    .watch-eps__all, .episode-sheet .episode-picker__head .text-btn[aria-expanded]
   ) {
-    padding-inline: 11px;
     border-block: 6px solid transparent;
-    border-radius: var(--r-full);
+    border-radius: 16px / 50%;
+  }
+
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .episode-sheet .episode-picker__head .text-btn[aria-expanded] {
+    padding-inline: 11px;
+  }
+
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .episode-sheet .eps-ranges__tab[data-active] {
+    border-radius: 17px / 50%;
+  }
+
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile][data-form-factor='tablet'] .episode-sheet .eps-ranges__tab[data-active] {
+    border-radius: 13px / 50%;
   }
 
   :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] :is(
-    .watch-fav[data-favorited], .watch-eps__all, .episode-picker__head .text-btn[aria-expanded='true'],
-    .eps-ranges__tab[data-active], .route-filters [aria-pressed='true'], .route-settings__add-tabs .tabs__tab[data-active]
+    .watch-fav[data-favorited], .watch-summary__toggle[aria-expanded='true'], .watch-eps__all, .episode-sheet .episode-picker__head .text-btn[aria-expanded='true'],
+    :is(.episode-sheet, .watch-eps) .eps-ranges__tab[data-active], .route-filters [aria-pressed='true'], .route-settings__add-tabs .tabs__tab[data-active]
   ) {
     background: var(--lg-inset-light), rgb(var(--bamboo-rgb) / 0.19);
     background-clip: padding-box;
@@ -589,8 +591,8 @@
   }
 
   :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] :is(
-    .watch-fav[data-favorited], .watch-eps__all, .episode-picker__head .text-btn[aria-expanded='true'],
-    .eps-ranges__tab[data-active]
+    .watch-fav[data-favorited], .watch-summary__toggle[aria-expanded='true'], .watch-eps__all, .episode-sheet .episode-picker__head .text-btn[aria-expanded='true'],
+    :is(.episode-sheet, .watch-eps) .eps-ranges__tab[data-active]
   ) {
     color: #c1ffe1;
   }
@@ -626,7 +628,7 @@
     color: var(--c-text-2);
   }
 
-  :root[data-mobile][data-liquid-glass] .app[data-mobile] :is(.feature, .watch-head .credits, .review-status > .setrow, .review-status__item) {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] :is(.feature, .review-status > .setrow, .review-status__item) {
     padding-inline: 0;
     background: transparent;
     border-color: transparent;
@@ -653,23 +655,38 @@
     border-color: transparent;
   }
 
-  :root[data-mobile][data-liquid-glass] :is(.menu, .dialog, .route-settings__dialog),
-  :root[data-mobile][data-liquid-glass] .app[data-mobile] :is(.cast-dialog, .line-sheet, .player .player__panel--dialog) {
+  :root[data-mobile][data-liquid-glass] :is(.settings-menu, .dialog:not(.cast-dialog), .route-settings__dialog) {
     background: var(--lg-sheet-solid);
     border-color: transparent;
     box-shadow: var(--lg-shadow-float);
   }
 
-  :root[data-mobile][data-liquid-glass][data-glass='blur'] :is(.menu, .dialog, .route-settings__dialog),
-  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] :is(.cast-dialog, .line-sheet, .player .player__panel--dialog) {
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] :is(.settings-menu, .dialog:not(.cast-dialog), .route-settings__dialog) {
     background: var(--lg-panel), var(--lg-sheet);
     -webkit-backdrop-filter: var(--lg-blur-sheet);
     backdrop-filter: var(--lg-blur-sheet);
   }
 
+  /* About documents live in a portal. Keep the reflections at the edges
+     and diffuse the rows behind long passages of text in a single pass. */
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .dialog.about-document {
+    background:
+      radial-gradient(ellipse 86% 138px at 14% 0, rgb(170 255 224 / 0.12), transparent),
+      var(--lg-panel-light), rgb(16 22 32 / 0.76);
+    box-shadow: var(--lg-rim-chrome), var(--lg-shadow-float);
+    -webkit-backdrop-filter: blur(20px) saturate(1.55);
+    backdrop-filter: blur(20px) saturate(1.55);
+  }
+
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .about-document__head .btn {
+    color: var(--c-text);
+    background: var(--lg-control), rgb(195 222 250 / 0.12);
+    border-radius: var(--r-full);
+    box-shadow: var(--lg-rim-pill);
+  }
+
   :root[data-mobile][data-liquid-glass] .menu__item[data-checked],
-  :root[data-mobile][data-liquid-glass] .menu__item[data-selected],
-  :root[data-mobile][data-liquid-glass] .app[data-mobile] .line-sheet__item[aria-checked='true'] {
+  :root[data-mobile][data-liquid-glass] .menu__item[data-selected] {
     color: #c1ffe1;
     background: var(--c-accent-soft);
   }
@@ -677,61 +694,28 @@
   /* Keep a dark backing behind transient text, even over white video frames. */
   :root[data-mobile][data-liquid-glass] .toast {
     background: var(--lg-chrome-solid);
-    border-radius: var(--r-full);
+    border-radius: 22px;
     box-shadow: var(--lg-shadow-float);
   }
 
   :root[data-mobile][data-liquid-glass][data-glass='blur'] .toast {
+    background: var(--lg-sheen), var(--lg-panel-light), var(--lg-topbar);
+    box-shadow: var(--lg-rim-chrome), var(--lg-shadow-float);
     -webkit-backdrop-filter: var(--lg-blur-chrome);
     backdrop-filter: var(--lg-blur-chrome);
   }
 
-  /* Keep both play buttons in the same layer as the mini-player overrides. */
-  :root[data-mobile][data-liquid-glass] .app[data-mobile] :is(.m-hero__play, .player .player__bigplay) {
+  :root[data-mobile][data-liquid-glass] .app[data-mobile] .m-hero__play {
     background: var(--lg-sheen-orb), var(--lg-orb-solid);
     box-shadow: var(--lg-rim-orb), var(--lg-shadow-orb);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 
-  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] :is(.m-hero__play, .player .player__bigplay) {
+  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .m-hero__play {
     background-color: var(--lg-orb);
     -webkit-backdrop-filter: var(--lg-blur-orb);
     backdrop-filter: var(--lg-blur-orb);
-  }
-
-  /* Cover the two rows of mini-player controls only while they are visible.
-     A percentage fade starts too early on a short, bright 16:9 picture. */
-  :root[data-mobile][data-liquid-glass] .app[data-mobile] .player[data-mini] .player__shade {
-    background:
-      linear-gradient(to bottom, rgb(0 0 0 / 0.76), rgb(0 0 0 / 0.64) 32px, transparent 72px),
-      linear-gradient(to top, rgb(0 0 0 / 0.86), rgb(0 0 0 / 0.63) 64px, transparent 108px);
-  }
-
-  :root[data-mobile][data-liquid-glass] .app[data-mobile] .player[data-mini] :is(.player__ep, .player__time > span, .player__quality-readout) {
-    color: rgb(var(--paper-rgb) / 0.92);
-  }
-
-  :root[data-mobile][data-liquid-glass] .app[data-mobile] .player__gesture,
-  :root[data-mobile][data-liquid-glass] .app[data-mobile] .player__skip,
-  :root[data-mobile][data-liquid-glass] .app[data-mobile] .upnext,
-  :root[data-mobile][data-liquid-glass] .app[data-mobile] .osd,
-  :root[data-mobile][data-liquid-glass] .app[data-mobile] .player__source-notice-pill {
-    background: var(--lg-chrome-solid);
-    border: 0;
-    box-shadow: var(--lg-shadow-orb);
-  }
-
-  :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] :is(.player__gesture, .player__skip, .upnext, .osd) {
-    -webkit-backdrop-filter: var(--lg-blur-orb);
-    backdrop-filter: var(--lg-blur-orb);
-  }
-
-  /* Avoid live blur while dragging a slider over video. */
-  :root[data-mobile][data-liquid-glass] .app[data-mobile] .danmu-pop {
-    background: var(--lg-panel);
-    background-color: var(--lg-sheet-solid);
-    box-shadow: var(--lg-shadow-float);
   }
 
   /* Only the sheet samples the backdrop. Blurring the scrim as well makes
@@ -749,11 +733,6 @@
     :root[data-mobile][data-liquid-glass] .app[data-mobile] .tablet-rail,
     :root[data-mobile][data-liquid-glass] .app[data-mobile] .m-hero__play,
     :root[data-mobile][data-liquid-glass] .app[data-mobile] .m-hero__dots::before,
-    :root[data-mobile][data-liquid-glass] .app[data-mobile] .player .player__bigplay,
-    :root[data-mobile][data-liquid-glass] .app[data-mobile] .player__gesture,
-    :root[data-mobile][data-liquid-glass] .app[data-mobile] .player__skip,
-    :root[data-mobile][data-liquid-glass] .app[data-mobile] .upnext,
-    :root[data-mobile][data-liquid-glass] .app[data-mobile] .osd,
     :root[data-mobile][data-liquid-glass] .menu,
     :root[data-mobile][data-liquid-glass] .dialog,
     :root[data-mobile][data-liquid-glass] .route-settings__dialog,
@@ -787,8 +766,8 @@
   }
 }
 
-/* Reuse the dock shell and active lens verbatim for mobile switches. Keep
-   these unlayered because Base UI emits its checked state unlayered too. */
+/* The lens inset shadows follow both curves. WebKit can paint an extra
+   outline as a rectangle, so leave outlines to keyboard focus. */
 :root[data-mobile][data-liquid-glass] .app[data-mobile] .switch {
   background: var(--lg-sheen), var(--lg-chrome-solid);
   box-shadow: var(--lg-rim-chrome), var(--lg-shadow-float);
@@ -806,8 +785,6 @@
   box-shadow:
     var(--lg-rim-accent),
     0 4px 12px -4px rgb(0 0 0 / 0.34);
-  outline: 1px solid rgb(235 255 247 / 0.28);
-  outline-offset: -1px;
 }
 
 :root[data-mobile][data-liquid-glass] .app[data-mobile] .switch .switch__thumb {
@@ -816,8 +793,6 @@
   box-shadow:
     var(--lg-rim-accent),
     0 4px 12px -4px rgb(0 0 0 / 0.34);
-  outline: 1px solid rgb(255 255 255 / 0.38);
-  outline-offset: -1px;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -1012,7 +987,8 @@
 /* mobile-routes.css is imported after the shared Liquid Glass layer. Keep
    route-page secondary actions on the same material as the other buttons. */
 :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .route-page
-  :is(.btn:not(.btn--primary):not(.btn--danger):not(.btn--glass):not(:disabled):not([data-disabled]), .icon-btn:not(.icon-btn--media):not(:disabled):not([data-disabled])) {
+  :is(.btn:not(.btn--primary, .btn--danger, .btn--glass), .icon-btn:not(.icon-btn--media),
+      .route-tools button, .route-selection > button):not(:disabled, [data-disabled]) {
   color: var(--c-text);
   background: var(--lg-inset-light), rgb(195 222 250 / 0.1);
   background-clip: padding-box;
@@ -1021,15 +997,65 @@
   backdrop-filter: none;
 }
 
+/* Search results use links, while route actions are buttons. Keep this
+   accent lens off disabled submits and the controls over video. */
+:root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile]
+  :is(.feature__actions, .route-page__footer, .route-settings__add, .route-bottom__actions) .btn--primary:not(:disabled, [data-disabled]) {
+  color: #c1ffe1;
+  background: var(--lg-lens-bg), rgb(var(--bamboo-rgb) / 0.22);
+  background-clip: padding-box;
+  box-shadow: var(--lg-rim-accent), 0 4px 10px -4px rgb(var(--bamboo-rgb) / 0.32);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile]
+  :is(.feature__actions, .route-page__footer, .route-settings__add, .route-bottom__actions) .btn--primary:not(:disabled, [data-disabled]):active {
+  color: #d2ffe9;
+  background: var(--lg-lens-bg), rgb(var(--bamboo-rgb) / 0.3);
+  box-shadow: var(--lg-rim-accent), 0 2px 7px -4px rgb(var(--bamboo-rgb) / 0.36);
+}
+
+:root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .feature__actions .btn:not(.btn--primary) {
+  background: var(--lg-sheen-orb), rgb(195 222 250 / 0.14);
+  box-shadow: var(--lg-rim-orb), 0 4px 10px -4px rgb(0 0 0 / 0.4);
+}
+
+/* The mobile add form is a full page. Light the fields from the edges,
+   leaving a dark center for pasted addresses and source definitions. */
+:root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .route-settings__add .route-settings__input {
+  background: var(--lg-panel-light), rgb(164 205 244 / 0.08);
+  box-shadow: var(--lg-rim-surface), var(--lg-inset-rim);
+  border-color: rgb(203 233 255 / 0.16);
+}
+
+:root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .route-settings__add .route-settings__input:focus {
+  border-color: rgb(var(--bamboo-rgb) / 0.72);
+  box-shadow: var(--lg-inset-rim), 0 0 0 3px var(--lg-mint);
+}
+
+/* Separate the two glass pills instead of drawing the old segmented track
+   and divider behind their rims. */
+:root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .route-tools {
+  background: none;
+  gap: var(--sp-2);
+}
+
+:root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .route-tools button + button::before {
+  content: none;
+}
+
 @media (hover: hover) {
   :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .route-page
-    :is(.btn:not(.btn--primary):not(.btn--danger):not(.btn--glass):not(:disabled):not([data-disabled]), .icon-btn:not(.icon-btn--media):not(:disabled):not([data-disabled])):hover {
+    :is(.btn:not(.btn--primary, .btn--danger, .btn--glass), .icon-btn:not(.icon-btn--media),
+        .route-tools button, .route-selection > button):not(:disabled, [data-disabled]):hover {
     background: var(--lg-control), rgb(216 239 255 / 0.14);
   }
 }
 
 :root[data-mobile][data-liquid-glass][data-glass='blur'] .app[data-mobile] .route-page
-  :is(.btn:not(.btn--primary):not(.btn--danger):not(.btn--glass):not(:disabled):not([data-disabled]), .icon-btn:not(.icon-btn--media):not(:disabled):not([data-disabled])):active {
+  :is(.btn:not(.btn--primary, .btn--danger, .btn--glass), .icon-btn:not(.icon-btn--media),
+      .route-tools button, .route-selection > button):not(:disabled, [data-disabled]):active {
   color: #c1ffe1;
   background: var(--lg-lens-bg), rgb(var(--bamboo-rgb) / 0.24);
   box-shadow: var(--lg-rim-accent), 0 2px 7px -4px rgb(var(--bamboo-rgb) / 0.3);
@@ -1039,4 +1065,19 @@
    handle their own motion while buttons switch palettes without a flash. */
 :root[data-mobile][data-glass-changing] .app[data-mobile][data-platform='android'] :is(.btn, .icon-btn) {
   transition-property: transform, opacity;
+}
+
+/* Keep the inlaid episode cells on the detail page, outside the video. */
+:root[data-mobile][data-liquid-glass] .app[data-mobile] :is(.watch-eps, .episode-sheet)
+  :is(.ep, .eplist__item):not([data-current]) {
+  background: var(--lg-inset-light), rgb(195 222 250 / 0.075);
+  background-clip: padding-box;
+  box-shadow: var(--lg-inset-rim);
+}
+
+:root[data-mobile][data-liquid-glass] .app[data-mobile] :is(.watch-eps, .episode-sheet)
+  :is(.ep, .eplist__item):not([data-current]):active {
+  color: #c1ffe1;
+  background: var(--lg-lens-bg), rgb(var(--bamboo-rgb) / 0.18);
+  box-shadow: var(--lg-rim-accent);
 }

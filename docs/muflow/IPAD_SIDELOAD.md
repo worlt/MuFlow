@@ -11,13 +11,14 @@ MuFlow 的 iPad 版本供个人使用，安装路线是先在 macOS 上构建未
 ```sh
 npm ci
 npm run build:mobile
+npm run sync:mobile:ios
 xcodegen generate --spec ios/project.yml
-bash ios/ci/package.sh .tmp/ios-dist
+bash ios/ci/package.sh "$PWD/.tmp/ios-dist"
 ```
 
-脚本会把移动端资源同步到 MuFlow iOS 工程，使用 `CODE_SIGNING_ALLOWED=NO` 构建 arm64 真机包，并检查设备族、最低系统版本、资源许可文件及签名状态。当前输出文件名为 `MuFlow-iOS-1.2.16-unsigned.ipa`，位于 `.tmp/ios-dist/`。应用显示名和 Bundle ID 分别由工程配置决定，输出文件名采用 MuFlow 前缀。
+脚本使用 `CODE_SIGNING_ALLOWED=NO` 构建 arm64 真机包，并检查设备族、最低系统版本、资源许可文件及签名状态。打包后还会逐个比对 IPA 中的 WebBundle 文件与本次构建结果。1.2.17 的构建号为 24，输出文件为 `.tmp/ios-dist/MuFlow-iOS-1.2.17-unsigned.ipa`。
 
-仓库脚本要求 macOS 工具，包括 Xcode、`xcodebuild`、`xcrun`、`lipo`、`ditto` 和 `codesign`。Windows 不能运行这条原生构建流程。本次 Windows 工作区没有生成 iPad IPA。
+在 Windows 上可以从 GitHub Actions 手动运行 `ios-unsigned.yml`。选择包含待测改动的开发分支，核对任务对应的提交，再下载 `MuFlow-iOS-unsigned` 并解压。用 `Get-FileHash -Algorithm SHA256` 核对 IPA 与随附的 `.sha256` 文件。此工作流使用 macOS 和 Xcode，不会发布 Release。
 
 ## 签名与安装
 

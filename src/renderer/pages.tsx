@@ -1,4 +1,4 @@
-import { lazy, memo, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useOptimistic, useRef, useState, type ReactNode } from 'react'
+import { lazy, memo, startTransition, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useOptimistic, useRef, useState, type ReactNode } from 'react'
 import { Switch } from '@base-ui/react/switch'
 import type { ChannelFilters, ChannelQuery, ChannelSort, HistoryEntry, HomeFeed, MediaItem, MediaType, Page, RankBoard, Settings } from '../contract/types'
 import { DEFAULT_DANMU, QUALITIES, SPEEDS } from '../contract/constants'
@@ -12,9 +12,10 @@ import { Cast, ContinueCard, dataAttr, EmptyState, EpisodeCells, EpisodeRangeBar
 import { EpisodePicker, EpisodePreview } from './MobileEpisodes'
 import { MobilePlayerPicker } from './MobilePlayerPicker'
 import { errorText, useCatalogueRevision, useConfirm, useNotify, useRemote, useUser } from './state'
-import { back, dismissBackLayer, go, useBackHandler } from './router'
+import { back, dismissBackLayer, go, onRouteLeave, useBackHandler } from './router'
 import { playbackPreferences } from './playback-preferences'
 import { pageMemory, pageMemoryKey } from './page-memory'
+import { PageActive } from './mobile-swipe'
 import { usePagedLibrary } from './library'
 import { isMobilePlatform, useDeviceLayout, type FormFactor } from './device'
 import { RouteSettings } from './RouteSettings'
@@ -494,6 +495,7 @@ function FilterRows({ filters, query, onChange, formFactor }: {
 
 /** A poster grid that asks for its next page as the end of the list comes into view. */
 function PagedGrid({ load, cacheKey, empty }: { load: (cursor?: string) => Promise<Page<MediaItem>>; cacheKey: string; empty?: ReactNode }) {
+  const active = useContext(PageActive)
   const [pages, setPages] = useState<Page<MediaItem>[]>(() => pageMemory.get(cacheKey)?.pages ?? [])
   const [loading, setLoading] = useState(() => !pageMemory.get(cacheKey)?.pages)
   const [error, setError] = useState<unknown>(null)
@@ -531,11 +533,11 @@ function PagedGrid({ load, cacheKey, empty }: { load: (cursor?: string) => Promi
     finally { if (at === epoch.current) { busy.current = false; setMoreLoading(false) } }
   }, [next, load, loading, cacheKey])
   useEffect(() => {
-    if (!next || moreError || moreLoading || !sentinel.current) return
+    if (!active || !next || moreError || moreLoading || !sentinel.current) return
     const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting ?? entry.intersectionRatio > 0)) void loadMore() }, { rootMargin: '300px' })
     observer.observe(sentinel.current)
     return () => observer.disconnect()
-  }, [next, moreError, moreLoading, loadMore])
+  }, [active, next, moreError, moreLoading, loadMore])
   if (loading) return <SkeletonGrid />
   if (error) return <ErrorState error={error} retry={() => { pageMemory.reset(cacheKey); setRevision(value => value + 1) }} />
   const seen = new Set<string>()
@@ -673,6 +675,7 @@ export function MobileWatchPage({ id, initialEpisode, initialKey, startFullscree
   const fullscreenView = fullscreenLayout.view
   const [episodesOpen, setEpisodesOpen] = useState(false)
   const episodesButton = useRef<HTMLButtonElement>(null)
+  const episodeSheet = useRef<HTMLElement>(null)
   const formFactor = useDeviceLayout(window.panda.app.platform)
   const [selected, setSelected] = useState<{ episode: number; key?: string; manual?: boolean }>(() => ({ episode: initialEpisode, key: initialKey }))
   const [currentEpisode, setCurrentEpisode] = useState<number | undefined>(initialEpisode || undefined)
@@ -705,8 +708,19 @@ export function MobileWatchPage({ id, initialEpisode, initialKey, startFullscree
   useLayoutEffect(() => { if (fullscreen) setEpisodesOpen(false) }, [fullscreen])
 
   const closeEpisodes = useCallback(() => {
-    setEpisodesOpen(false)
-    requestAnimationFrame(() => episodesButton.current?.focus({ preventScroll: true }))
+    const sheet = episodeSheet.current
+    const finish = () => {
+      if (sheet !== episodeSheet.current) return
+      setEpisodesOpen(false)
+    }
+    // Slide only the picker away. The inline video keeps playing above it.
+    if (!sheet?.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return finish()
+    if (sheet.inert) return
+    sheet.inert = true
+    const exit = sheet.animate([
+      { transform: 'translateY(0)' }, { transform: 'translateY(100%)' },
+    ], { duration: 210, easing: 'cubic-bezier(.32,0,.3,1)', fill: 'forwards' })
+    exit.onfinish = exit.oncancel = finish
   }, [])
   useBackHandler(episodesOpen && !fullscreen, closeEpisodes)
 
@@ -726,6 +740,14 @@ export function MobileWatchPage({ id, initialEpisode, initialKey, startFullscree
   const item: Detail | undefined = result.data ? { ...(enriched.data ?? result.data), ...availability.data,
     ...(result.data.type === 'variety' ? { unit: '期' as const } : {}) } : undefined
   const showEpisodes = Boolean(episodesOpen && !fullscreen && item?.episodes)
+  const wasShowingEpisodes = useRef(false)
+  useLayoutEffect(() => {
+    // Head back to the trigger only after React removes inert from its parent.
+    if (wasShowingEpisodes.current && !showEpisodes && !fullscreen) {
+      episodesButton.current?.focus({ preventScroll: true })
+    }
+    wasShowingEpisodes.current = showEpisodes
+  }, [showEpisodes, fullscreen])
   const historyEpisode = history && (availability.data ? episodeToPlay(availability.data, history.episode, history.episodeKey) : history.episode)
   const activeEpisode = currentEpisode ?? historyEpisode ?? 1
   const leaveLoading = () => {
@@ -779,13 +801,13 @@ export function MobileWatchPage({ id, initialEpisode, initialKey, startFullscree
         <ReviewsPanel id={id} />
         {Boolean(enriched.error) && <section className="section"><ErrorState error={enriched.error} retry={enriched.reload} /></section>}
         {related.error
-          ? <section className="section"><ErrorState error={related.error} retry={related.reload} /></section>
+          ? <section className="section"><ErrorState context={extra.relatedFailed} error={related.error} retry={related.reload} /></section>
           : related.data?.length
             ? <section className="section"><header className="section__head"><h2 className="section__title">{t.detail.related}</h2></header><div className="grid grid--poster">{related.data.slice(0, 9).map(entry => <MediaCard key={entry.id} item={entry} />)}</div></section>
             : null}
       </>}
     </div>
-    {showEpisodes && item && <section className="episode-sheet" aria-label={extra.allEpisodes} onKeyDown={event => {
+    {showEpisodes && item && <section ref={episodeSheet} className="episode-sheet" aria-label={extra.allEpisodes} onKeyDown={event => {
       if (event.key === 'Escape') { event.preventDefault(); closeEpisodes() }
     }}>
       <EpisodePicker item={item} current={activeEpisode} onSelect={selectEpisode}
@@ -912,31 +934,99 @@ export function SearchPage({ query }: { query: string }) {
   </main>
 }
 
+const libraryTabs = [{ value: 'favorites', label: t.me.favorites }, { value: 'history', label: t.me.history }]
+type LibrarySelection = { selected: Set<string>; toggle: (id: string) => void }
+
 export function LibraryPage({ historyTab, cacheKey }: { historyTab: boolean; cacheKey: string }) {
+  const mobile = isMobilePlatform(window.panda?.app.platform)
   const { state, dispatch } = useUser()
   const confirm = useConfirm()
   const notify = useNotify()
   const ids = historyTab ? state.history.map(entry => entry.id) : state.favorites
+  const [selected, setSelected] = useState<Set<string> | null>(null)
+  const [saving, setSaving] = useState(false)
+  const selecting = selected !== null
+  const picked = selected ? ids.filter(id => selected.has(id)) : []
+  const all = picked.length === ids.length
+  const cancel = () => setSelected(null)
+  useBackHandler(selecting, cancel)
+  // A cached Library can stay mounted behind another tab. Never keep its Back handler or selection.
+  useLayoutEffect(() => {
+    if (selecting) return onRouteLeave(() => setSelected(null))
+  }, [selecting])
+  const toggle = (id: string) => {
+    if (saving) return
+    setSelected(previous => {
+      const next = new Set(previous)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+  const removeSelected = async () => {
+    if (!picked.length || saving) return
+    const count = picked.length
+    if (!await confirm({
+      title: fmt(historyTab ? extra.libraryDeleteHistory : extra.libraryDeleteFavorites, { count }),
+      confirm: historyTab ? extra.libraryDelete : extra.removeFavorite, danger: true,
+    })) return
+    setSaving(true)
+    try {
+      await dispatch({ type: historyTab ? 'history:remove-many' : 'favorite:remove-many', ids: picked })
+      cancel()
+      notify(fmt(extra.libraryDeleted, { count }))
+    } catch (error) { notify(errorText(error)) }
+    finally { setSaving(false) }
+  }
   const clear = async () => {
     if (!await confirm({ title: t.me.clearHistoryTitle, confirm: t.action.clear, danger: true })) return
     try { await dispatch({ type: 'history:clear' }); notify(t.toast.cleared) } catch (error) { notify(errorText(error)) }
   }
-  return <main className="page"><h1 className="sr-only">{historyTab ? t.me.history : t.me.favorites}</h1><header className="page__head"><Tabs variant="title" value={historyTab ? 'history' : 'favorites'} items={[{ value: 'favorites', label: t.me.favorites }, { value: 'history', label: t.me.history }]} onChange={value => go(value === 'history' ? '/me/history' : '/me', { replace: true })} /><div className="page__tools">{historyTab && state.history.length > 0 && <button className="text-btn" onClick={() => void clear()}>{t.action.clear}</button>}</div></header>
-    <LibraryResults key={cacheKey} cacheKey={cacheKey} ids={ids} historyTab={historyTab} history={state.history} />
+  return <main className="page library" onKeyDown={event => { if (selecting && event.key === 'Escape') cancel() }}>
+    <h1 className="sr-only">{historyTab ? t.me.history : t.me.favorites}</h1>
+    <header className="page__head">
+      <Tabs variant="title" value={historyTab ? 'history' : 'favorites'} items={libraryTabs}
+        onChange={value => go(value === 'history' ? '/me/history' : '/me', { replace: true })} />
+      <div className="page__tools">
+        {historyTab && ids.length > 0 && !selecting && <button className="text-btn" onClick={() => void clear()}>{t.action.clear}</button>}
+        {mobile && ids.length > 0 && <button className="text-btn library__select" disabled={saving}
+          onClick={() => selecting ? cancel() : setSelected(new Set())}>{selecting ? t.action.cancel : extra.librarySelect}</button>}
+      </div>
+      {selecting && <div className="library__actions">
+        <button className="text-btn" disabled={saving} onClick={() => setSelected(new Set(all ? [] : ids))}>
+          {all ? extra.libraryDeselectAll : extra.librarySelectAll}
+        </button>
+        <button className="btn btn--danger btn--sm" disabled={saving || !picked.length} onClick={() => void removeSelected()} aria-live="polite">
+          {fmt(extra.libraryDeleteCount, { count: picked.length })}
+        </button>
+      </div>}
+    </header>
+    <LibraryResults key={cacheKey} cacheKey={cacheKey} ids={ids} historyTab={historyTab} history={state.history}
+      selection={selected ? { selected, toggle } : undefined} />
   </main>
 }
 
-function LibraryResults({ ids, historyTab, history, cacheKey }: { ids: string[]; historyTab: boolean; history: HistoryEntry[]; cacheKey: string }) {
+function LibraryResults({ ids, historyTab, history, cacheKey, selection }: {
+  ids: string[]; historyTab: boolean; history: HistoryEntry[]; cacheKey: string; selection?: LibrarySelection
+}) {
   const mobile = isMobilePlatform(window.panda?.app.platform)
   const { dispatch } = useUser()
   const notify = useNotify()
-  const removeFavorite = async (id: string) => {
-    try { await dispatch({ type: 'favorite:remove', id }); notify(t.toast.unfavorited) }
-    catch (error) { notify(errorText(error)) }
-  }
+  const removeFavorite = useCallback(async (id: string) => {
+    const index = ids.indexOf(id)
+    if (index < 0) return
+    try {
+      await dispatch({ type: 'favorite:remove', id })
+      notify(t.toast.unfavorited, mobile ? { label: t.action.undo, onClick: () => {
+        void dispatch({ type: 'favorite:restore', id, index }).catch(error => notify(errorText(error)))
+      } } : undefined)
+    } catch (error) { notify(errorText(error)) }
+  }, [dispatch, ids, mobile, notify])
+  const cardSelection = (id: string) => selection && ({ checked: selection.selected.has(id), toggle: () => selection.toggle(id) })
   const result = usePagedLibrary(ids, cacheKey)
   const retryTarget = useRef<string | undefined>(undefined)
   const sentinel = useRef<HTMLDivElement>(null)
+  const active = useContext(PageActive)
   const more = useRef(result.more)
   more.current = result.more
   useEffect(() => {
@@ -946,16 +1036,24 @@ function LibraryResults({ ids, historyTab, history, cacheKey }: { ids: string[];
     if (target) { target.focus({ preventScroll: true }); retryTarget.current = undefined }
   }, [result.items])
   useEffect(() => {
-    if (!result.hasMore || result.loading || result.error || !sentinel.current) return
+    if (!active || !result.hasMore || result.loading || result.error || !sentinel.current) return
     const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting ?? entry.intersectionRatio > 0)) more.current() }, { rootMargin: '300px' })
     observer.observe(sentinel.current)
     return () => observer.disconnect()
-  }, [result.hasMore, result.loading, result.error])
+  }, [active, result.hasMore, result.loading, result.error])
   const byId = new Map(result.items.map(item => [item.id, item]))
   const positions = new Map(ids.map((id, index) => [id, index]))
   const failureText = (code: string) => code === 'NOT_FOUND' ? extra.notFound : code === 'TIMEOUT' ? extra.timeout : code === 'NETWORK' ? t.state.offline : code === 'RATE_LIMITED' ? extra.rateLimited : extra.unavailable
   return <>
-    {!result.loaded && result.loading ? <SkeletonGrid wide={historyTab} /> : result.items.length ? historyTab ? groupHistory(history.filter(entry => byId.has(entry.id))).map(group => <section className="group" key={group.label}><h2 className="group__label">{group.label}</h2><div className="grid grid--wide">{group.items.map(entry => <ContinueCard history={entry} item={byId.get(entry.id)!} key={entry.id} />)}</div></section>) : <div className="grid grid--poster">{result.items.map(item => <MediaCard item={item} key={item.id} />)}</div> : !ids.length ? <EmptyState icon={historyTab ? 'history' : 'bookmark'} text={historyTab ? t.me.emptyHistory : t.me.emptyFavorites} /> : null}
+    {!result.loaded && result.loading ? <SkeletonGrid wide={historyTab} /> : result.items.length ? historyTab
+      ? groupHistory(history.filter(entry => byId.has(entry.id))).map(group => <section className="group" key={group.label}>
+        <h2 className="group__label">{group.label}</h2>
+        <div className="grid grid--wide">{group.items.map(entry =>
+          <ContinueCard history={entry} item={byId.get(entry.id)!} key={entry.id} selection={cardSelection(entry.id)} />)}</div>
+      </section>)
+      : <div className="grid grid--poster">{result.items.map(item =>
+        <MediaCard item={item} key={item.id} selection={cardSelection(item.id)} onRemove={mobile ? removeFavorite : undefined} />)}</div>
+      : !ids.length ? <EmptyState icon={historyTab ? 'history' : 'bookmark'} text={historyTab ? t.me.emptyHistory : t.me.emptyFavorites} /> : null}
     {result.failures.length > 0 && <section className="setgroup library-failures"><h2 className="setgroup__label">{extra.partialMetadata}</h2>{result.failures.map(failure => {
       const position = positions.get(failure.id)
       if (position === undefined) return null
@@ -964,11 +1062,15 @@ function LibraryResults({ ids, historyTab, history, cacheKey }: { ids: string[];
         <span className="setrow__label">{fmt(extra.libraryItem, { index })}
           {mobile ? <span className="setrow__value">{failureText(failure.code)}</span> : ` · ${failureText(failure.code)}`}
         </span>
-        <div className="setrow__side">
+        {selection ? <div className="setrow__side">
+          <button className="btn btn--sm" aria-label={fmt(extra.libraryItem, { index })} aria-pressed={selection.selected.has(failure.id)} onClick={() => selection.toggle(failure.id)}>
+            {selection.selected.has(failure.id) ? <><Icon name="check" size="sm" />{extra.librarySelected}</> : extra.libraryPick}
+          </button>
+        </div> : <div className="setrow__side">
           <button className="btn btn--sm" disabled={result.loading} aria-label={fmt(extra.retryLibraryItem, { index })} onClick={() => { retryTarget.current = failure.id; result.retry(failure.id) }}>{t.action.retry}</button>
           {historyTab ? <HistoryRemoveButton history={history[position]} label={fmt(extra.removeLibraryItem, { index })} />
             : <button className="btn btn--sm" onClick={() => void removeFavorite(failure.id)}>{extra.removeFavorite}</button>}
-        </div>
+        </div>}
       </div>
     })}</section>}
     {Boolean(result.error) && <ErrorState error={result.error} retry={result.more} />}

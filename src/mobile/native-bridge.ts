@@ -19,6 +19,12 @@ declare global {
     __PANDA_NATIVE__?: Partial<NativeHostConfig>
     MuFlowNative?: {
       setFullscreen(enabled: boolean, token: string): boolean
+      getScreenBrightness?(token: string): number
+      adjustScreenBrightness?(delta: number, token: string): number
+      resetScreenBrightness?(token: string): boolean
+      getSystemVolume?(token: string): number
+      setSystemVolume?(value: number, token: string): number
+      adjustSystemVolume?(delta: number, token: string): number
     }
   }
 }
@@ -101,6 +107,40 @@ export function getNativeConfigSync(): NativeHostConfig {
     arch: injected?.arch || 'arm64',
     origin: injected?.origin || (typeof window !== 'undefined' ? window.location.origin : ''),
     fixturePort: injected?.fixturePort ?? (params.get('fixturePort') ? Number(params.get('fixturePort')) : undefined),
+  }
+}
+
+export interface NativeSystemControls {
+  getScreenBrightness(): number
+  adjustScreenBrightness(delta: number): number
+  resetScreenBrightness(): boolean
+  getSystemVolume(): number
+  setSystemVolume(value: number): number
+  adjustSystemVolume(delta: number): number
+}
+
+/**
+ * Android exposes the current activity window and STREAM_MUSIC through the
+ * authenticated JavaScript bridge. Other hosts keep the browser/media-element
+ * fallback because they do not expose these synchronous controls here.
+ */
+export function getNativeSystemControls(): NativeSystemControls | undefined {
+  const cfg = getNativeConfigSync()
+  const bridge = typeof window !== 'undefined' ? window.MuFlowNative : undefined
+  if (!['android', 'ios', 'ipados'].includes(cfg.platform) || !cfg.token || !bridge ||
+    typeof bridge.getScreenBrightness !== 'function' ||
+    typeof bridge.adjustScreenBrightness !== 'function' ||
+    typeof bridge.resetScreenBrightness !== 'function' ||
+    typeof bridge.getSystemVolume !== 'function' ||
+    typeof bridge.setSystemVolume !== 'function' ||
+    typeof bridge.adjustSystemVolume !== 'function') return undefined
+  return {
+    getScreenBrightness: () => bridge.getScreenBrightness!(cfg.token),
+    adjustScreenBrightness: delta => bridge.adjustScreenBrightness!(delta, cfg.token),
+    resetScreenBrightness: () => bridge.resetScreenBrightness!(cfg.token),
+    getSystemVolume: () => bridge.getSystemVolume!(cfg.token),
+    setSystemVolume: value => bridge.setSystemVolume!(value, cfg.token),
+    adjustSystemVolume: delta => bridge.adjustSystemVolume!(delta, cfg.token),
   }
 }
 

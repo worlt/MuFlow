@@ -3,7 +3,7 @@ import type { LibraryFailure } from '../shared/api'
 
 export type LibraryMemory = { items: MediaItem[]; failures: LibraryFailure[]; nextId?: string }
 type Memory = { top: number; href?: string; pages?: Page<MediaItem>[]; library?: LibraryMemory; rebuild?: boolean;
-  routeSearch?: { selected: string; visible: number; railTop: number } }
+  routeGroupCount?: string; routeSearch?: { selected: string; visible: number; railTop: number } }
 
 export function pageMemoryKey(path: string, query = new URLSearchParams()) {
   const sorted = new URLSearchParams(query)
@@ -34,6 +34,10 @@ class PageMemory {
   saveScroll(key: string, top: number) {
     const value = this.entry(key)
     if (!value.rebuild) value.top = top
+    this.trim()
+  }
+  saveRouteGroupCount(count: string | undefined) {
+    this.entry('/settings').routeGroupCount = count
     this.trim()
   }
   saveRouteSearch(key: string, value: NonNullable<Memory['routeSearch']>) {

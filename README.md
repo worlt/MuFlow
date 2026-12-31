@@ -47,3 +47,23 @@ npm run upstream:adopt -- <40位上游提交SHA>
 ```
 
 该命令只使用本地 Git 对象和 `origin/master`，不会 fetch 或访问网络。
+
+## 手机截图
+
+以下截图均由 Redmi 真机直接采集，顶部 Android 状态栏已裁掉。页面内容和当前手机端一致。
+
+<p align="center">
+  <img src="docs/muflow/screenshots/redmi/home.png" width="320" alt="Redmi 真机 MuFlow 首页" />
+</p>
+
+| 频道 | 播放 |
+| --- | --- |
+| <img src="docs/muflow/screenshots/redmi/channel.png" width="260" alt="Redmi 真机频道页" /> | <img src="docs/muflow/screenshots/redmi/player.png" width="260" alt="Redmi 真机播放页" /> |
+
+| 搜索 | 设置 |
+| --- | --- |
+| <img src="docs/muflow/screenshots/redmi/search.png" width="260" alt="Redmi 真机搜索页" /> | <img src="docs/muflow/screenshots/redmi/settings.png" width="260" alt="Redmi 真机设置页" /> |
+
+### iPad
+
+iPad 真机截图待补。

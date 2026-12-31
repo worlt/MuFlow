@@ -369,6 +369,13 @@
     min-width: 0;
   }
 
+  .player__heading-title {
+    display: flex;
+    gap: var(--sp-3);
+    align-items: baseline;
+    min-width: 0;
+  }
+
   .player__title {
     overflow: hidden;
     font-size: var(--fs-16);

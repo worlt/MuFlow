@@ -159,6 +159,23 @@ export function reduceUser(state: UserState, action: StateAction, checkId: typeo
     case 'favorite:remove':
       checkId(action.id)
       return { ...state, favorites: state.favorites.filter(id => id !== action.id) }
+    case 'favorite:restore': {
+      checkId(action.id)
+      if (!Number.isInteger(action.index) || action.index < 0 || action.index >= 10000) throw new Error('INVALID_INPUT')
+      if (state.favorites.includes(action.id)) return state
+      const favorites = [...state.favorites]
+      favorites.splice(action.index, 0, action.id)
+      return { ...state, favorites: favorites.slice(0, 10000) }
+    }
+    case 'favorite:remove-many':
+    case 'history:remove-many': {
+      if (!Array.isArray(action.ids) || !action.ids.length || action.ids.length > 10000) throw new Error('INVALID_INPUT')
+      for (const id of action.ids) checkId(id)
+      const removed = new Set(action.ids)
+      return action.type === 'favorite:remove-many'
+        ? { ...state, favorites: state.favorites.filter(id => !removed.has(id)) }
+        : { ...state, history: state.history.filter(entry => !removed.has(entry.id)) }
+    }
     case 'history:record':
     case 'history:restore': {
       const entry = validateHistory(action.entry, action.type === 'history:restore' ? Number.MAX_SAFE_INTEGER : undefined, checkId)

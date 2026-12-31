@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { fmt } from '../contract/copy'
 import { extra } from '../copy.extra'
 import type { CustomRoutesSnapshot } from '../shared/custom-routes'
 import type { DrpyGroupSummary, DrpyRoutesSnapshot } from '../shared/drpy-routes'
 import { dataAttr, Icon } from './components'
+import { pageMemory } from './page-memory'
 import { ROUTE_SETTINGS_PATH } from './router'
 import { useRemote } from './state'
 
@@ -16,7 +17,13 @@ export function routeGroupCount(routes: CustomRoutesSnapshot, drpy: DrpyRoutesSn
 }
 
 export function MobileRouteLink() {
-  const { data } = useRemote(async () => {
+  // Focus returns before the async snapshot resolves. Keep the description
+  // from the manager for this mount only and always refresh both sources.
+  const [returnCount] = useState(() => pageMemory.get('/settings')?.routeGroupCount)
+  useLayoutEffect(() => {
+    if (returnCount) pageMemory.saveRouteGroupCount(undefined)
+  }, [returnCount])
+  const { data, loading } = useRemote(async () => {
     const [routes, drpy] = await Promise.all([window.panda.routes.get(), window.panda.drpy.get()])
     return routeGroupCount(routes, drpy)
   }, [])
@@ -25,7 +32,7 @@ export function MobileRouteLink() {
     onClick={event => event.currentTarget.focus({ preventScroll: true })}>
     <span className="setrow__info">
       <span className="setrow__label">{extra.routeManageTitle}</span>
-      <span className="setrow__hint" id="route-group-count">{data ?? extra.routePurpose}</span>
+      <span className="setrow__hint" id="route-group-count">{data ?? (loading && returnCount ? returnCount : extra.routePurpose)}</span>
     </span>
     <Icon name="chevron-right" size="sm" />
   </a>

@@ -877,7 +877,7 @@ export class MobilePlaybackService {
     if (!preferred && !options.length && result.catalogueError) throw result.catalogueError
     const last = this.selected.get(selKey)
     const selected = last?.preference === preferred ? last : undefined
-    const choices = playbackSourceChoices(options, selected?.source, selected?.line)
+    const choices = playbackSourceChoices(options, selected?.source, selected?.line, pool.searchName)
     return preferred ? { ...choices, manual: true } : choices
   }
 

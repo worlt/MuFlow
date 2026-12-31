@@ -129,7 +129,7 @@ export class RouteLibrary {
   }
 
   commit(records: Map<string, RouteRecord>) {
-    // The history toast can restore an entry after it leaves persistent storage.
+    // Undo can restore a history entry or favorite after it leaves persistent storage.
     for (const [id, record] of this.saved) {
       if (!records.has(id)) this.removed.set(id, record, jsonBytes(record), 30_000)
     }

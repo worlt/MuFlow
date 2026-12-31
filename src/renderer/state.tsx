@@ -130,10 +130,16 @@ export function useNotify() {
   const manager = Toast.useToastManager()
   return useCallback((text: string, action?: { label: string; onClick: () => void }) => {
     manager.close()
-    manager.add({
+    const id = manager.add({
       title: text,
       timeout: action ? TOAST_ACTION_MS : TOAST_MS,
-      actionProps: action ? { children: action.label, onClick: action.onClick } : undefined,
+      actionProps: action ? {
+        children: action.label,
+        onClick: () => {
+          manager.close(id)
+          action.onClick()
+        },
+      } : undefined,
     })
   }, [manager])
 }

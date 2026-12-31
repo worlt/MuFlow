@@ -550,13 +550,8 @@ test('mobile continue-watching cards open inline and auto-play without fullscree
   const card = page.locator(`[data-id="${work}"] .card__link`)
   await expect(card).toBeVisible()
   await expect(card).toHaveAttribute('href', `#/detail/${work}`)
-  const play = page.locator(`[data-id="${work}"] .card__play--center`)
-  await expectMediaGlass(play)
+  await expect(page.locator(`[data-id="${work}"] .card__play`)).toHaveCount(0)
   await expectMediaGlass(page.locator(`[data-id="${work}"] .card__remove .icon`))
-  expect(await play.evaluate(node => {
-    const style = getComputedStyle(node)
-    return style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter') || 'none'
-  })).toBe('none')
   await card.tap()
 
   await expect(page.locator('.mobile-watch')).toBeVisible()
@@ -590,12 +585,33 @@ test('mobile loading stays animated while the player waits for media', async ({ 
     await expect(spinner).toHaveCSS('transform', 'none')
     await expect(spinner).toHaveCSS('animation-iteration-count', 'infinite')
     await expect.poll(() => spinner.evaluate(el => Number(getComputedStyle(el).opacity))).toBeLessThan(0.95)
+    const video = page.locator('.player__video')
+    const resolution = page.locator('.player__quality-readout')
+    await expect(resolution).toHaveCount(0)
+    held.open()
+    if (browserName === 'chromium') {
+      await expect.poll(() => video.evaluate(el => {
+        const media = el as HTMLVideoElement
+        return media.videoWidth > 0 && media.videoHeight > 0
+      })).toBe(true)
+      await expect(resolution).toHaveText(await video.evaluate(el => {
+        const media = el as HTMLVideoElement
+        return `${media.videoWidth}x${media.videoHeight}`
+      }))
+    } else {
+      await expect(resolution).toHaveCount(0)
+    }
   } finally { held.open() }
 })
 
 async function expectFlatSurface(element: Locator) {
   await expect(element).toHaveCSS('background-image', 'none')
   await expect(element).toHaveCSS('box-shadow', 'none')
+}
+
+async function expectPlainPlayerSurface(element: Locator) {
+  await expectFlatSurface(element)
+  await expect(element).toHaveCSS('backdrop-filter', 'none')
 }
 
 async function expectMediaGlass(element: Locator) {
@@ -608,6 +624,124 @@ async function expectInsetGlass(element: Locator) {
   await expect(element).toHaveCSS('box-shadow', /inset/)
   await expect(element).toHaveCSS('backdrop-filter', 'none')
 }
+
+async function expectAccentGlass(element: Locator) {
+  await expectInsetGlass(element)
+  await expect(element).toHaveCSS('background-color', 'rgba(122, 225, 177, 0.22)')
+  await expect(element).toHaveCSS('color', 'rgb(193, 255, 225)')
+}
+
+async function expectRoundEnds(button: Locator) {
+  const radii = await button.evaluate(el => {
+    const style = getComputedStyle(el)
+    const [horizontal, vertical = horizontal] = style.borderTopLeftRadius.split(' ')
+    const y = vertical.endsWith('%') ? parseFloat(style.height) * parseFloat(vertical) / 100 : parseFloat(vertical)
+    return [parseFloat(horizontal) - parseFloat(style.borderLeftWidth), y - parseFloat(style.borderTopWidth), el.clientHeight / 2]
+  })
+  expect(radii[0]).toBe(radii[2])
+  expect(radii[1]).toBe(radii[2])
+}
+
+test('mobile recommendations identify the failed section and recover on retry', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  let broken = true
+  await page.route('**/__panda/fetch', route => {
+    const url = new URL(route.request().postDataJSON().url)
+    if (!url.pathname.endsWith('/movie/1001/recommendations')) return route.fallback()
+    return route.fulfill({ json: broken ? {} : [{ id: '1002', type: 'movie', title: '推荐影片' }] })
+  })
+  await page.goto(origin + '/#/detail/' + work)
+  const alert = page.locator('.mobile-watch__body [role=alert]').filter({ hasText: '相关推荐暂时无法加载' })
+  await expect(alert).toBeVisible()
+  broken = false
+  await alert.getByRole('button', { name: '重试' }).tap()
+  await expect(page.locator('.mobile-watch__body .card__title')).toHaveText('推荐影片')
+  await expect(alert).toHaveCount(0)
+})
+
+test('detail summary and startup update toast follow the mobile glass preference', async ({ page, browserName }) => {
+  const { files } = await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  const user = initialUserState()
+  user.settings.upstreamUpdateAutoCheck = true
+  user.settings.appUpdateAutoCheck = false
+  await page.route(origin + '/__panda/fetch', route => {
+    const url = new URL(route.request().postDataJSON().url)
+    if (url.hostname === 'api.github.com' && url.pathname.includes('/compare/')) {
+      return route.fulfill({ json: { status: 'ahead', ahead_by: 32, behind_by: 0 } })
+    }
+    if (url.pathname.endsWith('/movie/1001')) return route.fulfill({ json: {
+      id: '1001', type: 'movie', title: '回归影片', year: '2023', intro: '影片简介', actors: [{ name: '林晓' }],
+    } })
+    return route.fallback()
+  })
+  const toast = page.locator('.toast')
+  const toggle = page.locator('.watch-summary__toggle')
+  for (const enabled of [true, false]) {
+    user.settings.liquidGlass = enabled
+    files.set(primary, JSON.stringify(user))
+    await page.goto(origin + '/?glass=' + enabled + '#/detail/' + work)
+    await expect(toast).toHaveText('上游项目有 32 个新提交')
+    if (enabled) {
+      await expect(toast).toHaveCSS('background-image', /gradient\(/)
+      await expect(toast).toHaveCSS('box-shadow', /inset/)
+      await expect(toast).toHaveCSS('backdrop-filter', /blur\(/)
+      await expectInsetGlass(toggle)
+    } else {
+      await expect(toast).toHaveCSS('background-image', 'none')
+      await expectFlatSurface(toggle)
+    }
+    await toggle.tap()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const credits = page.locator('.watch-head .credits')
+    await expect(credits).toContainText('林晓')
+    if (enabled) {
+      await expectInsetGlass(credits)
+      expect(await credits.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThan(0)
+      await expect(toggle).toHaveCSS('color', 'rgb(193, 255, 225)')
+    } else await expectFlatSurface(credits)
+    await toggle.tap()
+    await expect(credits).toHaveCount(0)
+  }
+})
+
+test('inline playback options and danmu labels stay centered across narrow and wide detail layouts', async ({ page, browserName }) => {
+  const host = await videoHost()
+  page.once('close', host.close)
+  const { files } = await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android', host.origin)
+  const user = initialUserState()
+  user.settings.muted = true
+  user.settings.speed = 1.25
+  files.set(primary, JSON.stringify(user))
+  await page.route(host.origin + '/__panda/seg/test-token?*', route => route.continue())
+  await openInlinePlayer(page, host.origin)
+  const bar = page.locator('.player[data-mini] .player__bar')
+  await bar.getByRole('button', { name: '暂停' }).tap()
+  await expect(bar.getByRole('button', { name: extra.line, exact: true })).toBeVisible()
+  for (const [width, height] of [[320, 640], [390, 844], [568, 320], [667, 375], [820, 1180], [1180, 820]] as const) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(() => bar.evaluate(el => {
+      const bounds = el.getBoundingClientRect()
+      const pickers = el.querySelector<HTMLElement>('.player__mini-actions')!
+      const left = pickers.getBoundingClientRect()
+      const right = el.querySelector('.player__danmu-wrap')!.getBoundingClientRect()
+      const center = (start: DOMRect, end: DOMRect) => Math.abs(start.left + end.right - bounds.left - bounds.right) < 2
+      return pickers.scrollWidth <= pickers.clientWidth && el.scrollWidth <= el.clientWidth &&
+        (left.top >= right.bottom ? center(left, left) && center(right, right) : center(left, right))
+    }), { message: 'Centered controls at ' + width }).toBe(true)
+  }
+  await page.setViewportSize({ width: 320, height: 640 })
+  await bar.locator('.player__danmu-cfg').tap()
+  const options = page.locator('.danmu-pop__chips .chip')
+  await expect(options.first()).toBeVisible()
+  const offsets = await options.evaluateAll(buttons => buttons.map(el => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const label = range.getBoundingClientRect()
+    const button = el.getBoundingClientRect()
+    return Math.abs(label.left + label.width / 2 - button.left - button.width / 2)
+  }))
+  expect(Math.max(...offsets)).toBeLessThan(1)
+})
 
 // Check both sides of the contrast pair. The old glass rule kept the dark ink
 // but replaced the mint fill with a nearly transparent gradient.
@@ -644,18 +778,47 @@ test('titled episodes keep the number and title readable in the preview, sheet a
   await checkCurrent('.episode-strip')
   const all = page.getByRole('button', { name: extra.allEpisodes })
   await expectInsetGlass(all)
+  await expectRoundEnds(all)
   await expect(all).toHaveCSS('color', 'rgb(193, 255, 225)')
   await expect(all).toBeInViewport({ ratio: 1 })
   expect((await all.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  expect(await all.evaluate(element => {
+    const style = getComputedStyle(element)
+    return [style.paddingLeft, style.paddingRight]
+  })).toEqual(['13px', '9px'])
   await all.tap()
   await checkCurrent('.episode-sheet')
-  await page.locator('.episode-sheet .icon-btn').tap()
+  const sheet = page.locator('.episode-sheet')
+  const picture = page.locator('.mobile-watch__stage')
+  const stageTop = await picture.evaluate(node => node.getBoundingClientRect().top)
+  const expectRestored = async () => {
+    await expect(sheet).toHaveCount(0)
+    await expect(page.locator('.mobile-watch__body')).not.toHaveAttribute('inert', '')
+    await expect(all).toBeFocused()
+    expect(await picture.evaluate(node => node.getBoundingClientRect().top)).toBeCloseTo(stageTop, 0)
+  }
+  await sheet.getByRole('button', { name: '关闭', exact: true }).tap()
+  await expectRestored()
+  await all.tap()
+  expect(await page.evaluate(() => window.__pandaHandleBack?.())).toBe('handled')
+  await expectRestored()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await all.tap()
+  await sheet.getByRole('button', { name: '关闭', exact: true }).press('Escape')
+  await expectRestored()
+  await all.tap()
+  await sheet.getByText('山间的夜晚', { exact: true }).tap()
+  await expectRestored()
+  await expect(page.locator('.episode-strip [data-current] .eplist__title')).toHaveText('山间的夜晚')
+  await all.tap()
+  await sheet.getByText('海岸的清晨', { exact: true }).tap()
+  await expectRestored()
   await page.setViewportSize({ width: 1024, height: 768 })
   await checkCurrent('.watch-eps .eplist--cols')
 })
 
-for (const legacy of [false, true]) test(`long mobile series keep the current episode in view and support swiping, jumping and the fullscreen picker${legacy ? ' without WeakRef' : ''}`, async ({ page, browserName }) => {
-  test.skip(legacy && browserName !== 'chromium', 'Android WebView')
+for (const legacy of [false, true]) test(`long mobile series keep the current episode visible and show the episode picker only in fullscreen${legacy ? ' without WeakRef' : ''}`, async ({ page, browserName }) => {
+test.skip(legacy && browserName !== 'chromium', 'Android WebView')
   test.setTimeout(45_000)
   const host = await videoHost()
   page.once('close', host.close)
@@ -690,7 +853,7 @@ for (const legacy of [false, true]) test(`long mobile series keep the current ep
   await expectFlatSurface(strip)
   await expect(strip).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expectMintAction(strip.locator('[data-current]'))
-  await expectFlatSurface(strip.getByRole('link', { name: '第309集' }))
+  await expectInsetGlass(strip.getByRole('link', { name: '第309集' }))
   await expect(strip.getByRole('link', { name: '第309集' })).toHaveCSS('color', 'rgb(246, 247, 250)')
   if (browserName === 'chromium') {
     const box = (await strip.boundingBox())!
@@ -732,8 +895,10 @@ for (const legacy of [false, true]) test(`long mobile series keep the current ep
   await expect(sheet).toHaveCSS('background-color', 'rgb(19, 23, 32)')
   await expectFlatSurface(sheet.locator('.episode-picker__body'))
   await expectInsetGlass(sheet.getByRole('tab', { selected: true }))
+  await expectRoundEnds(sheet.getByRole('tab', { selected: true }))
   await expectFlatSurface(sheet.getByRole('tab', { selected: false }).first())
   await expectInsetGlass(sheet.getByRole('button', { name: '跳集' }))
+  await expectRoundEnds(sheet.getByRole('button', { name: '跳集' }))
   await expectMintAction(sheet.locator('[data-current]'))
   await expect(sheet.locator('[data-current]')).toBeInViewport({ ratio: 1 })
   const picture = (await video.boundingBox())!
@@ -756,51 +921,145 @@ for (const legacy of [false, true]) test(`long mobile series keep the current ep
   await expectMintAction(play)
   await play.tap()
   await expect(sheet).toBeHidden()
+  await expect(page.getByRole('button', { name: extra.allEpisodes })).toBeFocused()
   await expect(heading).toHaveText('第873集')
+  await expect(page.locator('.player__episodes')).toHaveCount(0)
   await expect(strip.locator('[data-current]')).toBeInViewport({ ratio: 0.99 })
   await expect.poll(() => video.evaluate((node: HTMLVideoElement) => node.readyState), { timeout: 15000 }).toBeGreaterThanOrEqual(2)
   await page.getByRole('button', { name: '全屏', exact: true }).tap()
   await page.setViewportSize({ width: 844, height: 390 })
-  await page.locator('.player__episodes').tap()
-  const drawer = page.locator('.player__panel')
-  await expect(drawer.getByRole('tab', { selected: true })).toHaveText('851-873')
-  await expect(drawer.locator('.ep')).toHaveCount(23)
-  await expectMintAction(drawer.locator('[data-current]'))
-  await expect(drawer.locator('[data-current]')).toBeInViewport({ ratio: 0.99 })
-  await drawer.getByRole('tab', { name: '351-400' }).tap()
-  await drawer.getByRole('link', { name: '第400集' }).tap()
-  await expect(heading).toHaveText('第400集')
-  await expect(drawer).toBeHidden()
   await expect(page.locator('.mobile-watch')).toHaveAttribute('data-fullscreen', '')
+  await expect(page.locator('.mobile-watch')).toHaveAttribute('data-fullscreen-view', '')
+  await expect(page.locator('.player__episodes')).toHaveCount(1)
+  for (const selector of ['.player__speed-picker', '.player__line-picker', '.player__episodes']) {
+    const control = page.locator(selector)
+    await expect(control).toHaveCSS('text-align', 'center')
+    await expect(control).toHaveCSS('justify-content', 'center')
+  }
+  const bottom = page.locator('.player[data-mobile-fullscreen] .player__bottom')
+  for (const [width, height, minSeek] of [[844, 390, 410], [568, 320, 135], [1180, 820, 745]] as const) {
+    await page.setViewportSize({ width, height })
+    await expect(bottom).toHaveJSProperty('clientWidth', width)
+    const row = await bottom.evaluate(bar => {
+      // Measure the touch targets independently of the fullscreen button's press animation.
+      const buttons = ['play', 'next', 'danmu-btn', 'danmu-cfg', 'speed-picker', 'episodes', 'line-picker', 'fullscreen'].map(name => {
+        const button = bar.querySelector<HTMLElement>('.player__' + name)!
+        return { left: button.offsetLeft, width: button.offsetWidth, height: button.offsetHeight,
+          icon: button.querySelector<HTMLElement>('.icon') ? getComputedStyle(button.querySelector<HTMLElement>('.icon')!).width : undefined }
+      })
+      return { buttons, seek: bar.querySelector('.seek')!.clientWidth, overflow: bar.scrollWidth - bar.clientWidth }
+    })
+    expect(row.overflow).toBe(0)
+    expect(row.seek).toBeGreaterThanOrEqual(minSeek)
+    for (const button of row.buttons) {
+      expect(button.width).toBeGreaterThanOrEqual(36)
+      expect(button.height).toBeGreaterThanOrEqual(40)
+    }
+    for (const [index, button] of row.buttons.entries()) {
+      const previous = row.buttons[index - 1]
+      if (index === 1 || index >= 3) expect(button.left - previous!.left - previous!.width).toBe(2)
+    }
+    expect(row.buttons[0]!.width).toBe(row.buttons[1]!.width)
+    expect(row.buttons[0]!.height).toBe(row.buttons[1]!.height)
+    expect(row.buttons[0]!.icon).toBe(row.buttons[1]!.icon)
+    expect(row.buttons[0]!.icon).toBe('24px')
+  }
+  await expect(heading).toHaveText('第873集')
+  await page.locator('.player__episodes').tap()
+  await expect(page.locator('.player__panel [data-current]')).toHaveText('873')
 })
 
-test('mobile video accepts inline double taps but reserves seeking and hold speed for fullscreen', async ({ page, browserName }) => {
-  test.setTimeout(45_000)
+async function openGesturePlayer(page: Page, browserName: string, layout: 'phone' | 'tablet' | 'legacy' = 'phone', initialSpeed: 0.75 | 1 | 1.25 | 1.5 | 2 = 1.25) {
   const host = await videoHost()
   page.once('close', host.close)
-  const { sources, files } = await mobileFixture(page, browserName === 'chromium' ? 'android' : 'ios', host.origin)
+  const { sources, files } = await mobileFixture(page, browserName === 'chromium' ? 'android' : layout === 'tablet' ? 'ipados' : 'ios', host.origin)
   sources.splice(1)
   const user = initialUserState()
   user.settings.muted = true
-  user.settings.speed = 1.25
+  user.settings.speed = initialSpeed
   files.set(primary, JSON.stringify(user))
   await page.route(`${host.origin}/__panda/seg/test-token?*`, route => route.continue())
+  if (layout === 'legacy') await useLegacyBundle(page, host.origin)
   await openInlinePlayer(page, host.origin)
   const video = page.locator('video.player__video')
   const gesture = page.locator('.player__gesture')
   const currentTime = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
   await expect.poll(currentTime, { timeout: 12000 }).toBeGreaterThan(0.3)
-  await expect(video).toHaveJSProperty('playbackRate', 1.25)
+  await expect(video).toHaveJSProperty('playbackRate', initialSpeed)
   const session = browserName === 'chromium' ? await page.context().newCDPSession(page) : undefined
-  const press = async (x: number) => {
-    if (session) return session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: 104 }] })
-    await page.mouse.move(x, 104)
+  const press = async (x: number, y = 104) => {
+    if (session) return session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await page.mouse.move(x, y)
     await page.mouse.down()
   }
   const move = (x: number, y = 104) => session
     ? session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] })
     : page.mouse.move(x, y)
   const release = () => session ? session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }) : page.mouse.up()
+  const hold = async (x: number, y = 104) => {
+    await press(x, y)
+    await expect(gesture).toContainText('2×', { timeout: 2000 })
+    await expect(video).toHaveJSProperty('playbackRate', 2)
+    // Keep holding past the old 500 ms hint timeout, with some finger drift.
+    await move(x + 16, y + 3)
+    await page.waitForTimeout(800)
+    await expect(gesture).toBeVisible()
+    await expect(gesture).toContainText('2×')
+    await expect(video).toHaveJSProperty('playbackRate', 2)
+    await expect(video).toHaveJSProperty('defaultPlaybackRate', 1.25)
+    await release()
+    await expect(gesture).toHaveCount(0)
+    await expect(video).toHaveJSProperty('playbackRate', 1.25)
+    await expect(video).toHaveJSProperty('paused', false)
+  }
+  return { video, gesture, currentTime, press, move, release, hold, session }
+}
+
+for (const layout of ['tablet', 'legacy'] as const) test(`${layout} inline video seeks while playing and restores speed after a hold`, async ({ page, browserName }) => {
+  test.skip(layout === 'legacy' && browserName !== 'chromium', 'Legacy Android WebView')
+  await page.setViewportSize({ width: 1024, height: 768 })
+  const { video, gesture, currentTime, press, move, release, hold, session } = await openGesturePlayer(page, browserName, layout)
+  const stageRadius = await page.locator('.mobile-watch__stage').evaluate(node => getComputedStyle(node).borderTopLeftRadius)
+  expect(parseFloat(stageRadius)).toBeGreaterThan(0)
+  for (const selector of ['.mobile-watch__player', '.player', '.player__video', '.player__handoff']) {
+    await expect(page.locator(selector)).toHaveCSS('border-top-left-radius', stageRadius)
+  }
+  const box = (await video.boundingBox())!
+  const x = box.x + box.width * 0.3
+  const y = box.y + box.height / 2
+  const start = await currentTime()
+  await press(x, y)
+  await move(x + box.width * 0.4, y)
+  await expect(gesture).toContainText('+12', { timeout: 1500 })
+  await release()
+  await expect.poll(currentTime).toBeGreaterThan(start + 11)
+  await expect(video).toHaveJSProperty('seeking', false)
+  await expect(video).toHaveJSProperty('paused', false)
+  await hold(x, y)
+  await press(x, y)
+  await expect(video).toHaveJSProperty('playbackRate', 2)
+  await move(x + 2, y + 20)
+  await expect(page.locator('.player__bottom')).toHaveCSS('opacity', '0')
+  await expect(gesture).toContainText('2×', { timeout: 1000 })
+  await expect(video).toHaveJSProperty('playbackRate', 2)
+  await release()
+  await expect(video).toHaveJSProperty('playbackRate', 1.25)
+  // The queued pause event can land between the two taps that resume playback.
+  const doubleTap = async () => {
+    await page.touchscreen.tap(x, y)
+    await page.touchscreen.tap(x, y)
+  }
+  await doubleTap()
+  await expect(video).toHaveJSProperty('paused', true)
+  await doubleTap()
+  await expect(video).toHaveJSProperty('paused', false)
+  await session?.detach()
+})
+
+test('mobile video supports double taps, swipe seeking and sustained hold speed inline and fullscreen', async ({ page, browserName }) => {
+  test.setTimeout(45_000)
+  const { video, gesture, currentTime, press, move, release, hold, session } = await openGesturePlayer(page, browserName)
+  await expect(page.locator('.player .osd')).toHaveCount(0)
   const doubleTap = async () => {
     await page.touchscreen.tap(66, 104)
     await page.touchscreen.tap(66, 104)
@@ -829,23 +1088,33 @@ test('mobile video accepts inline double taps but reserves seeking and hold spee
   }
   await reveal()
   await assertOverlay()
-  await press(250)
-  await page.waitForTimeout(550)
-  await expect(video).toHaveJSProperty('playbackRate', 1.25)
-  await release()
+  await hold(250)
   await doubleTap()
   await expect(video).toHaveJSProperty('paused', true, { timeout: 1500 })
   await expect(controls).not.toHaveAttribute('inert', '')
   await expect(watch).not.toHaveAttribute('data-fullscreen')
   const inlinePosition = await currentTime()
-  if (session) await touchSwipe(page, { x: 64, y: 104 }, { x: 220, y: 104 })
-  else {
-    await press(64)
-    await move(220)
-    await expect(gesture).toHaveCount(0)
-    await release()
-  }
+  const inlineBox = (await video.boundingBox())!
+  const inlineX = inlineBox.x + inlineBox.width * 0.3
+  const inlineReverseX = inlineBox.x + inlineBox.width * 0.7
+  const inlineY = inlineBox.y + inlineBox.height / 2
+  await press(inlineX, inlineY)
+  await move(inlineX + inlineBox.width * 0.4, inlineY)
+  await expect(gesture).toContainText('+12')
   expect(await currentTime()).toBeCloseTo(inlinePosition, 1)
+  await release()
+  await expect.poll(currentTime).toBeCloseTo(inlinePosition + 12, 1)
+  await press(inlineReverseX, inlineY)
+  await move(inlineReverseX - inlineBox.width * 0.4, inlineY)
+  await expect(gesture).toContainText('-12')
+  await release()
+  await expect.poll(currentTime).toBeCloseTo(inlinePosition, 1)
+  await press(inlineX, inlineY)
+  await move(inlineX + 9, inlineY + 65)
+  await release()
+  await expect(gesture).toHaveCount(0)
+  expect(await currentTime()).toBeCloseTo(inlinePosition, 1)
+  await expect(video).toHaveJSProperty('paused', true)
   await doubleTap()
   await expect(video).toHaveJSProperty('paused', false)
   await expect(controls).not.toHaveAttribute('inert', '')
@@ -854,31 +1123,50 @@ test('mobile video accepts inline double taps but reserves seeking and hold spee
   await page.setViewportSize({ width: 780, height: 390 })
   await expect(video).toHaveJSProperty('clientWidth', 780)
   await expect(watch.locator('.player')).not.toHaveAttribute('data-mini', '')
-  await press(250)
-  await expect(gesture).toContainText('2×')
-  await expect(gesture).toBeHidden({ timeout: 1200 })
-  await expect(video).toHaveJSProperty('playbackRate', 2)
-  await release()
-  await expect(video).toHaveJSProperty('playbackRate', 1.25)
+  const fullscreenButtons = ['.player__play', '.player__next', '.player__time > time', '.seek', '.player__time > span', '.player__danmu-btn', '.player__danmu-cfg', '.player__speed-picker', '.player__line-picker', '.player__fullscreen']
+    .map(selector => watch.locator(`.player[data-mobile-fullscreen] ${selector}`))
+  const row: Array<{ x: number; y: number; width: number; height: number }> = []
+  for (const button of fullscreenButtons) {
+    if (await button.count()) {
+      const box = await button.boundingBox()
+      if (box) row.push(box)
+    }
+  }
+  expect(row.length).toBe(10)
+  expect(row.every(box => Math.abs(box.y + box.height / 2 - row[0].y - row[0].height / 2) <= 2)).toBe(true)
+  expect(row.slice(1).every((box, index) => box.x >= row[index].x + row[index].width - 1)).toBe(true)
+  await expect(watch.locator('.player__next')).toBeDisabled()
+  await watch.locator('.player__danmu-cfg').tap()
+  const fullscreenDanmuPanel = page.locator('.danmu-pop')
+  await expect(fullscreenDanmuPanel).toBeVisible()
+  await fullscreenDanmuPanel.locator('.danmu-pop__close').tap()
+  await expect(fullscreenDanmuPanel).toBeHidden()
+  await hold(250)
   await press(100)
   await expect(gesture).toContainText('2×')
   await expect(video).toHaveJSProperty('playbackRate', 2)
   await move(100, 420)
-  await expect(video).toHaveJSProperty('playbackRate', 1.25)
-  await expect(gesture).toBeHidden()
+  await expect(video).toHaveJSProperty('playbackRate', 2)
+  await expect(gesture).toContainText('2×')
   await release()
+  await expect(video).toHaveJSProperty('playbackRate', 1.25)
+  await expect(gesture).toHaveCount(0)
   await doubleTap()
   await expect(video).toHaveJSProperty('paused', true)
   const before = await currentTime()
-  await press(64)
-  await move(376)
+  const fullscreenBox = (await video.boundingBox())!
+  const fullscreenX = fullscreenBox.x + fullscreenBox.width * 0.3
+  const fullscreenReverseX = fullscreenBox.x + fullscreenBox.width * 0.7
+  const fullscreenY = fullscreenBox.y + fullscreenBox.height / 2
+  await press(fullscreenX, fullscreenY)
+  await move(fullscreenX + fullscreenBox.width * 0.4, fullscreenY)
   await expect(gesture).toContainText('+12')
   expect(await currentTime()).toBeCloseTo(before, 1)
   await release()
   await expect.poll(currentTime).toBeCloseTo(before + 12, 1)
   await expect(video).toHaveJSProperty('paused', true)
-  await press(432)
-  await move(224)
+  await press(fullscreenReverseX, fullscreenY)
+  await move(fullscreenReverseX - fullscreenBox.width * 0.267, fullscreenY)
   await expect(gesture).toContainText('-8')
   await release()
   await expect.poll(currentTime).toBeCloseTo(before + 4, 1)
@@ -904,6 +1192,15 @@ test('mobile video accepts inline double taps but reserves seeking and hold spee
   await expect(controls).not.toHaveAttribute('inert', '')
   await expect(controls).toHaveCSS('opacity', '1')
   await assertOverlay()
+  const narrowBox = (await video.boundingBox())!
+  const narrowX = narrowBox.x + narrowBox.width / 2
+  await press(narrowX, 80)
+  await move(narrowX + 54, 80)
+  await expect(gesture).toBeVisible()
+  const preview = (await gesture.boundingBox())!
+  expect(preview.y + preview.height).toBeLessThan((await controls.locator('.seek').boundingBox())!.y)
+  await move(narrowX, 80)
+  await release()
   await video.tap({ position: { x: 66, y: 90 } })
   await expect(controls).toHaveCSS('opacity', '0')
   await doubleTap()
@@ -911,6 +1208,155 @@ test('mobile video accepts inline double taps but reserves seeking and hold spee
   await expect(controls).toHaveCSS('opacity', '1')
   await doubleTap()
   await expect(video).toHaveJSProperty('paused', false)
+  await session?.detach()
+})
+
+test('mobile video side swipes adjust brightness and volume in portrait', async ({ page, browserName }) => {
+  test.setTimeout(30_000)
+  const { video, gesture, press, move, release, session } = await openGesturePlayer(page, browserName)
+  const swipe = async (side: 'left' | 'right', distance: number) => {
+    const box = (await video.boundingBox())!
+    const x = box.x + box.width * (side === 'left' ? 0.15 : 0.85)
+    const y = box.y + box.height / 2
+    await press(x, y)
+    await move(x, y + distance)
+    return { box, x, y }
+  }
+
+  await swipe('left', -boxHeight(await video.boundingBox(), 0.22))
+  await expect(gesture).toHaveAttribute('data-adjusting', 'brightness')
+  await expect(gesture).toContainText('122%')
+  await release()
+  await expect(gesture).toHaveCount(0)
+  const brightPortrait = await video.evaluate(video => getComputedStyle(video).filter)
+  const portraitValue = Number(brightPortrait.match(/brightness\(([^)]+)\)/)?.[1])
+  expect(portraitValue).toBeGreaterThan(1.2)
+  expect(portraitValue).toBeLessThan(1.24)
+
+  await swipe('right', -boxHeight(await video.boundingBox(), 0.2))
+  await expect(gesture).toHaveAttribute('data-adjusting', 'volume')
+  await expect(gesture).toContainText('20%')
+  await expect(video).toHaveJSProperty('muted', false)
+  await expect.poll(() => video.evaluate(video => (video as HTMLVideoElement).volume)).toBeCloseTo(0.2, 2)
+  await release()
+  await expect(gesture).toHaveCount(0)
+  await session?.detach()
+})
+
+test('mobile video side swipes adjust brightness and volume in landscape', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 780, height: 500 })
+  const { video, gesture, press, move, release, session } = await openGesturePlayer(page, browserName)
+  const swipe = async (side: 'left' | 'right', distance: number) => {
+    const box = (await video.boundingBox())!
+    const x = box.x + box.width * (side === 'left' ? 0.15 : 0.85)
+    const y = box.y + box.height / 2
+    await press(x, y)
+    await move(x, y + distance)
+  }
+
+  await swipe('left', boxHeight(await video.boundingBox(), 0.18))
+  await expect(gesture).toHaveAttribute('data-adjusting', 'brightness')
+  await expect(gesture).toContainText('82%')
+  await release()
+  await expect(gesture).toHaveCount(0)
+
+  await swipe('right', -boxHeight(await video.boundingBox(), 0.1))
+  await expect(gesture).toHaveAttribute('data-adjusting', 'volume')
+  await expect(gesture).toContainText('10%')
+  await release()
+  await expect(gesture).toHaveCount(0)
+  await session?.detach()
+})
+
+function boxHeight(box: { height: number } | null, ratio: number) {
+  return (box?.height ?? 0) * ratio
+}
+
+test('inline speed menu centers the text of every option independently of the check mark', async ({ page, browserName }) => {
+  const { video, session } = await openGesturePlayer(page, browserName)
+  await session?.detach()
+  await page.locator('.player__play').tap()
+  const speed = page.locator('.player[data-mini] .player__speed-picker')
+  for (const [width, height] of [[390, 844], [820, 1180]] as const) {
+    await page.setViewportSize({ width, height })
+    await speed.tap()
+    const menu = page.getByRole('menu')
+    const options = menu.getByRole('menuitemradio')
+    await expect(options).toHaveCount(5)
+    await expect(options.locator('.menu__check')).toHaveCount(1)
+    const offsets = await options.evaluateAll(items => items.map(item => {
+      const text = item.querySelector('span')!.getBoundingClientRect()
+      const row = item.getBoundingClientRect()
+      return Math.abs(text.left + text.width / 2 - row.left - row.width / 2)
+    }))
+    expect(Math.max(...offsets)).toBeLessThan(1)
+    const rate = width === 390 ? 1.5 : 1.25
+    await menu.getByRole('menuitemradio', { name: rate + '×' }).tap()
+    await expect(menu).toBeHidden()
+    await expect(video).toHaveJSProperty('playbackRate', rate)
+  }
+})
+
+test('mobile 2x holds remain visible, seek previews show playback speed and inline actions stay ordered', async ({ page, browserName }) => {
+  test.setTimeout(35_000)
+  const { video, gesture, press, move, release, session } = await openGesturePlayer(page, browserName, 'phone', 2)
+  const player = page.locator('.mobile-watch .player')
+  const readout = player.locator('.player__top .player__quality-readout')
+  await expect(readout).toBeVisible()
+  expect(await readout.evaluate(node => node.parentElement?.classList.contains('player__heading-title'))).toBe(false)
+  expect(await readout.evaluate(node => node.parentElement?.classList.contains('player__heading'))).toBe(true)
+  expect(await readout.evaluate(node => getComputedStyle(node).borderTopWidth)).toBe('0px')
+  expect(await readout.evaluate(node => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
+  const titleRow = player.locator('.player__heading-title')
+  expect((await readout.boundingBox())!.y).toBeGreaterThan((await titleRow.boundingBox())!.y + (await titleRow.boundingBox())!.height - 1)
+  expect(await readout.evaluate(node => getComputedStyle(node).color)).toMatch(/0\.48\)$/)
+  const order = await player.locator('.player__mini-actions').evaluate(node =>
+    ['.player__danmu-wrap', '.player__speed-picker', '.player__line-picker']
+      .flatMap(selector => {
+        const control = node.querySelector(selector)
+        return control ? [control.getBoundingClientRect().left] : []
+      }))
+  await expect(player.locator('.player__episodes')).toHaveCount(0)
+  expect(order.length).toBe(3)
+  expect(order.every((x, index) => !index || x > order[index - 1]!)).toBe(true)
+  for (const selector of ['.player__speed-picker', '.player__line-picker']) {
+    const control = player.locator(selector)
+    await expect(control).toHaveCSS('text-align', 'center')
+    await expect(control).toHaveCSS('justify-content', 'center')
+  }
+  const actions = await player.locator('.player__mini-actions').boundingBox()
+  const fullscreen = await player.locator('.player__fullscreen').boundingBox()
+  expect(actions).not.toBeNull()
+  expect(fullscreen).not.toBeNull()
+  expect(actions!.x + actions!.width).toBeLessThanOrEqual(fullscreen!.x + 1)
+
+  const rateChanges: number[] = []
+  await video.evaluate(element => element.addEventListener('ratechange', () => {
+    (window as Window & { __gestureRateChanges?: number[] }).__gestureRateChanges?.push((element as HTMLVideoElement).playbackRate)
+  }))
+  await page.evaluate(() => { (window as Window & { __gestureRateChanges?: number[] }).__gestureRateChanges = [] })
+  await press(250)
+  await expect(gesture).toContainText('2×', { timeout: 2000 })
+  await expect(video).toHaveJSProperty('playbackRate', 2)
+  await release()
+  await expect(gesture).toHaveCount(0)
+  await expect(video).toHaveJSProperty('playbackRate', 2)
+  expect(await page.evaluate(() => (window as Window & { __gestureRateChanges?: number[] }).__gestureRateChanges)).toEqual([])
+
+  const bounds = (await video.boundingBox())!
+  await press(bounds.x + bounds.width * 0.3, bounds.y + bounds.height / 2)
+  await move(bounds.x + bounds.width * 0.7, bounds.y + bounds.height / 2)
+  await expect(gesture).toHaveAttribute('data-seeking', '')
+  await expect(gesture.locator('.player__gesture-speed')).toHaveText(/^2(?:\.0)?×$/)
+  const style = await gesture.evaluate(node => {
+    const background = getComputedStyle(node).backgroundColor
+    const color = getComputedStyle(node).color
+    return { background, color, shadow: getComputedStyle(node).boxShadow }
+  })
+  expect(style.background).toMatch(/0\.24\)$/)
+  expect(style.color).toMatch(/0\.64\)$/)
+  expect(style.shadow).toBe('none')
+  await release()
   await session?.detach()
 })
 
@@ -1084,6 +1530,7 @@ async function selectFullscreenSpeed(page: Page) {
   await page.getByRole('button', { name: '倍速', exact: true }).tap()
   const speedMenu = page.getByRole('menu', { name: '倍速' })
   await expect(speedMenu).toBeVisible()
+  await expectPlainPlayerSurface(page.locator('.line-sheet'))
   const bounds = await playerBox(page, '[role="menu"][aria-label="倍速"]')
   expect(bounds.left).toBeGreaterThan(bounds.appWidth / 2)
   expect(bounds.right).toBeCloseTo(bounds.appWidth, 0)
@@ -1145,6 +1592,10 @@ for (const device of fullscreenDevices) {
       // only after the real video has decoded data, before testing the rotation.
       await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState), { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
       await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0)
+      // cast.mp4 is 160x90. WebKit can transiently return the onscreen box
+      // from videoWidth/videoHeight during playback or rotation.
+      const resolution = watch.locator('.player__bar').getByText('160x90', { exact: true })
+      await expect(resolution).toBeInViewport({ ratio: 1 })
       const original = await video.elementHandle()
       const startTime = await video.evaluate((element: HTMLVideoElement) => element.currentTime)
       const inlineScroll = await watch.locator('.mobile-watch__body').evaluate(element => {
@@ -1177,12 +1628,18 @@ for (const device of fullscreenDevices) {
       await expect(app).toHaveAttribute('data-form-factor', device.formFactor)
       await expect(watch).toHaveAttribute('data-fullscreen-view', '')
       await expect(watch).not.toHaveAttribute('data-fullscreen-transition', '')
+      await expect(video).toHaveCSS('border-top-left-radius', '0px')
       await expect(watch.locator('.mobile-watch__info')).toBeHidden()
       await expect(watch.locator('.mobile-watch__player')).toHaveCSS('transform', 'none')
       expect(await video.evaluate((element, previous) => element === previous, original)).toBe(true)
       await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(startTime)
 
       const controls = watch.locator('.player__bar')
+      await expect(resolution).toBeInViewport({ ratio: 1 })
+      await expectPlainPlayerSurface(controls)
+      await expect(controls).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expectPlainPlayerSurface(controls.locator('.player__play'))
+      await expectPlainPlayerSurface(controls.locator('.player__fullscreen'))
       const pause = await controls.getByRole('button', { name: '暂停', exact: true }).boundingBox()
       const speed = await controls.getByRole('button', { name: '倍速', exact: true }).boundingBox()
       const midpoint = await page.evaluate(() => innerWidth / 2)
@@ -1225,11 +1682,67 @@ for (const device of fullscreenDevices) {
   })
 }
 
+test('short landscape player keeps timeline controls separate and both drawers usable', async ({ page, browserName }) => {
+  const host = await videoHost()
+  page.once('close', host.close)
+  await page.setViewportSize({ width: 320, height: 568 })
+  await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android', host.origin)
+  await page.route(host.origin + '/__panda/seg/test-token?*', route => route.continue())
+  await openInlinePlayer(page, host.origin)
+  const watch = page.locator('.mobile-watch')
+  const video = watch.locator('video')
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 15_000 }).toBeGreaterThan(0)
+  await watch.getByRole('button', { name: '全屏', exact: true }).tap()
+  await expect(watch).toHaveAttribute('data-fullscreen', '')
+  await page.setViewportSize({ width: 568, height: 320 })
+  await expect(watch).toHaveAttribute('data-fullscreen-view', '')
+  await expect(watch).not.toHaveAttribute('data-fullscreen-transition', '')
+
+  const play = await playerBox(page, '.player__play')
+  const seek = await playerBox(page, '.seek')
+  const danmu = await playerBox(page, '.player__danmu-btn')
+  expect(play.top).toBeCloseTo(seek.top, 0)
+  expect(play.top).toBeCloseTo(danmu.top, 0)
+  expect(play.right).toBeLessThan(seek.left)
+  expect(seek.right).toBeLessThan(danmu.left)
+  await watch.locator('.player__play').tap()
+  await expect(video).toHaveJSProperty('paused', true)
+  await expectPlainPlayerSurface(watch.locator('.player__bigplay'))
+
+  const settings = watch.locator('.player__danmu-cfg')
+  await settings.tap()
+  const panel = page.locator('.danmu-pop')
+  await expectPlainPlayerSurface(panel)
+  const danmuLeft = (await playerBox(page, '.danmu-pop')).left
+  await expectPlainPlayerSurface(settings)
+  const close = panel.locator('.danmu-pop__close')
+  await expectPlainPlayerSurface(close)
+  await panel.evaluate(el => { el.scrollTop = el.scrollHeight })
+  expect(await panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  await expect(panel.getByRole('textbox').last()).toBeInViewport({ ratio: 1 })
+  await expect(close).toBeInViewport({ ratio: 1 })
+  await close.tap()
+  await expect(panel).toBeHidden()
+
+  await watch.getByRole('button', { name: extra.line, exact: true }).tap()
+  const sheet = page.locator('.line-sheet')
+  await expectPlainPlayerSurface(sheet)
+  await expectPlainPlayerSurface(sheet.locator('.line-sheet__close'))
+  expect((await playerBox(page, '.line-sheet')).left).toBeCloseTo(danmuLeft, 0)
+  await expect(sheet.getByRole('menuitemradio', { checked: true })).toBeInViewport({ ratio: 1 })
+  await sheet.locator('.line-sheet__close').tap()
+  await expect(sheet).toBeHidden()
+  await watch.locator('.player__play').tap()
+  await expect(video).toHaveJSProperty('paused', false)
+})
+
 test('mobile route picker opens from the right and scrolls through every line', async ({ page, browserName }) => {
   const host = await videoHost()
   page.once('close', host.close)
   const { sources } = await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android', host.origin)
+  const longName = '影视资源 · 高清备用线路（华南）' + 'HD'.repeat(10)
   sources.splice(1)
+  sources[0]!.name = longName
   sources.push(...Array.from({ length: 18 }, (_, index) => {
     const number = String(index + 1).padStart(2, '0')
     return {
@@ -1245,15 +1758,15 @@ test('mobile route picker opens from the right and scrolls through every line', 
   await page.route(`${host.origin}/__panda/seg/test-token?*`, route => route.continue())
 
   await openInlinePlayer(page, host.origin)
-  await expectMediaGlass(page.locator('.player__bigplay'))
+  await expectPlainPlayerSurface(page.locator('.player__bigplay'))
   const video = page.locator('video.player__video')
   await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState), { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
 
   await page.getByRole('button', { name: extra.line, exact: true }).tap()
   const sheet = page.locator('.line-sheet')
   await expect(sheet).toBeVisible()
-  await expect(sheet).toHaveCSS('background-image', /gradient\(/)
-  await expect(sheet).toHaveCSS('background-color', browserName === 'chromium' ? 'rgb(19, 23, 32)' : 'rgba(19, 23, 32, 0.94)')
+  await expectPlainPlayerSurface(sheet)
+  await expect(sheet).toHaveCSS('background-color', 'rgb(19, 23, 32)')
   expect(await sheet.evaluate(element => Boolean(element.closest('.app')))).toBe(true)
 
   const geometry = await playerBox(page, '.line-sheet')
@@ -1263,6 +1776,9 @@ test('mobile route picker opens from the right and scrolls through every line', 
   expect(geometry.bottom).toBeCloseTo(geometry.appHeight, 0)
 
   const list = sheet.locator('.line-sheet__body')
+  const label = list.getByText(longName, { exact: true })
+  await expect(label).toBeVisible()
+  expect(await label.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
   expect(await list.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
   await expect(list).toHaveCSS('overflow-y', 'auto')
   await list.evaluate(element => { element.scrollTop = 0 })
@@ -1905,6 +2421,110 @@ const openSettings = async (page: Page) => {
   await expectSettingsReady(page)
 }
 
+test('about documents keep glass on their own surface and honor the appearance setting', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  await openSettings(page)
+  for (const glass of [true, false]) {
+    if (!glass) {
+      await page.getByRole('switch', { name: extra.liquidGlass }).tap()
+      await expect(page.locator('html')).not.toHaveAttribute('data-liquid-glass')
+    }
+    for (const name of [extra.sourceNoticeTitle, extra.openSourceLicenses]) {
+      const trigger = page.getByRole('button', { name, exact: true })
+      await trigger.scrollIntoViewIfNeeded()
+      await trigger.tap()
+      const sheet = page.getByRole('dialog', { name })
+      await expect(sheet).toBeVisible()
+      const close = sheet.getByRole('button', { name: '关闭' })
+      if (glass) {
+        await expect(sheet).toHaveCSS('background-color', 'rgba(16, 22, 32, 0.76)')
+        await expect(sheet).toHaveCSS('box-shadow', /inset/)
+        await expect(sheet).toHaveCSS('backdrop-filter', /blur\(20px\)/)
+        await expect(page.locator('.dialog-backdrop')).toHaveCSS('backdrop-filter', 'none')
+        await expectInsetGlass(close)
+      } else {
+        await expect(sheet).toHaveCSS('background-image', 'none')
+        await expect(close).toHaveCSS('background-image', 'none')
+      }
+      expect(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      if (name === extra.openSourceLicenses) expect(await page.evaluate(() => window.__pandaHandleBack?.())).toBe('handled')
+      else await close.tap()
+      await expect(sheet).toHaveCount(0)
+    }
+  }
+})
+
+test('settings pickers and clear buttons have 44px touch targets without taller pills', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  await page.setViewportSize({ width: 393, height: 895 })
+  await openSettings(page)
+  const controls = page.locator('.settings__body .select, .setgroup--data .btn--sm')
+  await expect(controls).toHaveCount(4)
+  for (const glass of [true, false]) {
+    const toggle = page.getByRole('switch', { name: extra.liquidGlass })
+    if (!glass) await toggle.tap()
+    await expect(toggle).toHaveAttribute('aria-checked', String(glass))
+    for (const control of await controls.all()) {
+      await control.scrollIntoViewIfNeeded()
+      await expect(control).toHaveCSS('height', '34px')
+      expect(await control.evaluate(el => {
+        const rect = el.getBoundingClientRect()
+        const x = rect.left + rect.width / 2
+        const y = rect.top + rect.height / 2
+        return [-21.5, 21.5].every(dy => el.contains(document.elementFromPoint(x, y + dy)))
+      })).toBe(true)
+    }
+  }
+})
+
+test('mobile poster corners match the skeleton before, during and after image loading', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  const catalogue = gate()
+  const image = gate()
+  await page.route(`${origin}/__panda/fetch`, async route => {
+    if (!new URL(route.request().postDataJSON().url).pathname.endsWith('/movie/recommend')) return route.fallback()
+    await catalogue.wait
+    const items = [
+      { id: '1100', title: '海报', type: 'movie', pic: { normal: 'https://img1.doubanio.com/view/photo/p1100.jpg' } },
+      { id: '1101', title: '无图', type: 'movie' },
+    ]
+    return route.fulfill({ json: { items, total: items.length, count: items.length } })
+  })
+  await page.route('**/__panda/img/**', async route => {
+    await image.wait
+    return route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="teal"/></svg>',
+    })
+  })
+  try {
+    await page.goto(origin + '/#/channel/movie')
+    const skeleton = page.locator('.card__media.skel').first()
+    await expect(skeleton).toBeVisible()
+    const corners = (target: Locator) => target.evaluate(el => {
+      const style = getComputedStyle(el)
+      return [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius, style.borderBottomRightRadius]
+    })
+    const radius = await corners(skeleton)
+    expect(radius.every(value => parseFloat(value) > 0)).toBe(true)
+    catalogue.open()
+    const frame = page.locator('.card[data-id="db-1100"] .card__media')
+    const poster = frame.locator('.card__img')
+    expect(await corners(frame)).toEqual(radius)
+    await expect(poster).toHaveCSS('opacity', '0')
+    expect(await corners(poster)).toEqual(radius)
+    expect(await corners(page.locator('.card__fallback').first())).toEqual(radius)
+    image.open()
+    await expect(poster).toHaveAttribute('data-loaded', '')
+    expect(await corners(poster)).toEqual(radius)
+    await expect(poster).toHaveCSS('opacity', '1')
+    expect(await corners(poster)).toEqual(radius)
+  } finally {
+    catalogue.open()
+    image.open()
+  }
+})
+
 test('liquid glass reaches page controls and toggles without resizing them', async ({ page, browserName }) => {
   await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android')
   await page.goto(origin + '/#/settings')
@@ -1940,9 +2560,9 @@ test('liquid glass reaches page controls and toggles without resizing them', asy
   await expect(toggle).toHaveCSS('backdrop-filter', 'none')
   await expect(toggle.locator('.switch__thumb')).toHaveCSS('backdrop-filter', 'none')
   await expect(toggle).toHaveCSS('background-color', 'rgba(122, 225, 177, 0.68)')
-  await expect(toggle).toHaveCSS('outline-style', 'solid')
+  await expect(toggle).toHaveCSS('outline-style', 'none')
   await expect(toggle.locator('.switch__thumb')).toHaveCSS('background-color', 'rgba(248, 252, 255, 0.9)')
-  await expect(toggle.locator('.switch__thumb')).toHaveCSS('outline-style', 'solid')
+  await expect(toggle.locator('.switch__thumb')).toHaveCSS('outline-style', 'none')
   await expectInsetGlass(secondaryButton)
   if (browserName === 'webkit') expect(await matchesDockLens()).toBe(true)
   else expect(await toggle.evaluate(node => getComputedStyle(node).boxShadow.includes('inset'))).toBe(true)
@@ -2118,6 +2738,145 @@ test('Android liquid glass finishes a saved change if Settings is hidden mid-sli
   expect(await page.locator('.app').evaluate(node => getComputedStyle(node, '::before').content)).toBe('none')
   await page.locator('.bottom-nav a[href="#/settings"]').tap()
   await expect(toggle).toBeChecked()
+})
+
+test('mobile Back keeps the phone layout while restoring Settings focus and the dock', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  await openSettings(page)
+  const root = page.locator('html')
+  const manage = page.getByRole('link', { name: extra.routeManageTitle, exact: true })
+  await expect(root).toHaveAttribute('data-bottom-nav', '')
+  const padding = await page.locator('.page.settings').evaluate(el => getComputedStyle(el).paddingBottom)
+  const viewport = page.locator('.mobile-tab-page[data-active] .scroll__viewport')
+  const top = await viewport.evaluate(el => {
+    el.scrollTop = 120
+    return el.scrollTop
+  })
+  expect(top).toBeGreaterThan(0)
+  await manage.tap()
+  await expect(page.locator('.route-page')).toHaveAttribute('data-view', 'list')
+  await expect(root).not.toHaveAttribute('data-bottom-nav', '')
+
+  const groups = page.locator('.route-page__bar .route-note')
+  await expect(groups).toHaveText('已开启 2 / 2 组')
+  await page.getByRole('switch', { name: extra.drpyLine }).tap()
+  await expect(groups).toHaveText('已开启 1 / 2 组')
+
+  // A check after navigation would miss a layout or label change at focus.
+  const restored = await page.evaluateHandle(() => {
+    const states: Array<{ layout?: string; dock: boolean; padding: string; top: number; groups: string | null }> = []
+    document.addEventListener('focusin', event => {
+      if (!(event.target instanceof Element) || !event.target.matches('.route-settings__trigger')) return
+      const root = document.documentElement
+      states.push({
+        layout: root.hasAttribute('data-mobile') ? root.dataset.formFactor : 'desktop',
+        dock: root.hasAttribute('data-bottom-nav'),
+        padding: getComputedStyle(event.target.closest('.page')!).paddingBottom,
+        top: event.target.closest('.scroll__viewport')!.scrollTop,
+        groups: document.getElementById('route-group-count')!.textContent,
+      })
+    })
+    return states
+  })
+  await page.evaluate(() => window.__pandaHandleBack?.())
+  await expect(manage).toBeFocused()
+  await expect(root).toHaveAttribute('data-bottom-nav', '')
+  expect(await restored.jsonValue()).toEqual([{ layout: 'phone', dock: true, padding, top, groups: '已开启 1 / 2 组' }])
+  await expect(manage).toHaveAccessibleDescription('已开启 1 / 2 组')
+  expect(await viewport.evaluate(el => el.scrollTop)).toBe(top)
+  const app = page.locator('.app')
+  await expect(app).toHaveCSS('will-change', 'auto')
+  await page.locator('.bottom-nav a[href="#/me"]').tap()
+  await expect(app).toHaveAttribute('data-active-tab', 'library')
+  await expect(app).toHaveCSS('will-change', 'auto')
+  await page.locator('.bottom-nav a[href="#/settings"]').tap()
+  await expect(manage).toBeVisible()
+  await expect(app).toHaveCSS('will-change', 'auto')
+})
+
+test('mobile Back slides away the outgoing frame and skips motion when requested', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  await openSettings(page)
+  const manage = page.getByRole('link', { name: extra.routeManageTitle, exact: true })
+  await manage.tap()
+  const add = page.locator('.route-page__footer .btn')
+  await add.tap()
+  const manager = page.locator('.route-page')
+  await expect(manager).toHaveAttribute('data-view', 'add')
+  const animations = await page.evaluateHandle(() => {
+    const names: string[] = []
+    document.addEventListener('animationstart', event => {
+      if (event.animationName.startsWith('mobile-return-')) names.push(event.animationName)
+    })
+    return names
+  })
+  const returns = () => animations.evaluate(names => names.filter(name => name === 'mobile-return-out').length)
+  await manager.getByRole('button', { name: '返回' }).tap()
+  await expect(manager).toHaveAttribute('data-view', 'list')
+  await expect.poll(returns).toBe(1)
+  await expect.poll(() => animations.evaluate(names => names.includes('mobile-return-in'))).toBe(true)
+  expect(await page.evaluate(() => window.__pandaHandleBack?.())).toBe('handled')
+  await expect(manage).toBeFocused()
+  await expect.poll(returns).toBe(2)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await manage.tap()
+  await add.tap()
+  await expect(manager).toHaveAttribute('data-view', 'add')
+  await manager.getByRole('button', { name: '返回' }).tap()
+  await expect(manager).toHaveAttribute('data-view', 'list')
+  await page.goBack()
+  await expect(manage).toBeFocused()
+  await expect(page.locator('.app')).toHaveCSS('will-change', 'auto')
+  expect(await returns()).toBe(2)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect(page.locator('.app')).toHaveCSS('will-change', 'auto')
+})
+
+test('mobile Back refreshes the route count and clears it if the new read fails', async ({ page }) => {
+  await mobileFixture(page, 'android')
+  await openSettings(page)
+  const manage = page.locator('.route-settings__trigger')
+  const groups = page.locator('.route-page__bar .route-note')
+  const app = page.locator('.app')
+  await manage.tap()
+  await expect(groups).toHaveText('已开启 2 / 2 组')
+  // Change the fixture after the manager has read it. A forward visit must
+  // refresh the description even if the old count is already available.
+  await page.evaluate(() => window.panda.drpy.setEnabled(false))
+  await page.evaluate(() => { location.hash = '#/settings' })
+  await expect(manage).toBeFocused()
+  await expect(manage).toHaveAccessibleDescription('已开启 1 / 2 组')
+  await expect(app).toHaveCSS('will-change', 'auto')
+
+  await manage.tap()
+  await expect(groups).toHaveText('已开启 1 / 2 组')
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'startViewTransition', { value: undefined })
+    window.panda.drpy.get = async () => { throw new Error('Fixture read failed') }
+    window.__pandaHandleBack?.()
+  })
+  await expect(manage).toBeFocused()
+  await expect(manage).toHaveAccessibleDescription(extra.routePurpose)
+  await expect(app).toHaveCSS('will-change', 'auto')
+})
+
+test('search Back reveals the restored page without the View Transition API', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'chromium' ? 'android' : 'ios')
+  await page.addInitScript(() => Object.defineProperty(document, 'startViewTransition', { value: undefined }))
+  await page.goto(origin + '/#/search?q=' + encodeURIComponent('回归影片'))
+  await expect(page.locator('.feature__title')).toBeVisible()
+  const back = () => page.evaluate(() => {
+    const result = window.__pandaHandleBack?.()
+    return { result, motion: document.querySelector('.app')!.getAnimations().some(a => a.effect?.getTiming().duration === 190) }
+  })
+  expect(await back()).toEqual({ result: 'back', motion: true })
+  await expect(page.locator('.search-home')).toBeVisible()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(origin + '/#/search?q=' + encodeURIComponent('回归影片'))
+  await expect(page.locator('.feature__title')).toBeVisible()
+  await page.evaluate(() => Promise.all(document.querySelector('.app')!.getAnimations().map(a => a.finished)).then(() => {}))
+  expect(await back()).toEqual({ result: 'back', motion: false })
+  await expect(page.locator('.search-home')).toBeVisible()
 })
 
 test('focused settings controls and nested Back work on WebViews without WeakRef', async ({ page }) => {
@@ -2313,11 +3072,12 @@ test('route manager keeps add actions readable before and after entering a route
   await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android')
   await page.goto(origin + '/#/settings/routes')
   const add = page.locator('.route-page__footer .btn')
-  await expectMintAction(add)
+  await expectAccentGlass(add)
   await add.tap()
   const form = page.locator('.route-settings__add')
   const submit = form.locator('button[type=submit]:visible')
   const selected = form.getByRole('tab', { selected: true })
+  await expectInsetGlass(form.locator('textarea:visible'))
   await expectInsetGlass(selected)
   await expectFlatSurface(form.getByRole('tab', { selected: false }).first())
   await expectFlatSurface(form.locator('.tabs'))
@@ -2327,14 +3087,14 @@ test('route manager keeps add actions readable before and after entering a route
   await expect(submit).toHaveCSS('color', 'rgba(246, 247, 250, 0.77)')
   await form.locator('textarea:visible').fill('https://custom.catalog.example.org/vod')
   await expect(submit).toBeEnabled()
-  await expectMintAction(submit)
+  await expectAccentGlass(submit)
   await page.setViewportSize({ width: 820, height: 1080 })
   if (browserName === 'chromium') {
     await page.emulateMedia({ contrast: 'more' })
     await expect(page.locator('html')).toHaveAttribute('data-glass', 'solid')
     await expectFlatSurface(selected)
-  }
-  await expectMintAction(submit)
+    await expectMintAction(submit)
+  } else await expectAccentGlass(submit)
   await form.locator('textarea:visible').fill('')
   await expect(submit).toBeDisabled()
   await expect(submit).toHaveCSS('background-color', 'rgb(37, 43, 56)')
@@ -2353,7 +3113,7 @@ test('route manager opens as a full page and keeps controls clear of system bars
   const add = manager.getByRole('button', { name: extra.customRouteAddTitle })
   const back = manager.getByRole('button', { name: '返回' })
   await expectInsetGlass(back)
-  await expectMintAction(add)
+  await expectAccentGlass(add)
   await page.evaluate(() => {
     const style = document.documentElement.style
     style.setProperty('--android-sat', '28px')
@@ -2459,6 +3219,8 @@ test('liquid glass preference applies to route management and restores its origi
   await expectFlatSurface(frame)
   await expect(frame).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(routeSwitch).toHaveCSS('background-image', /gradient\(/)
+  await expect(routeSwitch).toHaveCSS('outline-style', 'none')
+  await expect(routeSwitch.locator('.switch__thumb')).toHaveCSS('outline-style', 'none')
   await expect(routeSwitch.locator('.switch__thumb')).toHaveCSS('background-image', /gradient\(/)
   const frameLayout = await frame.evaluate(el => {
     const style = getComputedStyle(el)
@@ -2479,7 +3241,10 @@ test('liquid glass preference applies to route management and restores its origi
     return [style.width, style.minHeight, style.borderRadius, style.padding]
   })).toEqual(frameLayout)
   expect(await manager.locator('.switch').first().evaluate(el => [el.clientWidth, el.clientHeight])).toEqual(switchSize)
+  await expectFlatSurface(manager.locator('.route-page__footer .btn'))
+  await expect(manager.locator('.route-page__footer .btn')).toHaveCSS('background-color', 'rgb(122, 225, 177)')
   await manager.locator('.route-page__footer .btn').tap()
+  await expect(manager.locator('.route-settings__add textarea:visible')).toHaveCSS('background-image', 'none')
   await expect(manager.getByRole('tab', { selected: true })).toHaveCSS('background-image', 'none')
 
   await page.goto(origin + '/#/settings')
@@ -2508,6 +3273,8 @@ test('route manager filters manual tests and applies only the checked changes in
   await button('查看「内置第三方片源」').tap()
   await expect(manager.locator('.route-site')).toHaveCount(8)
   await expect(manager.getByRole('checkbox')).toHaveCount(0)
+  await expectInsetGlass(button(extra.routeTestHint))
+  await expectInsetGlass(button(extra.routeBatch))
   expect(probes).toHaveLength(0)
   await button(extra.routeTestHint).tap()
   await expect(manager.getByText('6 个已连通，2 个未连通')).toBeVisible()
@@ -2524,13 +3291,16 @@ test('route manager filters manual tests and applies only the checked changes in
   await expect(manager.getByText('已选 0 / 2 个片源')).toBeVisible()
   const tick = manager.locator('.route-site .route-tick').first()
   await expect(tick).toHaveCSS('color', 'rgba(0, 0, 0, 0)')
+  await expectInsetGlass(button('全选这 2 个'))
   await button('全选这 2 个').tap()
   await expect(manager.getByRole('checkbox', { checked: true })).toHaveCount(2)
   await expectMintAction(tick)
   await expect(button('开启 0 个')).toBeDisabled()
+  await expectFlatSurface(button('开启 0 个'))
   await expect(button('开启 0 个')).toHaveCSS('color', 'rgba(246, 247, 250, 0.63)')
   await expect(button('开启 0 个')).toHaveCSS('opacity', '1')
   await expect(button('关闭 2 个')).toBeInViewport({ ratio: 1 })
+  await expectInsetGlass(button('关闭 2 个'))
   await expect(button('关闭 2 个')).toHaveCSS('color', 'rgb(246, 247, 250)')
   await button(extra.routeUnpickAll).tap()
   await expect(manager.getByRole('checkbox', { checked: true })).toHaveCount(0)
@@ -2767,8 +3537,8 @@ test('mobile imports a TVBox repository together with a CMS portal and opens the
   await page.reload()
   await expect(settings).toBeVisible()
   const { list } = await page.evaluate(id => window.panda.data.sources(id, 1), work)
-  expect(list.map(row => row.name).sort()).toEqual(['xml.example.org', '仓库 HTTP 片源'])
-  const source = list.find(row => row.name === 'xml.example.org')!
+  expect(list.map(row => row.name).sort()).toEqual(['混合线路 · 2', '混合线路 · 仓库 HTTP 片源'])
+  const source = list.find(row => row.name === '混合线路 · 2')!
   const playback = await page.evaluate(({ id, key }) => window.panda.data.playbackFrom(id, 1, key), { id: work, key: source.key })
   expect(playback).toMatchObject({ sourceKey: source.key, format: 'hls' })
   const segment = new URL(playlist.contents.split(/\r?\n/).find(line => line.startsWith(origin))!)
@@ -2996,18 +3766,18 @@ test('mobile late catalogue responses extend the line menu and preserve the inli
     const video = page.locator('video')
     await video.evaluate(v => Reflect.set(v, 'catalogueNode', true))
     const before = await page.evaluate(id => window.panda.data.sources(id, 1), work)
-    expect(before.list.map(source => source.name)).toEqual(['early'])
+    expect(before.list.map(source => source.name)).toEqual(['目录合并 · early'])
     // Release the network response before its production catalogue deadline.
     // WebKit's media preparation can outlast that deadline on a busy runner.
     late.open()
     await expect.poll(() => page.evaluate(async id => (await window.panda.data.sources(id, 1)).list.map(source => source.name).sort(), work),
-      { timeout: 3_000 }).toEqual(['early', 'late'])
+      { timeout: 3_000 }).toEqual(['目录合并 · early', '目录合并 · late'])
     await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 15_000 }).toBeGreaterThanOrEqual(2)
     await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.5)
     await video.evaluate((v: HTMLVideoElement) => v.pause())
     const position = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
     await page.getByRole('button', { name: extra.line, exact: true }).click()
-    await expect(page.getByRole('menuitemradio', { name: 'late', exact: true })).toBeVisible()
+    await expect(page.getByRole('menuitemradio', { name: '目录合并 · late', exact: true })).toBeVisible()
     await page.keyboard.press('Escape')
     expect(await page.evaluate(async id => (await window.panda.data.sources(id, 1)).current, work)).toBe(before.current)
     expect(await video.evaluate(v => Reflect.get(v, 'catalogueNode'))).toBe(true)
@@ -3056,6 +3826,9 @@ test('Android plugin settings show a plain cloud management button and isolate p
   await page.reload()
   await page.getByRole('link', { name: extra.routeManageTitle, exact: true }).click()
   await page.getByRole('main').getByRole('button', { name: '查看「网盘仓库」', exact: true }).click()
+  const detail = page.getByRole('main', { name: extra.customRouteDetail })
+  await expectInsetGlass(detail.getByRole('button', { name: extra.tvBoxPlugins, exact: true }))
+  await expectInsetGlass(detail.getByRole('button', { name: extra.customRouteEdit, exact: true }))
   await page.getByRole('main').getByRole('button', { name: extra.tvBoxPlugins, exact: true }).click()
   const plugins = page.getByRole('main', { name: extra.tvBoxPlugins })
   await expect(plugins.getByText(extra.tvBoxPluginStatus + extra.tvBoxPending, { exact: true })).toBeVisible()
@@ -3244,7 +4017,7 @@ test('iOS manages built-in DRPY, imports self-authored JS from Add and plays whi
   await page.evaluate(() => window.panda.routes.setEnabled(null, false))
   const choices = await page.evaluate(id => window.panda.data.sources(id, 1), work)
   const names = choices.list.map(choice => choice.name)
-  expect(names).toContain('苹果测试站')
+  expect(names).toContain('ios-drpy')
   expect(names).not.toContain('爱看（官方）')
   await openInlinePlayer(page, base)
   const video = page.locator('video')
@@ -3459,6 +4232,21 @@ test('personal route details show latency tests for their saved sources', async 
   const manager = page.getByRole('main')
   await manager.getByRole('button', { name: '查看「自定义测试线路」' }).tap()
   const testButton = manager.getByRole('button', { name: extra.routeTestHint })
+  const actions = manager.locator('.route-bottom__actions')
+  const edit = actions.getByRole('button', { name: extra.customRouteEdit })
+  await expectInsetGlass(edit)
+  await expect(edit).toHaveCSS('color', 'rgb(193, 255, 225)')
+  const row = (await actions.boundingBox())!
+  const box = (await edit.boundingBox())!
+  expect(box.height).toBeGreaterThanOrEqual(48)
+  if (browserName === 'chromium') {
+    const plugins = actions.getByRole('button', { name: extra.tvBoxPlugins })
+    await expectInsetGlass(plugins)
+    const other = (await plugins.boundingBox())!
+    expect(other.y).toBeCloseTo(box.y, 0)
+    expect(other.width).toBeCloseTo(box.width, 0)
+    expect(box.x - other.x - other.width).toBeGreaterThanOrEqual(8)
+  } else expect(box.width).toBeCloseTo(row.width, 0)
   await testButton.tap()
   await expect(manager.locator('.route-test')).toContainText('1 个已连通')
   await expect(manager.getByText(/\d+ ms/)).toBeVisible()
@@ -3529,7 +4317,7 @@ test('relative CMS media uses the redirected response that supplied its playback
     const { list } = await window.panda.data.sources(id, 1)
     const urls: string[] = []
     for (const path of paths) {
-      const source = list.find(value => value.name === path)!
+      const source = list.find(value => value.name === '重定向回归 · ' + path)!
       const chosen = await window.panda.data.playbackFrom(id, 1, source.key)
       urls.push(new URL(chosen.url).searchParams.get('u')!)
     }
@@ -3578,7 +4366,7 @@ test('custom HLS preserves the chosen variant with its audio and subtitle playli
     const { routes } = await window.panda.routes.add!('独立音轨线路', config)
     await window.panda.routes.setEnabled(routes[0]!.id, true)
     const { list } = await window.panda.data.sources(id, 1)
-    const source = list.find(source => source.name === '独立音轨')!
+    const source = list.find(source => source.name === '独立音轨线路')!
     const playback = await window.panda.data.playbackFrom(id, 1, source.key)
     const master = await (await fetch(playback.url)).text()
     const resources = [...master.matchAll(/(?:URI="|^)(http[^\s"]+)/gm)].map(match => match[1]!)
@@ -3651,8 +4439,8 @@ test('mobile custom routes coexist with built-in sources and keep independent se
   await expect(settings.getByRole('switch', { name: '备用线路', checked: true })).toBeVisible()
   await expect(settings.getByRole('switch', { name: '内置第三方片源', checked: true })).toBeVisible()
   const mixed = await sources()
-  expect(mixed.list.map(entry => entry.name).sort()).toEqual(['a', 'b', 'c', 'HTTP 回归站点', '编辑后站点'].sort())
-  const customKey = mixed.list.find(entry => entry.name === 'HTTP 回归站点')!.key
+  expect(mixed.list.map(entry => entry.name).sort()).toEqual(['a', 'b', 'c', '手机自定义', '备用线路'].sort())
+  const customKey = mixed.list.find(entry => entry.name === '手机自定义')!.key
   expect(await page.evaluate(async ({ id, source }) => {
     const playback = await window.panda.data.playbackFrom(id, 1, source)
     return { format: playback.format, sourceKey: playback.sourceKey, body: await (await fetch(playback.url)).text() }
@@ -3671,11 +4459,11 @@ test('mobile custom routes coexist with built-in sources and keep independent se
   await expect(settings.getByRole('switch', { name: '内置第三方片源', checked: false })).toBeVisible()
   expect(await page.evaluate(({ id, selectionId }) => window.panda.data.acceptSwitch(id, 1, selectionId!), { id: work, selectionId: proposal.selectionId })).toBe(false)
   const callsBeforeCustomOnly = requests.length
-  expect((await sources()).list.map(entry => entry.name).sort()).toEqual(['HTTP 回归站点', '编辑后站点'].sort())
+  expect((await sources()).list.map(entry => entry.name).sort()).toEqual(['手机自定义', '备用线路'].sort())
   expect(requests.slice(callsBeforeCustomOnly).filter(host => host.endsWith('.fixture.example.org'))).toEqual([])
   await settings.getByRole('switch', { name: '手机自定义', checked: true }).click()
   await expect(settings.getByRole('switch', { name: '手机自定义', checked: false })).toBeVisible()
-  expect((await sources()).list.map(entry => entry.name)).toEqual(['编辑后站点'])
+  expect((await sources()).list.map(entry => entry.name)).toEqual(['备用线路'])
   await expect(page.evaluate(({ id, source }) => window.panda.data.playbackFrom(id, 1, source), { id: work, source: customKey })).rejects.toThrow(extra.noEpisode)
   await settings.getByRole('switch', { name: '备用线路', checked: true }).click()
   await expect(settings.getByRole('switch', { name: '备用线路', checked: false })).toBeVisible()
@@ -4086,6 +4874,135 @@ test('mobile library reads all pages in order, validates stored cards and keeps 
   await expect(page.evaluate(ids => window.panda.data.libraryPage(ids, '1'), ids)).rejects.toThrow(/cursor/)
 })
 
+test('library undo dismisses the removal notice across tabs and still reports save failures', async ({ page, browserName }) => {
+  const { files, failures } = await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  const user = initialUserState()
+  user.favorites = [work]
+  user.history = [{ id: work, episode: 1, position: 10, duration: 60, at: Date.now() }]
+  await page.setViewportSize({ width: 393, height: 895 })
+  const remove = page.locator('.library .card__remove')
+  const undo = page.getByRole('button', { name: '撤销' })
+  for (const glass of [true, false]) {
+    user.settings.liquidGlass = glass
+    files.set(primary, JSON.stringify(user))
+    await page.goto(origin + '/?glass=' + glass + '#/me')
+    for (const next of ['历史', '收藏']) {
+      await remove.tap()
+      await expect(undo).toBeVisible()
+      expect(await undo.evaluate(el => Math.min(el.clientWidth, el.clientHeight))).toBeGreaterThanOrEqual(44)
+      await undo.tap()
+      await page.getByRole('tab', { name: next }).tap()
+      await expect(page.locator('.toast')).toHaveCount(0, { timeout: 1000 })
+      await expect.poll(() => JSON.parse(files.get(primary)!)).toMatchObject({ favorites: user.favorites, history: user.history })
+    }
+  }
+  await remove.tap()
+  await expect(undo).toBeVisible()
+  failures.write = true
+  await undo.tap()
+  await expect(page.locator('.toast')).toHaveText([extra.saveError])
+  await expect(undo).toHaveCount(0)
+  expect(JSON.parse(files.get(primary)!).favorites).toEqual([])
+})
+
+test('mobile library removes only selected favorites, handles cancellation, write failures and undo', async ({ page, browserName }) => {
+  const { files, writes, failures } = await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
+  const favorites = ['db-2010', 'db-2011', 'db-2012']
+  const history = favorites.map(id => ({ id, episode: 1, position: 10, duration: 60, at: Date.now() }))
+  files.set(primary, JSON.stringify({ ...initialUserState(), favorites, history }))
+  files.set('meta-store', JSON.stringify(favorites.map(id => ({
+    updatedAt: Date.now(), kind: 'tv', item: { id, title: id, type: 'tv', genres: [] },
+  }))))
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto(origin + '/#/me')
+  const library = page.locator('.library')
+  const buttons = (name: string) => library.getByRole('button', { name, exact: true })
+  const cards = library.locator('.card[data-id]')
+  await expect(cards).toHaveCount(3)
+  await expect(cards.locator('.card__play')).toHaveCount(0)
+  await expect(cards.locator('.card__remove')).toHaveCount(3)
+  await expect(cards.first().locator('a')).toHaveAttribute('href', '#/detail/db-2010')
+  await cards.nth(1).locator('.card__remove').tap()
+  await expect(cards).toHaveCount(2)
+  await page.getByRole('button', { name: '撤销' }).tap()
+  await expect(cards).toHaveCount(3)
+  expect(JSON.parse(files.get(primary)!).favorites).toEqual(favorites)
+  await buttons('多选').tap()
+  await expect(buttons('删除（0）')).toBeDisabled()
+  await expect(cards.locator('a, .card__remove')).toHaveCount(0)
+  await buttons('db-2010').tap()
+  await buttons('db-2012').press('Space')
+  await expect(buttons('db-2012')).toHaveAttribute('aria-pressed', 'true')
+  await expect(library.locator('.card__check .icon')).toHaveCount(2)
+  await expect(page).toHaveURL(/#\/me$/)
+  const remove = buttons('删除（2）')
+  const dialog = page.getByRole('alertdialog', { name: '取消这 2 部影片的收藏？' })
+  await remove.tap()
+  await dialog.getByRole('button', { name: '取消', exact: true }).tap()
+  await expect(dialog).toBeHidden()
+  await expect(cards).toHaveCount(3)
+  failures.write = true
+  await remove.tap()
+  await dialog.getByRole('button', { name: '取消收藏' }).tap()
+  await expect(page.getByText(extra.saveError, { exact: true })).toBeVisible()
+  await expect(remove).toBeEnabled()
+  expect(JSON.parse(files.get(primary)!).favorites).toEqual(favorites)
+  failures.write = false
+  const before = writes.filter(key => key === primary).length
+  await remove.tap()
+  await dialog.getByRole('button', { name: '取消收藏' }).tap()
+  await expect(cards).toHaveCount(1)
+  await expect(cards).toHaveAttribute('data-id', 'db-2011')
+  await expect(buttons('多选')).toBeVisible()
+  expect(writes.filter(key => key === primary)).toHaveLength(before + 1)
+  expect(JSON.parse(files.get(backup)!).favorites).toEqual(favorites)
+  expect(JSON.parse(files.get(primary)!).history).toEqual(history)
+  await page.reload()
+  await expect(cards).toHaveCount(1)
+})
+
+test('mobile library select all covers unloaded history and never carries across tabs', async ({ page, browserName }) => {
+  const { files } = await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android')
+  const history = Array.from({ length: 65 }, (_, i) => ({
+    id: `db-${3000 + i}`, episode: 1, position: 6, duration: 60, at: Date.now() - i * 1000,
+  }))
+  const favorites = [history[0]!.id]
+  files.set(primary, JSON.stringify({ ...initialUserState(), favorites, history }))
+  files.set('meta-store', JSON.stringify(history.map(({ id }) => ({
+    updatedAt: Date.now(), kind: 'tv', item: { id, title: id, type: 'tv', genres: [] },
+  }))))
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await page.goto(origin + '/#/me/history')
+  const library = page.locator('.library')
+  const button = (name: string) => library.getByRole('button', { name, exact: true })
+  await expect(library.locator('.card[data-id]')).toHaveCount(30)
+  await expect(library.locator('.card__play')).toHaveCount(0)
+  await expect(library.locator('.card__progress')).toHaveCount(30)
+  await button('多选').tap()
+  await button('全选').tap()
+  await expect(button('删除（65）')).toBeEnabled()
+  await button('取消全选').tap()
+  await expect(button('删除（0）')).toBeDisabled()
+  await button('db-3000').tap()
+  await library.getByRole('tab', { name: '收藏' }).tap()
+  await button('多选').tap()
+  await expect(button('删除（0）')).toBeDisabled()
+  expect(await page.evaluate(() => window.__pandaHandleBack?.())).toBe('handled')
+  await expect(button('多选')).toBeVisible()
+  await library.getByRole('tab', { name: '历史' }).tap()
+  await button('多选').tap()
+  await button('全选').tap()
+  await page.locator('.scroll__viewport').evaluate(el => { el.scrollTop = el.scrollHeight })
+  await expect(library.locator('.card[data-id]')).toHaveCount(60)
+  await expect(button('db-3050')).toHaveAttribute('aria-pressed', 'true')
+  await expect(button('删除（65）')).toBeInViewport({ ratio: 1 })
+  await button('删除（65）').tap()
+  const dialog = page.getByRole('alertdialog', { name: '删除这 65 条观看历史？' })
+  await dialog.getByRole('button', { name: '删除' }).tap()
+  await expect(library.getByText('还没有观看记录')).toBeVisible()
+  expect(JSON.parse(files.get(primary)!)).toMatchObject({ favorites, history: [] })
+})
+
 test('rewatching the first unloaded history entry shows it immediately on return', async ({ page, browserName }) => {
   const { files } = await mobileFixture(page, browserName === 'webkit' ? 'ios' : 'android')
   const history = Array.from({ length: 65 }, (_, i) => ({
@@ -4160,10 +5077,17 @@ test('a missing history entry can be removed and undone on a narrow phone', asyn
   expect(await page.locator('.scroll__viewport').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   await remove.click()
   await expect(page.locator('.card__title')).toHaveText('回归影片')
-  await expect(page.locator('.toast')).toHaveCSS('background-color', 'rgba(20, 23, 30, 0.95)')
+  await expect(page.locator('.toast')).toHaveCSS('background-color', 'rgba(10, 14, 22, 0.8)')
   await page.getByRole('button', { name: '撤销' }).click()
   await expect(remove).toBeVisible()
   expect(JSON.parse(files.get(primary)!).history).toEqual([missing, available])
+  await page.getByRole('button', { name: '多选' }).tap()
+  await page.locator('.library-failures button').tap()
+  await expect(page.locator('.library-failures button')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: '删除（1）' }).tap()
+  await page.getByRole('alertdialog').getByRole('button', { name: '删除' }).tap()
+  await expect(page.locator('.library-failures')).toHaveCount(0)
+  expect(JSON.parse(files.get(primary)!).history).toEqual([available])
 })
 
 test('a missing favorite can be removed by ID and stays removed after reload', async ({ page, browserName }) => {
@@ -4248,6 +5172,148 @@ async function openPhoneCarousel(page: Page, platform: 'ios' | 'android', reduce
   return timer
 }
 
+test('mobile swipe previews track the finger, spring back and promote the same adjacent page', async ({ page, browserName }) => {
+  await openPhoneCarousel(page, browserName === 'chromium' ? 'android' : 'ios', 'no-preference')
+  const session = browserName === 'chromium' ? await page.context().newCDPSession(page) : null
+  const drag = async (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', x: number) => {
+    const point = { x, y: 450 }
+    const released = type === 'touchEnd' || type === 'touchCancel'
+    if (session) return session.send('Input.dispatchTouchEvent', { type, touchPoints: released ? [] : [point] })
+    await page.evaluate(({ type, point, released }) => {
+      const target = document.querySelector('.mobile-tab-page[data-active] .scroll__viewport')!
+      const touches = [{ clientX: point.x, clientY: point.y }]
+      target.dispatchEvent(Object.assign(new Event(type.toLowerCase(), { bubbles: true, cancelable: true }), {
+        touches: released ? [] : touches, changedTouches: touches,
+      }))
+    }, { type, point, released })
+  }
+  const active = page.locator('.mobile-tab-page[data-active]')
+  const preview = page.locator('.mobile-tab-page[data-preview]')
+  const start = async (x: number, to: number) => {
+    await drag('touchStart', x)
+    await drag('touchMove', to)
+    await expect(preview).toHaveAttribute('inert')
+    await expect(preview).toHaveAttribute('aria-hidden', 'true')
+    await expect(active).toHaveCount(1)
+    await expect.poll(async () => (await active.boundingBox())!.x).toBeCloseTo(to - x, 0)
+    const adjacent = (await preview.boundingBox())!
+    expect(adjacent.x).toBeCloseTo((to < x ? 320 : -320) + to - x, 0)
+  }
+  await start(255, 220)
+  await drag('touchEnd', 220)
+  await expect(preview).toHaveCount(0)
+  await expect(active).toHaveCSS('transform', 'none')
+  await expect(page).toHaveURL(origin + '/#/')
+  await start(255, 155)
+  await drag('touchMove', 95)
+  await expect(preview.locator('h1')).toHaveText('剧集')
+  await expect.poll(async () => (await preview.boundingBox())!.x).toBeCloseTo(160, 0)
+  const markerDelta = await page.locator('.topbar__tabs').evaluate(el => {
+    const center = (node: Element) => {
+      const rect = node.getBoundingClientRect()
+      return rect.x + rect.width / 2
+    }
+    const links = el.querySelectorAll('a')
+    return center(el.querySelector('.nav__indicator')!) - (center(links[0]) + center(links[1])) / 2
+  })
+  expect(Math.abs(markerDelta)).toBeLessThan(1)
+  const neighbor = await preview.elementHandle()
+  await expect(page).toHaveURL(origin + '/#/')
+  await drag('touchEnd', 95)
+  await expect(page).toHaveURL(origin + '/#/channel/tv')
+  await expect(preview).toHaveCount(0)
+  expect(await neighbor!.evaluate(el => el.matches('[data-active]:not([inert])'))).toBe(true)
+  await expect(active).toHaveCSS('transform', 'none')
+  await start(160, 240)
+  await expect(preview.locator('.m-hero')).toBeVisible()
+  await drag('touchMove', 120)
+  await expect(preview.locator('h1')).toHaveText('电影')
+  await expect(page.locator('.mobile-tab-page[data-tab=home]')).toHaveCSS('transform', 'none')
+  await drag('touchCancel', 120)
+  await expect(preview).toHaveCount(0)
+  await expect(page).toHaveURL(origin + '/#/channel/tv')
+  await start(65, 210)
+  await expect(preview.locator('.m-hero')).toBeVisible()
+  await drag('touchEnd', 210)
+  await expect(page).toHaveURL(origin + '/#/')
+  await expect(active).toHaveCSS('transform', 'none')
+  await expect(page.locator('.mobile-tab-page:not([hidden])')).toHaveCount(1)
+
+  await page.setViewportSize({ width: 820, height: 1080 })
+  await page.goto(origin + '/#/me')
+  const rail = page.locator('.tablet-rail')
+  await expect(rail).toBeVisible()
+  const before = await rail.boundingBox()
+  const historySize = await page.evaluate(() => history.length)
+  await drag('touchStart', 620)
+  await drag('touchMove', 320)
+  await expect(preview.locator('h1')).toHaveText('历史')
+  const first = (await active.locator('.scroll--page').boundingBox())!
+  const second = (await preview.locator('.scroll--page').boundingBox())!
+  expect(first.x + first.width).toBeCloseTo(second.x, 0)
+  expect(await rail.boundingBox()).toEqual(before)
+  await drag('touchEnd', 320)
+  await expect(page).toHaveURL(origin + '/#/me/history')
+  await expect(active).toHaveCSS('transform', 'none')
+  expect(await page.evaluate(() => history.length)).toBe(historySize)
+  await session?.detach()
+})
+
+test('mobile page swipes follow the category order and switch both library tabs without activating cards', async ({ page, browserName }) => {
+  const android = browserName === 'chromium'
+  await openPhoneCarousel(page, android ? 'android' : 'ios', 'reduce')
+  const swipe = async (left: boolean, y: number, distance = 180) => {
+    const from = { x: (left ? 245 : 65) + (page.viewportSize()!.width >= 600 ? 160 : 0), y }
+    const to = { x: from.x + (left ? -distance : distance), y: y + 6 }
+    if (android) return touchSwipe(page, from, to)
+    // Playwright has no native drag gesture on WebKit. Deliver the same touch sequence to the hit target.
+    await page.evaluate(({ from, to }) => {
+      const target = document.elementFromPoint(from.x, from.y)!
+      for (const type of ['touchstart', 'touchmove', 'touchend']) {
+        const point = type === 'touchstart' ? from : to
+        const touches = [{ clientX: point.x, clientY: point.y }]
+        target.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+          touches: type === 'touchend' ? [] : touches, changedTouches: touches,
+        }))
+      }
+    }, { from, to })
+  }
+  const category = page.locator('.topbar__tab[aria-current=page]')
+  await swipe(false, 450)
+  await expect(category).toHaveText('推荐')
+  await swipe(true, 450, 28)
+  await expect(category).toHaveText('推荐')
+  for (const label of ['剧集', '电影', '综艺', '动漫', '纪录片', '纪录片']) {
+    await swipe(true, 450)
+    await expect(category).toHaveText(label)
+    await expect(category).toBeInViewport({ ratio: 0.95 })
+  }
+  await swipe(false, 450)
+  await expect(category).toHaveText('动漫')
+  await page.evaluate(async id => {
+    await window.panda.user.dispatch({ type: 'favorite', id })
+    await window.panda.user.dispatch({ type: 'history:record', entry: { id, episode: 1, at: Date.now(), position: 2, duration: 30 } })
+  }, work)
+  await page.locator('.bottom-nav a[href="#/me"]').tap()
+  const current = page.getByRole('tab', { selected: true })
+  await expect(current).toHaveText('收藏')
+  await expect(page.locator('.library .card__media')).toBeVisible()
+  await swipe(true, 130)
+  await expect(current).toHaveText('历史')
+  await expect(page.locator('.library .card__progress')).toBeVisible()
+  await swipe(false, 150)
+  await expect(current).toHaveText('收藏')
+  await expect(page.locator('.library .card__remove')).toBeVisible()
+  await swipe(true, 400)
+  await expect(current).toHaveText('历史')
+  await swipe(true, 400)
+  await expect(current).toHaveText('历史')
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await expect(page.locator('.tablet-rail')).toBeVisible()
+  await swipe(false, 410)
+  await expect(current).toHaveText('收藏')
+})
+
 test('Android mobile carousel gives the current slide a full interval on a cached Home return', async ({ page }) => {
   const timer = await openPhoneCarousel(page, 'android', 'no-preference')
   const title = page.locator('.m-hero__title')
@@ -4275,7 +5341,11 @@ test('mobile carousel respects reduced motion and channel changes keep the selec
   const caption = page.locator('.m-hero__caption')
   await expect(caption).toHaveCSS('text-shadow', browserName === 'chromium' ? /0px 3px 8px$/ : /0px 6px 30px$/)
   await expect(timer).toHaveCSS('animation-name', 'none')
-  await page.locator('.m-hero__dot').nth(1).tap()
+  const dots = page.locator('.m-hero__dot')
+  expect(await dots.evaluateAll(nodes => nodes.map(el => [el.clientWidth, el.clientHeight, getComputedStyle(el, '::before').width]))).toEqual([
+    [24, 32, '7px'], [24, 32, '5px'], [24, 32, '5px'],
+  ])
+  await dots.nth(1).tap({ position: { x: 2, y: 16 } })
   await expect(page.locator('.m-hero__title')).toHaveText('推荐剧集2')
   if (browserName === 'chromium') {
     await touchSwipe(page, { x: 242, y: 198 }, { x: 75, y: 183 })
@@ -4448,6 +5518,40 @@ test.describe('high-density narrow phone', () => {
   })
 })
 
+test('person headings keep the photo or fallback beside the name on phones and tablets', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android')
+  const longName = '很长的影人姓名'.repeat(6)
+  await page.route('**/__panda/fetch', route => {
+    const path = new URL(route.request().postDataJSON().url).pathname
+    if (path.endsWith('/celebrity/5001')) return route.fulfill({ json: { title: '王明', cover: { normal: { url: 'https://img1.doubanio.com/view/celebrity/public/p1.jpg' } } } })
+    if (path.endsWith('/celebrity/5002')) return route.fulfill({ json: { title: longName } })
+    if (path.endsWith('/works')) return route.fulfill({ json: { works: [], total: 0 } })
+    return route.fallback()
+  })
+  await page.route('**/__panda/img/**', route => route.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="320"/>',
+  }))
+  const head = page.locator('.page__head--person')
+  const avatar = head.locator('.cast__avatar')
+  for (const id of ['5001', '5002']) {
+    await page.goto(origin + '/#/person/' + id)
+    await expect(head.locator('h1')).toHaveText(id === '5001' ? '王明' : longName)
+    if (id === '5001') await expect(avatar.locator('img')).toHaveAttribute('data-loaded', '')
+    else await expect(avatar).toHaveText('很')
+    for (const width of [393, 320, 768, 1024]) {
+      await page.setViewportSize({ width, height: 895 })
+      await expect.poll(() => head.evaluate(el => {
+        const photo = el.querySelector('.cast__avatar')!.getBoundingClientRect()
+        const name = el.querySelector('.page__heading')!.getBoundingClientRect()
+        const left = el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft)
+        return Math.abs(photo.left - left) < 1 && photo.width === photo.height && name.left - photo.right >= 12
+          && name.left - photo.right <= 16 && name.right <= innerWidth
+          && Math.abs(name.top + name.height / 2 - photo.top - photo.height / 2) < 1
+      })).toBe(true)
+    }
+  }
+})
+
 test('phone continue target, portraits and player Back survive a missing credits response', async ({ page, browserName }) => {
   const host = await videoHost()
   page.once('close', host.close)
@@ -4511,7 +5615,8 @@ test('phone continue target, portraits and player Back survive a missing credits
 test('route search keeps the exact station and record through playback, episodes and back', async ({ page, browserName }) => {
   const android = browserName === 'chromium'
   const { sources, files } = await mobileFixture(page, android ? 'android' : 'ios')
-  sources[0]!.name = '金牌'
+  const longName = '影视资源 · 高清备用线路（华南）' + 'HD'.repeat(10)
+  sources[0]!.name = longName
   sources[1]!.name = '小看'
   sources[2]!.name = '小山'
   const searches: string[] = [], details: string[] = []
@@ -4552,7 +5657,7 @@ test('route search keeps the exact station and record through playback, episodes
   await page.goto(origin + '/#/search?q=' + encodeURIComponent('回归影片'))
   await expect(page.locator('.feature__title')).toHaveText('回归影片')
   await page.evaluate(() => window.panda.drpy.setEnabled(false))
-  await expect(page.locator('.topbar__back')).toHaveCount(android ? 0 : 1)
+  await expect(page.locator('.topbar__back')).toBeVisible()
   const toggle = page.locator('.search__mode')
   const rail = page.locator('.route-search__rail')
   const cards = page.locator('.route-card')
@@ -4565,12 +5670,16 @@ test('route search keeps the exact station and record through playback, episodes
     await expect(page.locator('.route-search__head .spinner')).toBeVisible()
   } finally { slow.open() }
   await expect(page.locator('.route-search__head .spinner')).toHaveCount(0)
-  await expect(rail.locator('button')).toHaveText(['过滤2 条', '小看2 条', '金牌2 条'])
-  await expect(cards.locator('.route-card__source')).toHaveText(['小看', '金牌'])
+  await expect(rail.locator('button')).toHaveText(['过滤2 条', '小看2 条', longName + '2 条'])
+  await expect(cards.locator('.route-card__source')).toHaveText(['小看', longName])
   await expect(page.locator('.route-search')).not.toContainText(extra.partialSearch)
   await expect(page.locator('.route-search').getByRole('button', { name: '重试' })).toHaveCount(0)
   await expect(cards.first().locator('img')).toHaveAttribute('data-loaded', '')
   expect(await cards.first().getAttribute('href')).not.toBe(await cards.last().getAttribute('href'))
+  await rail.getByText(longName).tap()
+  const heading = page.locator('.route-search__head h2')
+  await expect(heading).toHaveText(longName)
+  expect(await heading.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true)
   await rail.getByText('小看').tap()
   await expect(cards.locator('.route-card__source')).toHaveText(['小看', '小看'])
   await page.locator('.route-search__more').tap()
@@ -4578,7 +5687,7 @@ test('route search keeps the exact station and record through playback, episodes
   await expect(cards).toHaveCount(2)
   await rail.getByText('过滤').tap()
   await expect(page.locator('.route-search__retry')).toHaveCount(0)
-  await expect(rail.locator('button')).toHaveText(['过滤2 条', '小看2 条', '金牌2 条'])
+  await expect(rail.locator('button')).toHaveText(['过滤2 条', '小看2 条', longName + '2 条'])
   await rail.getByText('小看').tap()
   await page.locator('.route-search__retry button').tap()
   await expect(cards.locator('.route-card__title')).toHaveText(['回归影片', '站内推荐', '第二页'])
@@ -4609,7 +5718,7 @@ test('route search keeps the exact station and record through playback, episodes
   expect(details).toEqual(['b/same'])
   expect(await page.evaluate(() => window.__pandaHandleBack?.())).toBe('back')
   await expect(rail.locator('[aria-pressed=true]')).toContainText('小看')
-  await expect(rail.locator('button')).toHaveText(['过滤2 条', '小看3 条', '金牌2 条'])
+  await expect(rail.locator('button')).toHaveText(['过滤2 条', '小看3 条', longName + '2 条'])
   await expect(cards).toHaveCount(3)
   expect(searches).toHaveLength(5)
   await toggle.tap()
@@ -4720,6 +5829,52 @@ test('route search shows saved import names on the rail, cards and details after
   await expect(page.locator('.route-card__source')).toHaveText(['我的片库'])
   await page.locator('.route-card').tap()
   await expect(page.locator('.watch-head__meta')).toContainText('我的片库')
+  await page.locator('.player__line-picker').tap()
+  await expect(page.getByRole('menuitemradio')).toHaveText([extra.automaticLine + ' · 我的片库', '我的片库'])
+  await page.locator('.line-sheet__close').tap()
+  await page.goto(origin + '/#/detail/' + work)
+  await page.locator('.player__line-picker').tap()
+  await expect(page.getByRole('menuitemradio', { name: '我的直连', exact: true })).toBeVisible()
+  await expect(page.locator('.line-sheet')).not.toContainText('fixture.example.org')
+  await page.locator('.line-sheet__close').tap()
+  await page.locator('.player__fullscreen').tap()
+  await page.setViewportSize({ width: 844, height: 390 })
+  await page.locator('.player[data-mobile-fullscreen] .player__line-picker').tap()
+  await expect(page.getByRole('menuitemradio', { name: '我的直连', exact: true })).toBeVisible()
+  await expect(page.locator('.line-sheet')).not.toContainText('fixture.example.org')
+})
+
+test('mobile search keeps icon-only modes accessible across compact and tablet widths', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android')
+  await page.goto(origin + '/#/')
+  const input = page.locator('.field__input')
+  const mode = page.locator('.search__mode')
+  for (const width of [320, 390, 600, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(page.locator('.app')).toHaveAttribute('data-form-factor', width < 600 ? 'phone' : 'tablet')
+    await expect(mode).toHaveText('')
+    await expect(mode).toHaveAccessibleName(extra.routeSearchOn)
+    await expect(mode).toHaveCSS('width', '44px')
+    await expect(mode).toHaveCSS('height', '44px')
+    await expect(mode).toBeInViewport({ ratio: 1 })
+    const space = await input.evaluate(async (el: HTMLInputElement) => {
+      await document.fonts.ready
+      const style = getComputedStyle(el, '::placeholder')
+      const context = document.createElement('canvas').getContext('2d')!
+      context.font = style.fontSize + ' ' + style.fontFamily
+      return el.clientWidth - context.measureText(el.placeholder).width
+    })
+    expect(space, `hint space at ${width}px`).toBeGreaterThanOrEqual(-1)
+    await mode.tap()
+    await expect(mode).toHaveText('')
+    await expect(mode).toHaveAccessibleName(extra.routeSearchOff)
+    await input.fill('回归影片')
+    await expect(mode).toBeInViewport({ ratio: 1 })
+    expect((await input.boundingBox())!.width).toBeGreaterThan(70)
+    await page.locator('.field__clear').tap()
+    await mode.tap()
+    await input.press('Escape')
+  }
 })
 
 test('route search remembers both modes across dismissal, home, history and restart', async ({ page, browserName }) => {
@@ -4728,14 +5883,27 @@ test('route search remembers both modes across dismissal, home, history and rest
   const toggle = page.locator('.search__mode')
   const input = page.locator('.field__input')
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(toggle.locator('.field__icon use')).toHaveAttribute('href', /#search$/)
+  await expect(toggle).toHaveText('')
+  await expect(toggle).toHaveAttribute('aria-label', extra.routeSearchOn)
+  // Focusing search expands the field on phones. Measure within that field.
+  const textInset = () => input.evaluate(el => el.getBoundingClientRect().left - el.closest('.field')!.getBoundingClientRect().left)
+  const start = await textInset()
   await page.evaluate(() => window.panda.drpy.setEnabled(false))
   await toggle.tap()
+  await expect(toggle.locator('.field__icon use')).toHaveAttribute('href', /#tv$/)
+  await expect(toggle).toHaveText('')
+  await expect(toggle).toHaveAttribute('aria-label', extra.routeSearchOff)
+  expect(await textInset()).toBeCloseTo(start, 0)
   await input.press('Escape')
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => JSON.parse(files.get(primary) ?? '{}').settings?.routeSearch).toBe(true)
   await page.reload()
   await expect(input).toHaveAttribute('placeholder', extra.routeSearchPlaceholder)
   await input.fill('回归影片')
+  await expect(toggle).toHaveAccessibleName(extra.routeSearchOff)
+  await expect(page.locator('.search__panel .suggest__item')).toHaveText('回归影片')
+  await expect(page.locator('.search__panel .suggest__item use')).toHaveAttribute('href', /#tv$/)
   await input.press('Enter')
   await expect(page.locator('.route-card')).toHaveCount(3)
   await page.evaluate(() => window.__pandaHandleBack?.())
@@ -4745,6 +5913,7 @@ test('route search remembers both modes across dismissal, home, history and rest
   await expect(page.locator('.route-card')).toHaveCount(3)
   await toggle.tap()
   await expect(page.locator('.feature__title')).toHaveText('回归影片')
+  await expect(toggle).toHaveAccessibleName(extra.routeSearchOn)
   await expect.poll(() => JSON.parse(files.get(primary)!).settings.routeSearch).toBe(false)
   await page.goto(origin + '/#/')
   await page.reload()
@@ -4799,11 +5968,15 @@ test('route search can start before typing and keeps mobile search controls in b
     await page.setViewportSize({ width, height: 844 })
     await expect(page.locator('.app')).toHaveAttribute('data-form-factor', width < 600 ? 'phone' : 'tablet')
     const row = page.locator('.topbar__row, .tablet-topbar__row')
-    await expect(row.getByRole('button', { name: '返回', exact: true })).toHaveCount(android ? 0 : 1)
-    if (android) await expect.poll(() => row.evaluate(el => {
+    const back = row.getByRole('button', { name: '返回', exact: true })
+    await expect(back).toBeInViewport({ ratio: 1 })
+    await expect(back).toHaveCSS('width', '44px')
+    await expect.poll(() => row.evaluate(el => {
       const style = getComputedStyle(el)
-      return Math.abs(el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - el.querySelector('.field')!.getBoundingClientRect().width)
-    })).toBeLessThan(1)
+      const field = el.querySelector('.field')!.getBoundingClientRect()
+      const arrow = el.querySelector('.topbar__back')!.getBoundingClientRect()
+      return field.left >= arrow.right && Math.abs(el.getBoundingClientRect().right - parseFloat(style.paddingRight) - field.right) < 1
+    })).toBe(true)
     expect(await page.locator('.route-search__layout').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
     const art = await page.locator('.route-card__poster').first().boundingBox()
     expect(art!.width).toBeGreaterThan(90)
@@ -4849,11 +6022,8 @@ test('phone search keeps recent terms and returns to the search home after conse
   const panel = page.locator('.search__panel')
   const back = page.locator('.topbar__back')
   const goBack = async () => {
-    if (browserName === 'webkit') await back.tap()
-    else {
-      await expect(back).toHaveCount(0)
-      expect(await page.evaluate(() => window.__pandaHandleBack?.())).not.toBe('exit')
-    }
+    await expect(back).toBeInViewport({ ratio: 1 })
+    await back.tap()
   }
   await expect(navigation).toBeVisible()
   await input.tap()
@@ -4877,8 +6047,9 @@ test('phone search keeps recent terms and returns to the search home after conse
   await expect(page.locator('.feature__title')).toHaveText('回归影片')
   const actions = page.locator('.feature__actions .btn')
   await expectFlatSurface(page.locator('.feature'))
-  await expectMintAction(page.locator('.feature__actions .btn--primary'))
+  await expectAccentGlass(page.locator('.feature__actions .btn--primary'))
   await expectInsetGlass(page.locator('.feature__actions .btn:not(.btn--primary)'))
+  await expect(page.locator('.feature__actions .btn:not(.btn--primary)')).toHaveCSS('background-color', 'rgba(195, 222, 250, 0.14)')
   const [play, detail] = await actions.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().toJSON()))
   expect(detail.x - play.x - play.width).toBeGreaterThanOrEqual(7)
   expect(detail.width).toBeCloseTo(play.width, 0)
@@ -5039,25 +6210,33 @@ test('tablet channels keep filters aligned and the selection visible across rota
   await expect.poll(async () => (await first.boundingBox())!.y).toBeCloseTo(gridTop, 0)
 })
 
-test('Android tablet keyboard leaves search and the focused route address above the IME', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium')
-  await page.setViewportSize({ width: 1143, height: 686 })
-  await mobileFixture(page, 'android')
+test('tablet keyboard leaves search and the focused route address above the IME', async ({ page, browserName }) => {
+  const ipad = browserName === 'webkit'
+  const height = ipad ? 820 : 686
+  await page.setViewportSize({ width: ipad ? 1180 : 1143, height })
+  await mobileFixture(page, ipad ? 'ipados' : 'android')
   await page.goto(origin + '/#/settings')
   await expect(page.locator('.tablet-topbar__title')).toHaveText('设置')
-  const keyboard = (height: number) => page.evaluate(inset => {
+  const keyboard = (inset: number) => page.evaluate(({ ipad, inset }) => {
+    if (ipad) {
+      // A docked iPad keyboard shrinks the visual viewport, not the layout viewport.
+      const viewport = window.visualViewport!
+      Object.defineProperty(viewport, 'height', { configurable: true, value: window.innerHeight - inset })
+      viewport.dispatchEvent(new Event('resize'))
+      return
+    }
     const style = document.documentElement.style
     style.setProperty('--android-sat', '24px')
     style.setProperty('--android-sab', '33px')
     style.setProperty('--android-ime', inset + 'px')
-  }, height)
+  }, { ipad, inset })
   await keyboard(0)
   const search = page.locator('.field__input')
   await search.tap()
   await expect(page.locator('.hotlist__item').last()).toBeVisible()
   await keyboard(373)
   const panel = page.locator('.search__panel')
-  await expect.poll(() => panel.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(313)
+  await expect.poll(() => panel.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(height - 373)
   await keyboard(0)
   await search.press('Escape')
   await page.getByRole('link', { name: extra.routeManageTitle, exact: true }).tap()
@@ -5067,10 +6246,96 @@ test('Android tablet keyboard leaves search and the focused route address above 
   await keyboard(373)
   await expect(address).toBeFocused()
   await expect(address).toBeInViewport({ ratio: 1 })
-  await expect.poll(() => address.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(313)
+  await expect.poll(() => address.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThan(height - 373)
+  await expect.poll(() => page.locator('.route-settings__body').evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(height - 373)
   await expect(page.locator('.route-settings__add button[type=submit]:visible')).toBeInViewport({ ratio: 1 })
   await keyboard(0)
-  await expect(page.getByRole('textbox', { name: extra.customRouteName, exact: true })).toBeInViewport({ ratio: 1 })
+  await expect.poll(() => page.locator('.route-settings__body').evaluate(el => el.getBoundingClientRect().bottom)).toBeGreaterThan(height - 150)
+  const name = page.getByRole('textbox', { name: extra.customRouteName, exact: true })
+  await expect(name).toBeInViewport({ ratio: 1 })
+  await name.fill('平板片库')
+  await address.fill(JSON.stringify({ sites: [{ name: '片库', type: 4, api: 'https://custom.catalog.example.org/vod' }] }))
+  await page.locator('.route-settings__add button[type=submit]:visible').tap()
+  const entry = page.locator('.route-imports .route-entry')
+  await expect(entry).toContainText(extra.routeAddedOff)
+  await entry.getByRole('switch').tap()
+  await expect(entry.getByRole('switch')).toBeChecked()
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await entry.getByRole('button', { name: '查看「平板片库」' }).tap()
+  await expect(page.getByRole('heading', { name: '平板片库' })).toBeVisible()
+  const back = page.locator('.route-page__bar').getByRole('button', { name: '返回' })
+  await back.tap()
+  await expect(entry.getByRole('switch')).toBeChecked()
+  await back.tap()
+  await expect(page.locator('.route-settings__trigger')).toContainText('已开启 3 / 3 组')
+})
+
+test('tablet search uses the available row and keeps glass actions and route filters across rotation', async ({ page, browserName }) => {
+  const ipad = browserName === 'webkit'
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await mobileFixture(page, ipad ? 'ipados' : 'android')
+  await page.goto(origin + '/#/')
+  const field = page.locator('.tablet-topbar .field__input')
+  await field.tap()
+  await page.locator('.topbar__back').tap()
+  await expect(field).not.toBeFocused()
+  await expect(page.locator('.search__panel')).toBeHidden()
+  await expect(page).toHaveURL(origin + '/#/')
+  await field.fill('回归影片')
+  await field.press('Enter')
+  const actions = page.locator('.feature__actions')
+  const play = actions.getByRole('link', { name: '播放', exact: true })
+  const detail = actions.getByRole('link', { name: '详情', exact: true })
+  const row = page.locator('.tablet-topbar__row')
+  const mode = row.locator('.search__mode')
+  await expect(play).toBeVisible()
+  await page.evaluate(() => window.panda.drpy.setEnabled(false))
+  for (const [width, height] of [[600, 900], [820, 1180], [1180, 820]]) {
+    await page.setViewportSize({ width, height })
+    await expect(row.getByRole('button', { name: '返回', exact: true })).toBeInViewport({ ratio: 1 })
+    await expect.poll(() => row.evaluate(el => el.clientWidth - el.querySelector('.field')!.clientWidth)).toBeLessThanOrEqual(64)
+    await expectAccentGlass(play)
+    await expectInsetGlass(detail)
+    await expect(play).toHaveCSS('height', '44px')
+    const [left, right] = await Promise.all([play.boundingBox(), detail.boundingBox()])
+    expect(left!.width).toBeCloseTo(right!.width, 0)
+    expect(right!.x + right!.width).toBeLessThan(width)
+  }
+  await mode.tap()
+  await expect(page.locator('.route-card')).toHaveCount(3)
+  const station = page.locator('.route-search__rail button').nth(1)
+  await station.tap()
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await expect(station).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.route-card')).toHaveCount(1)
+  await expect(field).toHaveValue('回归影片')
+  await page.locator('.route-card').tap()
+  await expect(page.locator('.watch-head__title')).toBeVisible()
+  await page.locator('.player__top').getByRole('button', { name: '返回', exact: true }).tap()
+  await expect(station).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.route-card')).toHaveCount(1)
+  await field.fill('临时修改')
+  const back = row.getByRole('button', { name: '返回', exact: true })
+  await back.tap()
+  await expect(field).toHaveValue('回归影片')
+  await expect(page.locator('.route-card')).toHaveCount(1)
+  await mode.tap()
+  await expect(play).toBeVisible()
+  await back.tap()
+  await expect(page.locator('.search-home')).toBeVisible()
+  await back.tap()
+  await expect(page).toHaveURL(origin + '/#/')
+  await page.locator('.tablet-rail a[href="#/settings"]').tap()
+  await page.getByRole('switch', { name: extra.liquidGlass }).tap()
+  await expect(page.locator('html')).not.toHaveAttribute('data-liquid-glass', '')
+  await field.fill('回归影片')
+  await field.press('Enter')
+  await expectFlatSurface(play)
+  await expect(play).toHaveCSS('background-color', 'rgb(122, 225, 177)')
+  await expect(play).toHaveCSS('color', 'rgb(11, 12, 15)')
+  // The plain secondary button keeps its one-pixel outline.
+  await expect(detail).toHaveCSS('background-image', 'none')
+  await expect(detail).toHaveCSS('backdrop-filter', 'none')
 })
 
 test('tablet search shares the category row and suggestions stay tappable', async ({ page }) => {
@@ -5338,6 +6603,7 @@ test('Android bottom navigation retains the dock and lens shadows through Settin
 test('Android bottom navigation fades only the incoming channel or settings viewport', async ({ page }) => {
   await mobileFixture(page, 'android')
   await page.goto(origin + '/#/')
+  const app = page.locator('.app')
   const visible = page.locator('.mobile-tab-page[data-active]')
   const settings = page.locator('.mobile-tab-page[data-tab="settings"]')
   const nav = page.locator('.bottom-nav')
@@ -5348,6 +6614,7 @@ test('Android bottom navigation fades only the incoming channel or settings view
     await expect(visible).toHaveCSS('animation-name', 'mobile-tab-arrive')
     await expect(visible).toHaveCSS('transform', 'none')
     await expect(visible).toHaveCSS('opacity', '1')
+    await expect(app).toHaveCSS('will-change', 'auto')
     if (href === '#/settings') await expect(settings).toHaveCSS('will-change', 'opacity')
     await expect(visible.locator(href === '#/settings' ? '.setgroup__label' : '.filters__row--sort').first()).toHaveCSS('animation-name', 'none')
     await expect(page.locator('.mobile-tab-page:not([hidden])')).toHaveCount(1)
@@ -5360,6 +6627,7 @@ test('Android bottom navigation fades only the incoming channel or settings view
   await expect(visible.locator('.settings')).toBeVisible()
   await expect(visible).toHaveCSS('animation-name', 'none')
   await expect(settings).toHaveCSS('will-change', 'auto')
+  await expect(app).toHaveCSS('will-change', 'auto')
 })
 
 test('phone bottom navigation reuses visited tab pages without animated overlap', async ({ page, browserName }) => {

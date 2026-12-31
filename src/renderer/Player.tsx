@@ -32,6 +32,7 @@ import { beginPlaybackMetric, recordPlaybackMetric } from '../shared/playback-me
 import { manualSwitchOffset, scorePlaybackOffsets, videoFrameSample, waitForSeek } from './playback-alignment'
 import { isAppleMobile, isMobilePlatform } from './device'
 import { checkAbort } from './abort'
+import { getNativeSystemControls, type NativeSystemControls } from '../mobile/native-bridge'
 
 /** A source that has shown nothing this long after it was chosen is replaced. */
 const START_MS = 15_000
@@ -226,6 +227,7 @@ function PlayerMedia({
 }) {
   const episode = episodeKey ? episodeToPlay(item, requested, episodeKey) : requested
   const { state, dispatch } = useUser()
+  const nativeSystemControls = useMemo<NativeSystemControls | undefined>(() => getNativeSystemControls(), [])
 
   const notify = useNotify()
   const root = useRef<HTMLDivElement>(null)
@@ -289,8 +291,10 @@ function PlayerMedia({
   const startupWatch = useRef<StartupWatchdog | null>(null)
   const [quality, setQuality] = useState<Quality>(sessionPreferences.quality ?? state.settings.quality)
   const [speed, setSpeed] = useState<Speed>(activeSpeed.current)
-  const [volume, setVolumeState] = useState(state.settings.volume)
-  const [muted, setMuted] = useState(state.settings.muted)
+  const [volume, setVolumeState] = useState(() => nativeSystemControls?.getSystemVolume() ?? state.settings.volume)
+  const [muted, setMuted] = useState(() => nativeSystemControls ? false : state.settings.muted)
+  const [brightness, setBrightness] = useState(() => nativeSystemControls?.getScreenBrightness() ?? 1)
+  const brightnessCurrent = useRef(brightness)
   const [request, setRequest] = useState<{
     revision: number
     retry: boolean
@@ -507,21 +511,41 @@ function PlayerMedia({
     catch (error) { if (mounted.current) notify(errorText(error)) }
   }
   const saveVolume = async () => {
+    if (nativeSystemControls) return
     clearTimeout(volumeTimer.current)
     try { await dispatch({ type: 'settings', patch: { volume: latest.current.volume, muted: latest.current.muted } }) }
     catch (error) { notify(errorText(error)) }
   }
   const setVolume = (next: number, show = false, mute = false) => {
-    const value = clamp(next)
-    latest.current.volume = value; latest.current.muted = mute
-    setVolumeState(value); setMuted(mute)
-    if (video.current) { video.current.volume = value; video.current.muted = mute }
+    const requested = clamp(next)
+    const value = nativeSystemControls?.setSystemVolume(requested) ?? requested
+    const appliedMute = nativeSystemControls ? false : mute
+    latest.current.volume = value; latest.current.muted = appliedMute
+    setVolumeState(value); setMuted(appliedMute)
+    if (video.current) {
+      video.current.volume = nativeSystemControls ? 1 : value
+      video.current.muted = appliedMute
+    }
     clearTimeout(volumeTimer.current)
-    volumeTimer.current = setTimeout(() => void saveVolume(), 200)
-    if (show) showOsd(volumeIcon(value, mute), Math.round((mute ? 0 : value) * 100) + '%')
+    if (!nativeSystemControls) volumeTimer.current = setTimeout(() => void saveVolume(), 200)
+    if (show) showOsd(volumeIcon(value, appliedMute), Math.round((appliedMute ? 0 : value) * 100) + '%')
     wake()
   }
+  const adjustBrightness = (delta: number) => {
+    const value = nativeSystemControls?.adjustScreenBrightness(delta) ?? clamp(brightnessCurrent.current + delta, 0.35, 1.5)
+    brightnessCurrent.current = value
+    setBrightness(value)
+    wake()
+    return value
+  }
   const mute = () => {
+    if (nativeSystemControls) {
+      const current = nativeSystemControls.getSystemVolume()
+      const next = current > 0 ? 0 : UNMUTE_VOLUME
+      setVolume(next, false, false)
+      showOsd(volumeIcon(next, false), Math.round(next * 100) + '%')
+      return
+    }
     const current = latest.current
     const off = !current.muted && current.volume > 0
     const value = current.volume === 0 && !off ? UNMUTE_VOLUME : current.volume
@@ -1016,7 +1040,8 @@ function PlayerMedia({
       started.current = false
       sourceHealthy.current = false
       setWaiting(true); setReady(false); setPaused(!playRequested.current); setLevels([]); setActualQuality(source.quality); setActualResolution(undefined)
-      v.volume = latest.current.volume; v.muted = latest.current.muted
+      v.volume = nativeSystemControls ? 1 : latest.current.volume
+      v.muted = latest.current.muted
       v.defaultPlaybackRate = activeSpeed.current; v.playbackRate = activeSpeed.current
       let active = true, failed = false, recovered = false, positioned = false, sourceStarted = false, progressAt = Date.now()
       bufferScene.current = 'playing'
@@ -1036,9 +1061,11 @@ function PlayerMedia({
       let address = source.url
       let reattaching = false
       let reattachTimeout: ReturnType<typeof setTimeout> | undefined
+      let hasDecodedSize = false
       const updateDecodedResolution = () => {
         const resolution = formatResolution(v.videoWidth, v.videoHeight)
         if (!resolution) return
+        hasDecodedSize = true
         setActualResolution(resolution)
         setActualQuality(resolutionQuality(v.videoWidth, v.videoHeight))
       }
@@ -1153,6 +1180,8 @@ function PlayerMedia({
       })
       const takeOver = () => {
         if (!active || failed || !positioned || v.seeking || v.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return false
+        // Native HLS can report 0x0 at loadedmetadata without a matching resize.
+        if (!hasDecodedSize) updateDecodedResolution()
         const target = clamp(media.targetPosition, 0, Math.max(0, v.duration - 0.1))
         if (!sourceStarted && needsStartupSeek(v.currentTime, target, source.format, { initial: !origin, appleMobile, reattaching, paused: v.paused })) {
           // WebKit can emit seeked with the old clock while loading a paused replacement.
@@ -1241,6 +1270,7 @@ function PlayerMedia({
       })
       on('timeupdate', () => {
         if (reattaching) return
+        if (!hasDecodedSize && v.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) updateDecodedResolution()
         // WebKit can resume after a rate change without a matching playing event.
         // Confirm forward progress on the decoded source before hiding the spinner.
         if (waitingAt !== undefined && sourceStarted && !v.paused && !v.seeking &&
@@ -1466,22 +1496,40 @@ function PlayerMedia({
     if (v && appleMobile) v.setAttribute('webkit-playsinline', 'true')
   }, [appleMobile])
 
+  useEffect(() => () => {
+    nativeSystemControls?.resetScreenBrightness()
+  }, [nativeSystemControls])
+
   const hide = () => {
     clearTimeout(idleTimer.current)
     setIdle(true)
   }
   const legacyTouch = mobile && typeof window.PointerEvent === 'undefined'
   const gestures = usePlayerGestures({
-    video, idle: hideControls, fullscreen: mobileFullscreen,
+    video, legacyTouch, idle: hideControls, fullscreen: mobileFullscreen,
     // Ignore touches spanning a native rotation, including release after Back.
     enabled: Boolean(mobileWatch && fullscreen === fullscreenView && ready && !casting && !danmuOpen && !panelOpen && !error),
     onToggle: play, onSeek: seekTo, onReveal: wake, onHide: hide,
+    onBrightness: adjustBrightness,
+    onVolume: delta => {
+      if (nativeSystemControls) {
+        const value = nativeSystemControls.adjustSystemVolume(delta)
+        latest.current.volume = value; latest.current.muted = false
+        setVolumeState(value); setMuted(false)
+        if (video.current) { video.current.volume = 1; video.current.muted = false }
+        wake()
+        return value
+      }
+      const current = latest.current
+      const value = clamp((current.muted ? 0 : current.volume) + delta)
+      setVolume(value, true)
+      return value
+    },
   })
   const onVideoClick = (event: React.MouseEvent<HTMLVideoElement>) => {
     if (danmuOpen) setDanmuOpen(false)
     else if (!mobile) play()
-    // Pointer-enabled WebViews already handled the tap on pointerup.
-    else if (legacyTouch && !busy) gestures.onTap(event.clientX, event.clientY)
+    // Touch and pointer releases already handled taps. Keep keyboard activation.
     else if (event.detail === 0 && !casting && !busy && !error) {
       if (hideControls) wake()
       else hide()
@@ -1579,22 +1627,30 @@ function PlayerMedia({
   const qualityValue = currentQuality ?? quality
   const qualityItems = choices.map(value => ({ value, label: qualityOptionLabel(value, levels, value === qualityValue ? actualResolution : undefined) }))
   const qualityDisplay = actualResolution ?? t.player.quality
-  const qualityPicker = choices.length > 0 ? (mobileFullscreen && !legacyTouch
-    ? <MobilePlayerPicker compact label={t.player.quality} value={qualityValue} items={qualityItems}
+  const fixedQuality = choices.length <= 1
+  const qualityReadout = mobile && fixedQuality && actualResolution
+    ? <span className="player__quality-readout">{actualResolution}</span> : null
+  const qualityPicker = choices.length > 1 ? (mobileFullscreen && !legacyTouch
+    ? <MobilePlayerPicker className="btn btn--ghost player__quality-picker" compact label={t.player.quality} value={qualityValue} items={qualityItems}
       onChange={changeQuality} onOpenChange={onPickerOpenChange}>{qualityDisplay}</MobilePlayerPicker>
-    : <SelectMenu className="btn btn--ghost" label={t.player.quality} side="top" portalContainer={appHost}
+    : <SelectMenu className="btn btn--ghost player__quality-picker" label={t.player.quality} side="top" portalContainer={appHost}
       value={qualityValue} items={qualityItems} onChange={changeQuality}>{qualityDisplay}</SelectMenu>)
-    : actualResolution ? <span className="player__quality-readout">{actualResolution}</span> : null
+    : mobile ? null : actualResolution ? <span className="player__quality-readout">{actualResolution}</span> : null
   const speedPicker = mobileFullscreen
-    ? <MobilePlayerPicker compact label={t.player.speed} value={speed} items={SPEED_ITEMS}
+    ? <MobilePlayerPicker className="btn btn--ghost player__speed-picker" compact label={t.player.speed} value={speed} items={SPEED_ITEMS}
       onChange={changeSpeed} onOpenChange={onPickerOpenChange}>{speedButtonLabel(speed)}</MobilePlayerPicker>
-    : <SelectMenu className="btn btn--ghost" label={t.player.speed} side="top" portalContainer={appHost}
+    : <SelectMenu className="btn btn--ghost player__speed-picker" popupClassName="menu--player-speed" label={t.player.speed} side="top" portalContainer={appHost}
       value={speed} items={SPEED_ITEMS} onChange={changeSpeed}>{speedButtonLabel(speed)}</SelectMenu>
   const linePicker = lines && (lines.manual || lines.list.length > 0) ? (mobile && !legacyTouch
-    ? <MobilePlayerPicker label={extra.line} value={lineValue} items={lineItems}
+    ? <MobilePlayerPicker className="btn btn--ghost player__line-picker" label={extra.line} value={lineValue} items={lineItems}
       onChange={changeLine} onOpenChange={onPickerOpenChange}>{extra.line}</MobilePlayerPicker>
-    : <SelectMenu className="btn btn--ghost" label={extra.line} side="top" portalContainer={appHost}
+    : <SelectMenu className="btn btn--ghost player__line-picker" label={extra.line} side="top" portalContainer={appHost}
       value={lineValue} items={lineItems} onChange={changeLine}>{extra.line}</SelectMenu>) : null
+  const episodePicker = item.episodes && (!mobile || mobileFullscreen)
+    ? legacyPicker
+      ? <button ref={pickerButton} className="btn btn--ghost player__episodes" aria-expanded={panelOpen} onClick={() => setPanelOpen(true)}>{t.player.episodes}</button>
+      : <Dialog.Trigger className="btn btn--ghost player__episodes">{t.player.episodes}</Dialog.Trigger>
+    : null
   const shade = <div className="player__shade" />
   const showingSourceNotice = sourceNotice === noticeKey && !error && !casting
   const mobileError = mobile && Boolean(error)
@@ -1603,12 +1659,12 @@ function PlayerMedia({
     if (embedded && onSelectEpisode) onSelectEpisode(ep, key)
     else if (ep !== episode || key !== episodeKey) go(episodePath(item.id, ep, key), { replace: true })
   }
-  return <Dialog.Root open={!legacyPicker && panelOpen} onOpenChange={legacyPicker ? undefined : setPanelOpen}><Shell className="player" ref={root} data-embedded={dataAttr(embedded)} data-mini={dataAttr(mini)} data-paused={dataAttr(paused)} data-waiting={dataAttr(busy && !error)} data-error={dataAttr(error)} data-casting={dataAttr(casting)} data-idle={dataAttr(hideControls)}
+  return <Dialog.Root open={!legacyPicker && panelOpen} onOpenChange={legacyPicker ? undefined : setPanelOpen}><Shell className="player" ref={root} data-embedded={dataAttr(embedded)} data-mini={dataAttr(mini)} data-mobile-fullscreen={dataAttr(mobileFullscreen)} data-paused={dataAttr(paused)} data-waiting={dataAttr(busy && !error)} data-error={dataAttr(error)} data-casting={dataAttr(casting)} data-idle={dataAttr(hideControls)}
     data-up-next={dataAttr(mini && upNext !== null && !panelOpen)}
-    data-choosing-episode={dataAttr(mobile && panelOpen)} data-gesturing={dataAttr(mobile && (gestures.boosting || gestures.preview || dragPosition !== null))}
+    data-choosing-episode={dataAttr(mobile && panelOpen)} data-gesturing={dataAttr(mobile && (gestures.boosting || gestures.preview || gestures.adjustment || dragPosition !== null))}
     onPointerDown={mobile ? undefined : wake} onFocus={wake} onKeyDown={wake}>
     <video className="player__video" ref={video} playsInline preload="auto" crossOrigin="anonymous" poster={embedded ? undefined : (item.backdrop ?? undefined)}
-      {...(mobileWatch && !legacyTouch ? gestures.handlers : {})} onContextMenu={mobile ? event => event.preventDefault() : undefined}
+      style={nativeSystemControls ? undefined : { filter: `brightness(${brightness})` }} {...(mobileWatch ? gestures.handlers : {})} onContextMenu={mobile ? event => event.preventDefault() : undefined}
       onClick={onVideoClick} onDoubleClick={mobile ? undefined : toggleFullscreen} />
     <img className="player__handoff" ref={handoff} alt="" aria-hidden="true" />
     {mobileError && <MediaImage className="player__error-art" src={item.backdrop ?? item.poster} />}
@@ -1625,7 +1681,10 @@ function PlayerMedia({
     </div>}
     <header className="player__top" inert={hideControls} onPointerDown={mobile ? wake : undefined}>
       <IconButton name="arrow-left" className="icon-btn--lg" label={fullscreen && embedded ? t.player.exitFullscreen : t.action.back} shortcut={mobileFullscreen ? undefined : 'Esc'} onClick={leave} />
-      <div className="player__heading"><span className="player__title" role="heading" aria-level={1} title={item.title}>{item.title}</span>{episodeHeading(item, episode) && <span className="player__ep">{episodeHeading(item, episode)}</span>}</div>
+      <div className={qualityReadout ? 'player__heading player__heading--resolution' : 'player__heading'}>
+        <div className="player__heading-title"><span className="player__title" role="heading" aria-level={1} title={item.title}>{item.title}</span>{episodeHeading(item, episode) && <span className="player__ep">{episodeHeading(item, episode)}</span>}</div>
+        {qualityReadout}
+      </div>
       {cast?.kind === 'dlna' && currentMedia && <DlnaCasting key={`${episode}:${currentMedia.url}`} bridge={cast} media={currentMedia} video={video} player={root} enabled={ready && !error} title={[item.title, episodeHeading(item, episode)].filter(Boolean).join(' · ')} notify={notify}
         onConnecting={value => { dlnaConnecting.current = value }} onStart={startCast} onPosition={value => {
           dlnaPosition.current = value
@@ -1636,18 +1695,22 @@ function PlayerMedia({
         onActive={setCasting} onUrl={(source, url) => changeAirPlayAddress.current?.(source, url) ?? false}
         onToggle={play} onSeek={seekTo} />}
     </header>
-    {!casting && !gestures.preview && <div className="player__center">
+    {!casting && !gestures.preview && !gestures.adjustment && <div className="player__center">
       <button className="player__bigplay" aria-label={t.player.play} tabIndex={-1} onClick={play} disabled={!ready}><Icon name="play" /></button>
       {busy && !error && <span className="spinner" role="status" aria-label={extra.loading} />}
       {error ? <PlaybackError error={error} retry={() => retry()} lines={lines} onChangeLine={changeLine} portalContainer={appHost} /> : null}
     </div>}
-    {gestures.showBoostHint || gestures.preview ? <div className="player__gesture" data-speed={dataAttr(gestures.showBoostHint)} role="status">
-      {gestures.preview ? <>
+    {gestures.adjustment || gestures.boosting || gestures.preview ? <div className="player__gesture" data-speed={dataAttr(gestures.boosting)} data-seeking={dataAttr(Boolean(gestures.preview))} data-adjusting={gestures.adjustment?.kind} role="status">
+      {gestures.adjustment ? <>
+        <Icon name={gestures.adjustment.kind === 'brightness' ? 'sliders' : volumeIcon(gestures.adjustment.value, false)} />
+        <span>{Math.round(gestures.adjustment.value * 100)}%</span>
+      </> : gestures.preview ? <>
         <Icon name={gestures.preview.delta < 0 ? 'rewind' : 'forward'} />
         <time>{clock(position)}</time>
         <span>{gestures.preview.delta > 0 ? '+' : ''}{fmt(t.player.seconds, { n: gestures.preview.delta })}</span>
+        {speed > 1 && <span className="player__gesture-speed">{speedLabel(speed)}</span>}
       </> : <><Icon name="forward" /><span>{fmt(extra.holdSpeed, { speed: gestures.holdRate })}</span></>}
-    </div> : <div className="osd" role="status" data-open={dataAttr(feedback)}>{feedback && <><Icon name={feedback.name} /><span>{feedback.text}</span></>}</div>}
+    </div> : feedback ? <div className="osd" role="status" data-open=""><Icon name={feedback.name} /><span>{feedback.text}</span></div> : null}
     <button className="btn btn--glass player__skip" data-open={dataAttr(!casting && showSkipIntro(time.position, currentMedia ?? {}, state.settings) && upNext === null && !panelOpen)} onClick={() => { if (currentMedia?.intro) seekTo(currentMedia.intro.end) }}>{t.player.skipIntro}</button>
     <div className="upnext" data-open={dataAttr(upNext !== null && !panelOpen)}><div className="upnext__label">{upNext !== null && fmt(t.player.upNext, { n: upNext })}</div><div className="upnext__title">{upcoming !== undefined && episodeHeading(item, upcoming)}</div><div className="upnext__actions"><button className="btn btn--primary btn--sm" onClick={next}>{t.player.playNow}</button><button className="btn btn--ghost btn--sm" onClick={() => setCancelled(true)}>{t.action.cancel}</button></div></div>
     <div className="player__bottom" data-has-next={dataAttr(mobileFullscreen && hasNext)} hidden={casting || mobileError} inert={casting || hideControls || mobileError} onPointerDown={mobile ? wake : undefined}>
@@ -1698,9 +1761,9 @@ function PlayerMedia({
         }}>
         <div className="seek__track">{time.buffered.map((range, i) => <i className="seek__buffer" key={i} style={{ left: range.start / time.duration * 100 + '%', width: (range.end - range.start) / time.duration * 100 + '%' }} />)}<i className="seek__played" /></div><i className="seek__thumb" /><span className="seek__tip">{clock(hover * time.duration)}</span>
       </div>
-      <div className="player__bar"><div className="player__group">
+      <div className="player__bar"><div className="player__group player__group--transport">
         <IconButton name={paused ? 'play' : 'pause'} className="player__play" label={paused ? t.player.play : t.player.pause} shortcut="Space" onClick={play} disabled={Boolean(error)} side="top" />
-        {hasNext && !mini && <IconButton name="next" label={t.player.next} shortcut="N" onClick={next} side="top" />}
+        {!mini && (hasNext || mobileFullscreen) && <IconButton name="next" className="player__next" label={t.player.next} shortcut="N" onClick={next} disabled={!hasNext} side="top" />}
         <div className="player__volume"><IconButton name={volumeIcon(volume, muted)} label={level ? t.player.mute : t.player.unmute} shortcut="M" onClick={mute} side="top" />
           <Slider.Root className="slider" min={0} max={100} step={1} value={Math.round(level * 100)} onValueChange={value => setVolume(Number(value) / 100)} onValueCommitted={() => void saveVolume()}>
             <Slider.Control className="slider__control"><Slider.Track className="slider__track"><Slider.Indicator className="slider__range" /><Slider.Thumb className="slider__thumb" aria-label={t.player.volume} onKeyDown={event => {
@@ -1712,23 +1775,32 @@ function PlayerMedia({
             }} /></Slider.Track></Slider.Control>
           </Slider.Root>
         </div><div className="player__time"><time ref={currentTimeLabel}>{clock(position)}</time>{time.duration > 0 && <span><span className="player__time-divider"> / </span><time>{clock(time.duration)}</time></span>}</div>
-      </div><div className="player__group">
-        {mini && <div className="player__mini-actions">
+      </div><div className="player__group player__group--actions">
+        {mini && mobile && <div className="player__mini-actions">
+          <div className="player__danmu-wrap">
+            <IconButton name="subtitles" className={`player__danmu-btn${danmuEnabled ? ' player__danmu-btn--on' : ''}`} label={danmuEnabled ? extra.danmuDisable : extra.danmuEnable} shortcut="D" onClick={toggleDanmu} side="top" />
+            <button type="button" className="btn btn--ghost player__danmu-cfg" aria-label={extra.danmuSettings} aria-expanded={danmuOpen} onClick={() => setDanmuOpen(v => !v)}>{extra.danmu}</button>
+            {!embedded && danmuPanel}
+          </div>
+          {speedPicker}
+          {episodePicker}
+          {linePicker}
+          {qualityPicker}
+        </div>}
+        {mini && !mobile && <div className="player__mini-actions">
           {speedPicker}
           {qualityPicker}
           {linePicker}
         </div>}
-        <div className="player__danmu-wrap">
+        {(!mini || !mobile) && <div className="player__danmu-wrap">
           <IconButton name="subtitles" className={`player__danmu-btn${danmuEnabled ? ' player__danmu-btn--on' : ''}`} label={danmuEnabled ? extra.danmuDisable : extra.danmuEnable} shortcut="D" onClick={toggleDanmu} side="top" />
           <button type="button" className="btn btn--ghost player__danmu-cfg" aria-label={extra.danmuSettings} aria-expanded={danmuOpen} onClick={() => setDanmuOpen(v => !v)}>{extra.danmu}</button>
           {!embedded && danmuPanel}
-        </div>
-        {!mini && item.episodes && (legacyPicker
-          ? <button ref={pickerButton} className="btn btn--ghost player__episodes" aria-expanded={panelOpen} onClick={() => setPanelOpen(true)}>{t.player.episodes}</button>
-          : <Dialog.Trigger className="btn btn--ghost player__episodes">{t.player.episodes}</Dialog.Trigger>)}
+        </div>}
         {!mini && speedPicker}
-        {!mini && qualityPicker}
+        {!mini && episodePicker}
         {!mini && linePicker}
+        {!mini && qualityPicker}
         {!embedded && document.pictureInPictureEnabled && <IconButton name="pip" label={t.player.pip} onClick={() => void pip()} disabled={!ready} side="top" />}
         <IconButton className="player__fullscreen" name={showExitFullscreen ? 'fullscreen-exit' : 'fullscreen'}
           label={showExitFullscreen ? t.player.exitFullscreen : t.player.fullscreen} shortcut="F" onClick={toggleFullscreen} side="top" />

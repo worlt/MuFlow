@@ -21,7 +21,7 @@
     flex-direction: column;
     height: 100%;
     padding: var(--sat) var(--sar) var(--sab) var(--sal);
-    padding-bottom: max(var(--sab), var(--android-ime, 0px) / var(--viewport-scale, 1));
+    padding-bottom: var(--panel-bottom);
   }
 
   .app[data-mobile] .route-page__bar,
@@ -419,6 +419,17 @@
 
   .app[data-mobile] .route-bottom:empty { display: none; }
 
+  .app[data-mobile] .route-bottom__actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--sp-3);
+  }
+
+  .app[data-mobile] .route-bottom__actions .btn {
+    padding-inline: var(--sp-3);
+  }
+
   .app[data-mobile] .route-tools {
     display: flex;
     justify-self: center;
@@ -530,6 +541,8 @@
   .app[data-mobile] .route-selection button {
     flex: none;
     min-height: 44px;
+    padding-inline: var(--sp-3);
+    border-radius: var(--r-full);
     color: var(--c-accent-hover);
     font-size: var(--fs-15);
     font-weight: var(--fw-medium);
@@ -654,7 +667,7 @@
   .app[data-mobile] .route-settings__input { min-height: 48px; }
 
   .app[data-mobile] form.route-settings__form textarea {
-    max-height: max(80px, (100vh - var(--sat) - var(--android-ime, 0px)) / 3);
+    max-height: max(80px, (100vh - var(--sat) - var(--keyboard-inset)) / 3);
   }
 
   .app[data-mobile] .route-settings__add .route-settings__form,
@@ -814,7 +827,7 @@
     }
   }
 
-  /* Measure the usable panel, including the keyboard inset on Android. */
+  /* Measure the usable panel after keyboard and safe-area insets. */
   .app[data-mobile] .route-settings__body {
     container-type: size;
   }

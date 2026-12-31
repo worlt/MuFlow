@@ -8,7 +8,9 @@ import { MAX_ROUTE_BYTES, MAX_ROUTE_NAME } from '../shared/custom-route-constant
 import { inspectDrpyScript } from '../shared/drpy-script'
 import { ErrorState, Icon, Spinner, Tabs } from './components'
 import { isMobilePlatform } from './device'
-import { back as leavePage, dismissBackLayer, useBackHandler } from './router'
+import { mobileReturn } from './mobile-return'
+import { pageMemory } from './page-memory'
+import { back as leavePage, dismissBackLayer, onRouteLeave, useBackHandler } from './router'
 import { errorText, useConfirm, useRemote } from './state'
 import { MobileRouteList, RouteMark, RouteSwitch, routeGroupCount, scriptNote, type RouteEntry } from './MobileRouteList'
 import { MobileRouteSites, type SiteSelection } from './MobileRouteSites'
@@ -75,7 +77,7 @@ export const RouteSettings = memo(function RouteSettings() {
     setPicked(undefined)
     setView(next)
   }
-  const back = () => {
+  const returnToParent = () => {
     if (view.kind === 'cloud') navigate({ kind: 'plugins', id: view.id })
     else if (view.kind === 'edit' || view.kind === 'remove' || view.kind === 'plugins') navigate({ kind: 'detail', id: view.id })
     else if (view.kind === 'drpyRemove') navigate({ kind: 'drpyDetail', id: view.id })
@@ -85,6 +87,11 @@ export const RouteSettings = memo(function RouteSettings() {
       if (mobile) leavePage('/settings')
       else setOpen(false)
     } else navigate({ kind: 'list' })
+  }
+  const back = () => {
+    // Leaving the manager uses the router's own transition.
+    if (mobile && view.kind !== 'list') mobileReturn(returnToParent)
+    else returnToParent()
   }
 
   useBackHandler(open, () => { if (!status) back() })
@@ -238,6 +245,13 @@ export const RouteSettings = memo(function RouteSettings() {
     })
   }
   const ready = !!snapshot && !!drpySnapshot
+  const groupCount = mobile && ready ? routeGroupCount(snapshot, drpySnapshot) : undefined
+  useLayoutEffect(() => {
+    if (!mobile) return
+    return onRouteLeave(() => {
+      if (location.hash === '#/settings') pageMemory.saveRouteGroupCount(busy ? undefined : groupCount)
+    })
+  }, [mobile, busy, groupCount])
   const messages = <>
     {status && <p className="route-settings__feedback setrow__value" role="status">{status}</p>}
     {notice && mobile && <p className="route-settings__feedback" role="status">{notice}</p>}
@@ -447,7 +461,7 @@ export const RouteSettings = memo(function RouteSettings() {
       <h1 id="route-title" ref={heading} tabIndex={-1}>
         {view.kind === 'add' && !tvBoxEnabled ? extra.drpyUploadSubmit : titles[view.kind]}
       </h1>
-      {view.kind === 'list' && ready && <span className="route-note">{routeGroupCount(snapshot, drpySnapshot)}</span>}
+      {view.kind === 'list' && groupCount && <span className="route-note">{groupCount}</span>}
       {picked ? <button type="button" className="route-page__action" disabled={busy}
         onClick={() => dismissBackLayer()}>{extra.routeBatchExit}</button>
         : removal && <button type="button" className="route-page__action" disabled={busy} aria-haspopup="dialog"
