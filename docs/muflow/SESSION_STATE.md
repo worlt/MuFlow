@@ -4,6 +4,10 @@
 
 ## Current state
 
+The current iPad test build is the unsigned MuFlow 1.2.17 IPA from [GitHub Actions run 52925096737](https://github.com/worlt/MuFlow/actions/runs/52925096737). It includes the compact player and native brightness and media volume gesture changes. The user confirmed the Android gestures on their phone. The iPad gestures still need a device check after personal signing. The local verification copy is `.tmp/ios-unsigned/52925096737/MuFlow-iOS-1.2.17-unsigned.ipa`.
+
+Android fullscreen now uses `SCREEN_ORIENTATION_USER_LANDSCAPE`, so the system can animate between both landscape sides while keeping playback out of portrait. The focused native orientation regression passed, and `android/app:assembleDebug` produced a new APK. The connected phone was not operated during this change.
+
 The 2026-12-31 mobile player shows saved route labels in the inline and fullscreen line menus, centers the speed menu text, and keeps the fullscreen controls in one row. The order is play/pause, next, elapsed time, seek, duration, danmu toggle, danmu settings, speed, episodes when available, line, and exit fullscreen. The new local packages are in `.tmp/packages/MuFlow-1.2.17-player-compact/`. Neither package was installed. See the first section of `HANDOFF.md` for the current checks and next step.
 
 - Project path is `C:\D\A_code\MuFlow`.
@@ -998,3 +1002,10 @@ Follow the current section at the top of `HANDOFF.md`. Distinguish long issue-to
 - The mobile WebBundle was synchronized to Android and iOS. `android\gradlew.bat --offline :app:assembleDebug` passed under the configured Gradle Java environment. `node scripts/mobile-bundle.mjs verify-apk` and `verify-ipa` each verified 277 packaged Web assets. The explicit probe of `C:\E\dev-tools\jdk21\bin\java.exe` was invalid because the persistent JDK path is `C:\E\dev-tools\jdk-21`, and the failed probe did not affect the successful Gradle build.
 - Packages are in `.tmp/packages/MuFlow-1.2.17-vertical-swipe/`. Android debug APK SHA-256 is `18583ECFB2C83C5EA02904224DCB1489A2F699C0D596EAB5A42F2AE8D827463B`. Unsigned iOS IPA SHA-256 is `e160eb4a67f66e0af9525cd0b6c4e962ecb30583dc1d2cef39e4ef71328bfe9e`. The IPA reuses the previously verified unsigned native shell and replaces only its WebBundle. Neither package was installed, signed, published or pushed.
 - Physical Android and iPad rendering of brightness and volume changes remains unverified. The next action is to review the APK on the authorized Android phone if the user explicitly asks for installation, and to review the unsigned IPA after the user's personal signing and sideloading.
+
+## Native playback controls and iPad IPA, 2026-12-31
+
+- The user manually confirmed the Android screen brightness and system media volume gestures. The iPad build uses the shared gestures and a Swift bridge to screen brightness and the system volume view. The build was neither signed nor installed on an iPad.
+- The older iPad build succeeded in run `52716987408`. The new Swift bridge failed in runs `52924176763` and `52924712911` while formatting the initial brightness and volume for JavaScript. Commit `c0e8a88` corrected the Swift initializer arguments. The workflow and packaging script match the earlier successful run.
+- Run `52925096737` completed the Xcode device build and uploaded `MuFlow-iOS-unsigned`. The downloaded IPA passed archive and SHA-256 checks. Its bundle ID is `app.muflow.ios`, version 1.2.17, build 24, with iPhone and iPad support and minimum OS 15.0. SHA-256 is `cfbce7488f2151a36a8a46b0a0c4dee1cb8d79f1df57182eeb9309153f56ac23`.
+- After personal signing, test the left brightness swipe and right system media volume swipe on the iPad in portrait and landscape.

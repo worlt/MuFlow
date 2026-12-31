@@ -38,6 +38,8 @@
 - [x] Show saved custom route names in both player menus, center the inline speed options, and put episode selection immediately before the line picker. Tightened landscape button spacing and extended the timeline. Verified the local Android debug and unsigned iOS packages (2026-12-31).
 - [x] Match the fullscreen play/pause and next-episode button sizes and tighten their spacing. Rebuilt the Android debug and unsigned iOS packages (2026-12-31).
 - [x] Add left/right vertical video gestures for brightness and volume in portrait and landscape, while retaining center horizontal seeking and long-press speed. Verified in Chromium and WebKit and rebuilt local Android/iPad test packages (2026-12-31).
-- [ ] Check the compact player and gestures on Android and iPad after personal iOS signing. Keep publication on hold pending explicit approval.
+- [x] Package native brightness and media volume gestures for Android and iPad (2026-12-31). The user confirmed the Android gestures on their phone. GitHub Actions built and uploaded the unsigned iPad IPA, and the downloaded file passed SHA-256 verification.
+- [x] Allow both left and right landscape orientations during Android fullscreen playback, with the native rotation animation retained (2026-12-31).
+- [ ] After personal signing, verify the compact player and system brightness and media volume gestures on the iPad in portrait and landscape.
 
 Keep this file at major-phase level. Record phase decisions and the next action in `docs/muflow/SESSION_STATE.md`.
