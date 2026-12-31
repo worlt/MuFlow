@@ -705,7 +705,7 @@ test('detail summary and startup update toast follow the mobile glass preference
   }
 })
 
-test('inline playback options and danmu labels stay centered across narrow and wide detail layouts', async ({ page, browserName }) => {
+test('inline playback controls stay within narrow and wide layouts and danmu labels center', async ({ page, browserName }) => {
   const host = await videoHost()
   page.once('close', host.close)
   const { files } = await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android', host.origin)
@@ -723,13 +723,25 @@ test('inline playback options and danmu labels stay centered across narrow and w
     await expect.poll(() => bar.evaluate(el => {
       const bounds = el.getBoundingClientRect()
       const pickers = el.querySelector<HTMLElement>('.player__mini-actions')!
-      const left = pickers.getBoundingClientRect()
-      const right = el.querySelector('.player__danmu-wrap')!.getBoundingClientRect()
-      const center = (start: DOMRect, end: DOMRect) => Math.abs(start.left + end.right - bounds.left - bounds.right) < 2
-      return pickers.scrollWidth <= pickers.clientWidth && el.scrollWidth <= el.clientWidth &&
-        (left.top >= right.bottom ? center(left, left) && center(right, right) : center(left, right))
-    }), { message: 'Centered controls at ' + width }).toBe(true)
+      const actions = pickers.getBoundingClientRect()
+      const play = el.querySelector('.player__play')!.getBoundingClientRect()
+      const fullscreen = el.querySelector('.player__fullscreen')!.getBoundingClientRect()
+      const stacked = actions.top > play.top + 20
+      const positioned = stacked
+        ? Math.abs((actions.left + actions.right - bounds.left - bounds.right) / 2) < 1
+        : actions.left >= play.right - 1 && actions.right <= fullscreen.left + 1
+      return pickers.scrollWidth <= pickers.clientWidth && el.scrollWidth <= el.clientWidth && positioned &&
+        actions.left >= bounds.left && actions.right <= bounds.right
+    }), { message: 'Unclipped inline controls at ' + width }).toBe(true)
   }
+  const inlineOffsets = await bar.locator('.player__mini-actions .btn--ghost').evaluateAll(buttons => buttons.map(el => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const label = range.getBoundingClientRect()
+    const button = el.getBoundingClientRect()
+    return Math.abs(label.left + label.width / 2 - button.left - button.width / 2)
+  }))
+  expect(Math.max(...inlineOffsets)).toBeLessThan(1)
   await page.setViewportSize({ width: 320, height: 640 })
   await bar.locator('.player__danmu-cfg').tap()
   const options = page.locator('.danmu-pop__chips .chip')
@@ -742,6 +754,26 @@ test('inline playback options and danmu labels stay centered across narrow and w
     return Math.abs(label.left + label.width / 2 - button.left - button.width / 2)
   }))
   expect(Math.max(...offsets)).toBeLessThan(1)
+})
+
+test('mobile receive-speed readout is plain text without a badge surface', async ({ page, browserName }) => {
+  await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android')
+  await page.goto(origin + '/#/settings')
+  await expect(page.locator('.app')).toBeVisible()
+  const style = await page.evaluate(() => {
+    const readout = document.createElement('span')
+    readout.className = 'player__network-rate'
+    document.querySelector('.app')!.append(readout)
+    const computed = getComputedStyle(readout)
+    return {
+      background: computed.backgroundColor,
+      borderWidth: computed.borderTopWidth,
+      borderStyle: computed.borderTopStyle,
+      borderRadius: computed.borderTopLeftRadius,
+      padding: computed.paddingTop,
+    }
+  })
+  expect(style).toEqual({ background: 'rgba(0, 0, 0, 0)', borderWidth: '0px', borderStyle: 'none', borderRadius: '0px', padding: '0px' })
 })
 
 // Check both sides of the contrast pair. The old glass rule kept the dark ink
@@ -1595,7 +1627,7 @@ for (const device of fullscreenDevices) {
       await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0)
       // cast.mp4 is 160x90. WebKit can transiently return the onscreen box
       // from videoWidth/videoHeight during playback or rotation.
-      const resolution = watch.locator('.player__bar').getByText('160x90', { exact: true })
+      const resolution = watch.locator('.player__heading .player__quality-readout')
       await expect(resolution).toBeInViewport({ ratio: 1 })
       const original = await video.elementHandle()
       const startTime = await video.evaluate((element: HTMLVideoElement) => element.currentTime)
@@ -1650,8 +1682,12 @@ for (const device of fullscreenDevices) {
       const exit = controls.getByRole('button', { name: '退出全屏', exact: true })
       await expect(exit).toBeInViewport({ ratio: 1 })
       await expect(exit.locator('use')).toHaveAttribute('href', /#fullscreen-exit$/)
-      const button = await playerBox(page, '.player__fullscreen')
-      expect(button.right).toBeCloseTo((await playerBox(page, '.player__bar')).right, 0)
+      const button = await exit.boundingBox()
+      const expectedRight = await watch.locator('.player__bottom').evaluate(element => {
+        const style = getComputedStyle(element)
+        return element.getBoundingClientRect().right - parseFloat(style.paddingRight)
+      })
+      expect(button!.x + button!.width).toBeCloseTo(expectedRight, 0)
       await expect(back).toBeVisible()
       if (device.formFactor === 'tablet') await exit.tap()
       else if (device.platform === 'android') {
@@ -2103,8 +2139,9 @@ test('mobile danmu runs through danmu.js and follows playback, pause, and seek',
     const title = (await watch.locator('.player__heading').boundingBox())!
     expect(before.y).toBeGreaterThanOrEqual(title.y + title.height)
     expect(before.y).toBeLessThan(header.y + header.height)
-    const play = (await watch.locator('.player__bigplay').boundingBox())!
-    expect(before.y + before.height).toBeLessThanOrEqual(play.y)
+    const media = (await video.boundingBox())!
+    expect(before.y).toBeGreaterThanOrEqual(media.y)
+    expect(before.y + before.height).toBeLessThanOrEqual(media.y + media.height)
     await page.waitForTimeout(350)
     const after = (await moving.boundingBox())!
     expect(after.x).toBeLessThan(before.x - 4)

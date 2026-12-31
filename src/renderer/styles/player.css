@@ -438,10 +438,7 @@
   }
 
   .player__network-rate {
-    padding: 3px 9px;
-    border: 1px solid rgb(255 255 255 / 0.14);
-    border-radius: var(--r-full);
-    background: rgb(0 0 0 / 0.56);
+    border: none;
     color: rgb(255 255 255 / 0.9);
     font-size: var(--fs-12);
     font-variant-numeric: tabular-nums;
