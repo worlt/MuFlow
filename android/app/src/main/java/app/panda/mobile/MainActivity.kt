@@ -548,7 +548,9 @@ class MainActivity : Activity() {
                 orientationBeforeFullscreen = requestedOrientation
                 WindowInsetsControllerCompat(window, window.decorView).systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                // Keep playback in landscape while allowing the user's rotation
+                // setting to select either the left or right landscape side.
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
             applyImmersivePlayback()
