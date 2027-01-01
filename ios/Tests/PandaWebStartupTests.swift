@@ -5,6 +5,77 @@ import XCTest
 @testable import MuFlow
 
 final class PandaWebStartupTests: XCTestCase {
+  #if DEBUG
+  // Exercise the native shell and AVFoundation independently from catalogue
+  // availability. The silent fixture has two six-second fragmented MP4 segments.
+  @MainActor
+  func testNativeHLSAfterSocketLoss() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "resume", withExtension: "mp4"))
+    let clip = try Data(contentsOf: file)
+    let moof = Data("moof".utf8)
+    let first = try XCTUnwrap(clip.range(of: moof)).lowerBound - 4
+    let second = try XCTUnwrap(clip.range(of: moof, options: .backwards)).lowerBound - 4
+    try clip[..<first].write(to: root.appendingPathComponent("init.mp4"))
+    try clip[first..<second].write(to: root.appendingPathComponent("one.m4s"))
+    try clip[second...].write(to: root.appendingPathComponent("two.m4s"))
+    try """
+      <!doctype html><video muted playsinline></video>
+      <script>
+      const video = document.querySelector('video');
+      const key = window.__PANDA_NATIVE__.token;
+      const playlist = ['#EXTM3U', '#EXT-X-VERSION:7', '#EXT-X-TARGETDURATION:6',
+        '#EXT-X-MAP:URI="' + location.origin + '/init.mp4"', '#EXTINF:6,', location.origin + '/one.m4s',
+        '#EXTINF:6,', location.origin + '/two.m4s', '#EXT-X-ENDLIST'].join('\\n');
+      fetch('/__panda/playlist', { method: 'POST', body: playlist, headers: { 'X-Panda-Token': key } })
+        .then(r => r.json()).then(({id}) => {
+          video.src = '/__panda/playlist/' + key + '/' + id + '.m3u8';
+          video.play();
+        });
+      </script>
+      """.write(to: root.appendingPathComponent("index.html"), atomically: true, encoding: .utf8)
+    let controller = WebShellViewController()
+    controller.fixtureWebRoot = root
+    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previous = scene.windows.first(where: { $0.isKeyWindow })
+    let window = UIWindow(windowScene: scene)
+    window.rootViewController = controller
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
+    let view = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? WKWebView }.first)
+    func waitFor(_ predicate: String) async throws -> Bool {
+      let deadline = Date().addingTimeInterval(25)
+      while Date() < deadline {
+        if (try? await view.evaluateJavaScript(predicate)) as? Bool == true { return true }
+        try await Task.sleep(nanoseconds: 150_000_000)
+      }
+      return false
+    }
+    guard try await waitFor("video.videoWidth > 0 && video.currentTime > 0.2") else {
+      return XCTFail("Native HLS did not start")
+    }
+    _ = try await view.evaluateJavaScript("video.pause(); window.saved = video.currentTime;")
+    controller.simulateSocketLoss()
+    _ = try await view.evaluateJavaScript("""
+      window.MuFlowNative.ensureNetwork(key).then(ok => { window.ready = ok; }); true
+      """)
+    guard try await waitFor("window.ready && video.paused && video.currentTime === saved") else {
+      return XCTFail("The IPC repair did not preserve the paused HLS clock")
+    }
+    _ = try await view.evaluateJavaScript("""
+      video.addEventListener('loadedmetadata', () => {
+        video.currentTime = Math.max(saved, 5);
+        video.play();
+      }, { once: true });
+      video.load();
+      """)
+    let resumed = try await waitFor("video.videoWidth > 0 && video.currentTime > 6.2 && !video.paused && !video.error")
+    XCTAssertTrue(resumed, "The original playlist must still play across the segment boundary")
+  }
+  #endif
+
   @MainActor
   func testProductionWebViewStartsAndFitsTheDevice() async throws {
     try await verifyStartup(profile: "current", script: nil)

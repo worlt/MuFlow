@@ -5,6 +5,10 @@ import MediaPlayer
 final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
   private var webView: WKWebView!
   private var proxyServer: LocalProxyServer?
+  #if DEBUG
+  var fixtureWebRoot: URL?
+  func simulateSocketLoss() { proxyServer?.simulateSocketLoss() }
+  #endif
   private var checkingNetwork = false
   private var bootErrorLabel: UILabel?
   private var isFullscreen = false
@@ -64,8 +68,11 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
   }
 
   private func startServerAndLoadWebView() {
-    let webRoot = Bundle.main.url(forResource: "WebBundle", withExtension: nil)
+    var webRoot = Bundle.main.url(forResource: "WebBundle", withExtension: nil)
       ?? Bundle.main.bundleURL.appendingPathComponent("WebBundle")
+    #if DEBUG
+    if let fixtureWebRoot { webRoot = fixtureWebRoot }
+    #endif
     let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
       ?? FileManager.default.temporaryDirectory
     let storageRoot = appSupport.appendingPathComponent("panda-storage", isDirectory: true)

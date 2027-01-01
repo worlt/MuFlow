@@ -36,6 +36,8 @@ targets:
       - path: Tests
       - path: ../e2e/fixtures/cast.mp4
         buildPhase: resources
+      - path: ../e2e/fixtures/resume.mp4
+        buildPhase: resources
       - path: ../.tmp/ios-test-fixtures/https-fixture.json
         optional: true
         buildPhase: resources
