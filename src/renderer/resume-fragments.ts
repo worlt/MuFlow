@@ -7,6 +7,7 @@ const MAX_ENTRIES = 24
 
 export function resumeFragmentLoader(
   loader: HlsConfig['loader'], position: () => number, replay: () => boolean, isVod: () => boolean,
+  onReplayMiss?: () => void,
 ): FragmentLoaderConstructor {
   // The default loader accepts all contexts. fLoader only receives fragment contexts.
   const Base = loader as FragmentLoaderConstructor
@@ -24,7 +25,8 @@ export function resumeFragmentLoader(
         return super.load(context, config, callbacks)
       }
       const key = JSON.stringify([frag.level, frag.cc, frag.sn, url, rangeStart, rangeEnd])
-      const cached = replay() && entries.get(key)
+      const restoring = replay()
+      const cached = restoring && entries.get(key)
       if (cached) {
         this.context = context
         const stats = this.stats
@@ -38,6 +40,10 @@ export function resumeFragmentLoader(
           if (!this.cancelled) callbacks.onSuccess({ url, data, code: rangeEnd ? 206 : 200 }, stats, context, null)
         })
         return
+      }
+      if (restoring && onReplayMiss) {
+        const target = position()
+        if (frag.sn === 'initSegment' || (frag.start <= target && frag.end > target)) onReplayMiss()
       }
       // The default XHR loader delivers one complete buffer to onProgress.
       // The worker can take ownership before onSuccess runs.

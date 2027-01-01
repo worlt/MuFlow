@@ -54,9 +54,10 @@ final class PandaWebStartupTests: XCTestCase {
       let status = try? await view.evaluateJavaScript("""
         (() => {
           const f = window.resumeTest, v = f?.video;
-          return JSON.stringify({mse: typeof MediaSource, reads: f?.reads, loads: f?.loads,
+          return JSON.stringify({mse: typeof MediaSource, reads: f?.reads, loads: f?.loads, before: f?.before,
             ready: v?.readyState, mseURL: v?.currentSrc.startsWith('blob:'), paused: v?.paused,
-            error: v?.error?.code, saved: f?.saved, time: v?.currentTime, spinners: f?.spinners});
+            error: v?.error?.code, saved: f?.saved, time: v?.currentTime, spinners: f?.spinners,
+            msSinceTap: f?.tapped && Math.round(performance.now() - f.tapped)});
         })()
         """)
       print("iPad buffered HLS \(phase) \(status as? String ?? "unavailable")")
@@ -104,6 +105,33 @@ final class PandaWebStartupTests: XCTestCase {
     let crossed = try await waitFor(view, "resumeTest.video.currentTime > 6.2 && !resumeTest.video.error", seconds: 4)
     await report("after boundary")
     XCTAssertTrue(crossed, "Playback must cross the next segment without provider access")
+    guard crossed else { return }
+
+    // A second pause can lose the decoded ranges without closing MediaSource.
+    // The loader must retain reusable bytes even after the first restoration.
+    _ = try await view.evaluateJavaScript("document.querySelector('.player__play').click()")
+    guard try await waitFor(view, "resumeTest.video.paused && !!document.querySelector('.player[data-paused]')") else {
+      return XCTFail("Second pause did not settle")
+    }
+    _ = try await view.evaluateJavaScript("""
+      resumeTest.saved = resumeTest.video.currentTime;
+      resumeTest.visible(false);
+      resumeTest.evict();
+      """)
+    guard try await waitFor(view, "resumeTest.evicted === true", seconds: 3) else {
+      return XCTFail("Could not evict the decoded ranges")
+    }
+    _ = try await view.evaluateJavaScript("""
+      resumeTest.visible(true);
+      resumeTest.tapped = performance.now();
+      document.querySelector('.player__bigplay').click();
+      """)
+    let replayed = try await waitFor(view, """
+      !resumeTest.video.paused && !resumeTest.video.error && resumeTest.video.currentTime > resumeTest.saved + 0.5 &&
+        resumeTest.video.currentTime < resumeTest.saved + 2
+      """, seconds: 2)
+    await report("after range eviction")
+    XCTAssertTrue(replayed, "The second Play must also recover from memory")
     let uninterrupted = try await view.evaluateJavaScript("""
       resumeTest.spinners === 0 && resumeTest.reads === resumeTest.before[0] && resumeTest.loads === resumeTest.before[1]
       """)
@@ -140,7 +168,11 @@ final class PandaWebStartupTests: XCTestCase {
     window.makeKeyAndVisible()
     defer { window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
     let view = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? WKWebView }.first)
-    guard try await waitFor(view, "typeof video !== 'undefined' && video.videoWidth > 0 && video.currentTime > 0.2") else {
+    guard try await waitFor(view, "typeof video !== 'undefined' && video.videoWidth > 0 && video.currentTime > 0.2", seconds: 65) else {
+      let status = try? await view.evaluateJavaScript("""
+        JSON.stringify({ready: video.readyState, paused: video.paused, error: video.error?.code, time: video.currentTime})
+        """)
+      print("Native HLS startup \(status as? String ?? "unavailable")")
       return XCTFail("Native HLS did not start")
     }
     _ = try await view.evaluateJavaScript("video.pause(); window.saved = video.currentTime;")

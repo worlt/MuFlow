@@ -41,6 +41,7 @@ const START_MS = 15_000
 const STALL_MS = 20_000
 const FRAGMENT_FIRST_BYTE_MS = 10_000
 const IPAD_RESUME_GRACE_MS = 350
+const IPAD_REPLAY_GRACE_MS = 1200
 // A source that could not be chosen is asked for again by itself before the viewer is told:
 // most such failures are a network that stumbled for a moment. Answers that asking again
 // cannot change (no source carries the work or the episode) are shown at once.
@@ -289,6 +290,7 @@ function PlayerMedia({
   const bufferSamples = useRef<BufferSample[]>([])
   const detachMedia = useRef<((transferred?: boolean) => void) | undefined>(undefined)
   const restoreDiscarded = useRef<(() => void) | undefined>(undefined)
+  const checkPausedBuffer = useRef<(() => void) | undefined>(undefined)
   const installed = useRef<{ source: Playback; offset: number; targetPosition: number; positionTries: number } | undefined>(undefined)
   /** Addresses rejected during the current recovery, until a replacement plays steadily. */
   const failedCandidates = useRef(new Set<string>())
@@ -688,9 +690,14 @@ function PlayerMedia({
     // debounce the indicator on an already-started, user-paused attachment.
     if (platform === 'ipados' && started.current && !playRequested.current && !resumePending && !waitForPlay &&
       (restoreDiscarded.current || (ready && v.paused && !v.ended))) {
+      checkPausedBuffer.current?.()
       clearTimeout(resumeGrace.current)
       setResumingLocally(true)
-      resumeGrace.current = setTimeout(endResumeGrace, IPAD_RESUME_GRACE_MS)
+      // Rebuilding SourceBuffers from memory can involve several playing /
+      // waiting pairs before WebKit presents the first frame at the saved time.
+      // A missing fragment or real playback failure ends this grace immediately.
+      const replay = restoreDiscarded.current && hls.current
+      resumeGrace.current = setTimeout(endResumeGrace, replay ? IPAD_REPLAY_GRACE_MS : IPAD_RESUME_GRACE_MS)
     }
     if (restoreDiscarded.current) {
       playRequested.current = true
@@ -1172,7 +1179,7 @@ function PlayerMedia({
       // iPad has standard MediaSource as well as native HLS. Use the same
       // bounded VOD buffer as Android where the playlist and decoder allow it.
       const ipadMse = platform === 'ipados' && source.bufferedHls && typeof MediaSource !== 'undefined' &&
-        MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"')
+        MediaSource.isTypeSupported?.('video/mp4; codecs="avc1.42E01E"')
       const Hls = source.format === 'hls' && (!nativeHls || ipadMse) ? (await import('hls.js/light')).default : undefined
       checkAbort(signal)
       if (source.selectionId !== undefined && !await window.panda.data.acceptSwitch(item.id, requested, source.selectionId, episodeKey)) throw new Error(extra.lineSwitchFailed)
@@ -1220,6 +1227,7 @@ function PlayerMedia({
       let fragmentResume: 'in-flight' | 'pending' | 'refilling' | 'draining' | 'rejected' | 'renewing' | undefined
       let replayFragments = false
       let afterPause = false
+      let bufferedAtPause: number | undefined
       let awaitingRenewedSegment = Boolean(transfer)
       let idleFragment: { stats: LoaderStats; since: number } | undefined
       let nextHealthFlush = Date.now() + 5000
@@ -1354,6 +1362,11 @@ function PlayerMedia({
       }
       const rememberIdleDownload = () => {
         if (sourceStarted) afterPause = true
+        if (ipadMse && hls.current && sourceStarted && !v.seeking && !v.ended &&
+          playbackBuffer(v.buffered, v.currentTime, v.duration).ahead > 0) {
+          bufferedAtPause = v.currentTime
+          replayFragments = true
+        }
         const state = hls.current?.inFlightFragments.main.state
         if (!sourceStarted || (state !== 'FRAG_LOADING' && state !== 'FRAG_LOADING_WAITING_RETRY')) return
         // A retry already in progress can report its final error after Play.
@@ -1383,10 +1396,11 @@ function PlayerMedia({
       }
       const deferDiscardedMedia = () => {
         const instance = hls.current
-        if (!mobile || (instance ? instance.latestLevelDetails?.live !== false :
-          platform !== 'ipados' || address !== source.url || (v.hasAttribute('src') && v.src !== address)) ||
-          !active || failed || !sourceStarted || reattaching || restoreDiscarded.current ||
+        if (!mobile || !active || failed || !sourceStarted || reattaching || restoreDiscarded.current ||
           (!document.hidden && playRequested.current) || dlnaActive.current || dlnaConnecting.current) return
+        if (instance) {
+          if (instance.latestLevelDetails?.live !== false) return
+        } else if (platform !== 'ipados' || address !== source.url || (v.hasAttribute('src') && v.src !== address)) return
         // A sourceclose can reset the element clock to zero. The pause/lock
         // checkpoint remains authoritative until this attachment has a frame.
         media.targetPosition = retryPosition.current ?? v.currentTime
@@ -1413,6 +1427,13 @@ function PlayerMedia({
         }
         instance?.detachMedia()
         setWaiting(false); setPaused(true)
+      }
+      // WebKit may evict every SourceBuffer range but leave the MediaSource
+      // open, with no error or emptied event. Check at the tap, not on a timer.
+      if (ipadMse) checkPausedBuffer.current = () => {
+        if (bufferedAtPause === undefined || !hls.current || v.seeking || v.ended ||
+          playbackBuffer(v.buffered, bufferedAtPause, v.duration).ahead > 0) return
+        deferDiscardedMedia()
       }
       const startup = new StartupWatchdog(START_MS, () => { if (active && !sourceStarted && playRequested.current) fail() })
       startupWatch.current = startup
@@ -1507,7 +1528,7 @@ function PlayerMedia({
         // A rejection can arrive before the restored decoder's first frame.
         if (fragmentResume === 'rejected') resumeFragments()
         finishBuffering()
-        endResumeGrace()
+        bufferedAtPause = undefined
         alive()
         if (!failed && source.builtIn && lastNotice.current !== noticeKey) {
           lastNotice.current = noticeKey
@@ -1535,6 +1556,7 @@ function PlayerMedia({
         frameState = createFrameRateState(); waitingAt = v.currentTime; if (!v.paused) setWaiting(true)
       })
       on('seeking', () => {
+        bufferedAtPause = undefined
         idleFragment = undefined
         if (fragmentResume === 'in-flight') fragmentResume = undefined
         recoveryProgressFrom = undefined
@@ -1592,6 +1614,10 @@ function PlayerMedia({
       // even though the current resource has no MediaError and starts normally.
       on('error', () => {
         if (!v.error || restoreDiscarded.current) return
+        if (platform === 'ipados' && (hls.current || v.error.code === v.error.MEDIA_ERR_ABORTED)) {
+          deferDiscardedMedia()
+          if (restoreDiscarded.current) return
+        }
         // A buffered HLS stream can stop with only a native decode error and pause.
         if (hls.current && v.error.code === v.error.MEDIA_ERR_DECODE) recoverHls()
         else fail()
@@ -1601,8 +1627,10 @@ function PlayerMedia({
         // Failed fragments retry briefly, then the player watchdog can move to another source.
         const instance = new Hls({
           ...(mobile && source.duration ? {
-            fLoader: resumeFragmentLoader(Hls.DefaultConfig.loader, () => v.currentTime, () => replayFragments,
-              () => hls.current?.latestLevelDetails?.live === false),
+            fLoader: resumeFragmentLoader(Hls.DefaultConfig.loader, () => ipadMse && reattaching ? media.targetPosition : v.currentTime, () => replayFragments,
+              () => hls.current?.latestLevelDetails?.live === false, () => {
+                if (ipadMse && reattaching && active && !failed) endResumeGrace()
+              }),
           } : {}),
           enableWorker: true,
           capLevelToPlayerSize: true,
@@ -1802,6 +1830,7 @@ function PlayerMedia({
       }, 2000)
       detachMedia.current = transferred => {
         restoreDiscarded.current = undefined
+        checkPausedBuffer.current = undefined
         finishFrame('cancelled'); finishStall?.('cancelled')
         if (mobile) document.removeEventListener('visibilitychange', visibilityChanged)
         if (mobile) window.removeEventListener('online', resumeFragments)

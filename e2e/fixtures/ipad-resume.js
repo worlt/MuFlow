@@ -3,6 +3,11 @@
 (() => {
   history.replaceState(null, '', '#/detail/db-1001')
   const fixture = window.resumeTest = { reads: 0, loads: 0, locked: false, spinners: 0 }
+  const createURL = URL.createObjectURL
+  URL.createObjectURL = object => {
+    if (typeof MediaSource !== 'undefined' && object instanceof MediaSource) fixture.source = object
+    return createURL(object)
+  }
   const read = window.fetch.bind(window)
   const missing = () => new Response('', { status: 404 })
   const json = body => new Response(JSON.stringify(body))
@@ -64,5 +69,12 @@
     fixture.visible(false)
     const now = Date.now
     Date.now = () => now() + 75 * 60000
+  }
+  fixture.evict = () => {
+    const buffer = fixture.source.sourceBuffers[0]
+    buffer.addEventListener('updateend', () => {
+      fixture.evicted = buffer.buffered.length === 0 && fixture.video.buffered.length === 0
+    }, { once: true })
+    buffer.remove(0, fixture.source.duration)
   }
 })()
