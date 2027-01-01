@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Dialog } from '@base-ui/react/dialog'
 import { Slider } from '@base-ui/react/slider'
-import type Hls from 'hls.js'
+import type { default as Hls, LoaderStats } from 'hls.js'
 import type { DanmuColorMode, MediaItem, Playback, Quality, Settings, Speed } from '../contract/types'
 import type { IconName } from './icons/names'
 import { DANMU_AREAS, DANMU_COLOR_MODES, DANMU_MAX_BLOCK_WORD_LENGTH, DANMU_MAX_BLOCK_WORDS, DANMU_SPEEDS, DEFAULT_DANMU, HISTORY_SAVE_SECONDS, OSD_MS, PLAYER_IDLE_MS, QUALITIES, SEARCH_QUERY_MAX, SEEK_STEP_SECONDS, SPEEDS, UNMUTE_VOLUME, VOLUME_STEP } from '../contract/constants'
@@ -24,10 +24,11 @@ import { useFullscreenLayout } from './fullscreen-layout'
 import { countBlockedDanmu } from './danmu-engine'
 import { errorText, useCatalogueRevision, useNotify, useRemote, useUser } from './state'
 import { back, dismissBackLayer, episodePath, go, ROUTE_SETTINGS_PATH, useBackHandler } from './router'
-import { availableQualityChoices, bufferedRanges, formatResolution, needsStartupSeek, playbackBuffer, playbackHistory, playbackProgress, qualityLevelIndex, qualityOptionLabel, resolutionQuality, shouldRefreshPlayerClock } from './player-model'
+import { availableQualityChoices, bufferedRanges, formatResolution, needsStartupSeek, playbackBuffer, playbackHistory, playbackProgress, qualityLevelIndex, qualityOptionLabel, resolutionQuality, shouldPrepareNext, shouldRefreshPlayerClock } from './player-model'
 import { createFrameRateState, sampleFrameRate } from './playback-adaptation'
 import { playbackPreferences as sessionPreferences } from './playback-preferences'
 import { StartupWatchdog } from './startup-watchdog'
+import { resumeFragmentLoader } from './resume-fragments'
 import { beginPlaybackMetric, recordPlaybackMetric } from '../shared/playback-metrics'
 import { manualSwitchOffset, scorePlaybackOffsets, videoFrameSample, waitForSeek } from './playback-alignment'
 import { isAppleMobile, isMobilePlatform } from './device'
@@ -38,6 +39,8 @@ import { getNativeSystemControls, type NativeSystemControls } from '../mobile/na
 const START_MS = 15_000
 /** A picture that stands still this long while nothing arrives is replaced the same way. */
 const STALL_MS = 20_000
+const FRAGMENT_FIRST_BYTE_MS = 10_000
+const IPAD_RESUME_GRACE_MS = 350
 // A source that could not be chosen is asked for again by itself before the viewer is told:
 // most such failures are a network that stumbled for a moment. Answers that asking again
 // cannot change (no source carries the work or the episode) are shown at once.
@@ -45,15 +48,13 @@ const RESOLVE_TRIES = 2
 const RESOLVE_AGAIN_MS = 800
 const MOBILE_RECOVERY_TRIES = 4
 const mobileRecoveryDelay = (attempt: number) => Math.min(800 * 2 ** attempt, 6_000)
-const MOBILE_RECOVERY_ERRORS: string[] = [extra.sourceUnavailable, extra.noEpisode, extra.linesExhausted]
+const MOBILE_RECOVERY_ERRORS: string[] = [extra.routeSearchFailed, extra.sourceUnavailable, extra.noEpisode, extra.linesExhausted]
 const AUTO_LINE = '@automatic'
 const SPEED_ITEMS = SPEEDS.map(value => ({ value, label: speedLabel(value) }))
 const FINAL_ANSWERS: string[] = [extra.sourceUnavailable, extra.drpyAccessDenied, extra.drpyMissingDetail, extra.episodeLoginRequired,
   extra.noEpisode, extra.notFound, extra.invalidInput, extra.unsupportedPlayback, extra.linesExhausted, extra.customRouteNoneEnabled,
   extra.routeRecordMissing, extra.routeNotAvailable]
 const finalAnswer = (error: unknown) => error instanceof Error && FINAL_ANSWERS.includes(error.message)
-/** The next episode is prepared when this little of the current one is left. */
-const PREPARE_NEXT_SECONDS = 90
 const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value))
 type ClockState = { position: number; duration: number; buffered: { start: number; end: number }[] }
 
@@ -66,7 +67,7 @@ function PlaybackError({ error, retry, lines, onChangeLine, portalContainer }: {
   const alternativeItems = alternatives.map(entry => ({ value: entry.key, label: entry.name }))
   if (lines?.manual) alternativeItems.unshift({ value: AUTO_LINE, label: extra.automaticLine })
   const missing = message === extra.sourceUnavailable || message === extra.noEpisode
-  const canManageSources = mobile && missing && alternatives.length === 0
+  const canManageSources = mobile && (missing || message === extra.routeSearchFailed) && alternatives.length === 0
   return <div className="player__error empty" role="alert">
     {!mobile && <Icon name="alert" size="xl" />}
     <p className="empty__text">{mobile && <Icon name={missing ? 'search-x' : 'alert'} />}{message}</p>
@@ -251,6 +252,27 @@ function PlayerMedia({
   const activeSource = useRef<Playback | null>(null)
   const sourceHealthy = useRef(false)
   const playRequested = useRef(true)
+  const platform = window.panda?.app.platform ?? 'win32'
+  const mobile = isMobilePlatform(platform)
+  const [resumePending, setResumePending] = useState(false)
+  const [hidden, setHidden] = useState(() => mobile && document.hidden)
+  const [offline, setOffline] = useState(() => mobile && navigator.onLine === false)
+  useEffect(() => {
+    if (!mobile) return
+    const update = () => {
+      setHidden(document.hidden)
+      setOffline(navigator.onLine === false)
+    }
+    window.addEventListener('offline', update)
+    window.addEventListener('online', update)
+    document.addEventListener('visibilitychange', update)
+    update()
+    return () => {
+      window.removeEventListener('offline', update)
+      window.removeEventListener('online', update)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [mobile])
   const notifiedSwitchFailure = useRef<number | null>(null)
   const requestedSpeed = useRef<Speed>(sessionPreferences.speed ?? state.settings.speed)
   const activeSpeed = useRef<Speed>(sessionPreferences.activeSpeed ?? requestedSpeed.current)
@@ -265,7 +287,8 @@ function PlayerMedia({
   const savingAt = useRef(0)
   const switchEvents = useRef<SwitchEvent[]>([])
   const bufferSamples = useRef<BufferSample[]>([])
-  const detachMedia = useRef<(() => void) | undefined>(undefined)
+  const detachMedia = useRef<((transferred?: boolean) => void) | undefined>(undefined)
+  const restoreDiscarded = useRef<(() => void) | undefined>(undefined)
   const installed = useRef<{ source: Playback; offset: number; targetPosition: number; positionTries: number } | undefined>(undefined)
   /** Addresses rejected during the current recovery, until a replacement plays steadily. */
   const failedCandidates = useRef(new Set<string>())
@@ -308,6 +331,7 @@ function PlayerMedia({
     automaticRecovery?: boolean
     manualSelection?: boolean
     retainCurrent?: boolean
+    renewBuffered?: boolean
     userRetry?: boolean
     retryFailure?: 'probe' | 'stall'
     from?: string
@@ -336,15 +360,17 @@ function PlayerMedia({
   const retryingRequest = askedAgain === request.revision
   // A failed manual choice is the viewer's answer, not a failure to ask again by itself.
   const manualFailed = Boolean(request.from && playback.error)
-  const refreshOnOpen = isMobilePlatform(window.panda.app.platform) && !request.retry && resolveTries === 0 &&
-    playback.error instanceof Error && MOBILE_RECOVERY_ERRORS.includes(playback.error.message)
-  // A stale provider URL can fail after a long pause, and its first catalogue
-  // refresh can race a temporarily unavailable provider. Retry a few times in
-  // the background before presenting the manual fallback.
-  const retryMobileRecovery = isMobilePlatform(window.panda.app.platform) && request.automaticRecovery && !request.from && resolveTries < MOBILE_RECOVERY_TRIES &&
-    playback.error instanceof Error && MOBILE_RECOVERY_ERRORS.includes(playback.error.message)
+  // A network waking from idle can fail more than one request. Give an
+  // interrupted stream longer to reconnect than a new selection. A genuine
+  // empty result only needs one fresh lookup on open.
+  const mobileFailure = mobile && !request.from && playback.error instanceof Error &&
+    MOBILE_RECOVERY_ERRORS.includes(playback.error.message)
+  const retryLimit = request.automaticRecovery ? MOBILE_RECOVERY_TRIES
+    : playback.error instanceof Error && playback.error.message === extra.routeSearchFailed ? RESOLVE_TRIES : 1
+  const retryMobileRecovery = mobileFailure && resolveTries < retryLimit
   const resolvingAgain = !manualFailed && Boolean(playback.error) &&
-    (retryingRequest || refreshOnOpen || retryMobileRecovery || (!finalAnswer(playback.error) && resolveTries < RESOLVE_TRIES))
+    (retryingRequest || retryMobileRecovery || (!finalAnswer(playback.error) && resolveTries < RESOLVE_TRIES))
+  const waitForPlay = mobile && resolvingAgain && !playRequested.current && !sourceHealthy.current
   useEffect(() => { sessionPreferences.observeDefaults(state.settings) }, [state.settings])
   useEffect(() => {
     let active = true
@@ -352,19 +378,40 @@ function PlayerMedia({
     return () => { active = false }
   }, [])
   useEffect(() => { setResolveTries(0); setPendingLine(undefined) }, [item.id, episode])
-  useEffect(() => { if (playback.data) setResolveTries(0) }, [playback.data])
+  // Resolving an address doesn't prove it can play. During media recovery
+  // reset the budget only after sustained progress, alongside failedCandidates.
   useEffect(() => {
-    if (!resolvingAgain || retryingRequest) return
+    if (playback.data && !(mobile && request.automaticRecovery)) setResolveTries(0)
+  }, [playback.data, mobile, request.automaticRecovery])
+  const retryAfterOffline = useRef(false)
+  useEffect(() => {
+    if (!resolvingAgain || retryingRequest || waitForPlay || hidden) return
+    if (offline) {
+      retryAfterOffline.current = true
+      return
+    }
     const timer = setTimeout(() => {
+      if (mobile && (document.hidden || navigator.onLine === false)) return
+      retryAfterOffline.current = false
+      // After alternatives have failed, a fresh lookup may return the same
+      // working address. Re-probe it without admitting unrelated rejected lines.
+      const recheck = retryMobileRecovery && request.automaticRecovery
+        ? activeSource.current?.candidateId ?? installed.current?.source.candidateId : undefined
       setAskedAgain(request.revision); setResolveTries(value => value + 1)
-      setRequest(value => ({ ...value, retry: refreshOnOpen || value.retry, automaticRecovery: retryMobileRecovery || value.automaticRecovery,
-        userRetry: refreshOnOpen || retryMobileRecovery,
+      setRequest(value => ({ ...value, retry: retryMobileRecovery || value.retry, userRetry: retryMobileRecovery,
+        failedCandidates: recheck ? value.failedCandidates?.filter(id => id !== recheck) : value.failedCandidates,
         retryFailure: undefined, revision: value.revision + 1 }))
-    }, retryMobileRecovery ? mobileRecoveryDelay(resolveTries) : RESOLVE_AGAIN_MS)
+    }, retryAfterOffline.current ? 0 : retryMobileRecovery ? mobileRecoveryDelay(resolveTries) : RESOLVE_AGAIN_MS)
     return () => clearTimeout(timer)
-  }, [resolvingAgain, playback.error, request.revision, retryingRequest, refreshOnOpen, retryMobileRecovery, resolveTries])
+  }, [mobile, hidden, offline, resolvingAgain, playback.error, request.revision, request.automaticRecovery, retryingRequest, waitForPlay, retryMobileRecovery, resolveTries])
   const [paused, setPaused] = useState(false)
   const [waiting, setWaiting] = useState(true)
+  const [resumingLocally, setResumingLocally] = useState(false)
+  const resumeGrace = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const endResumeGrace = () => {
+    clearTimeout(resumeGrace.current)
+    setResumingLocally(false)
+  }
   const [ready, setReady] = useState(false)
   const [time, setTime] = useState<ClockState>({ position: 0, duration: 0, buffered: [] })
   const [dragPosition, setDragPosition] = useState<number | null>(null)
@@ -392,31 +439,44 @@ function PlayerMedia({
   const upcoming = nextEpisode(item, episode)
   const hasNext = upcoming !== undefined
   const switchError = rejectedSwitch?.revision === request.revision ? rejectedSwitch.error : undefined
-  const error = resolvingAgain || bridgingActiveLine || (manualFailed && sourceHealthy.current) ? null : switchError ?? playback.error
-  const busy = (!bridgingActiveLine && playback.loading) || waiting || (resolvingAgain && !bridgingActiveLine)
+  const awaitingNetwork = offline && (resumePending || resolvingAgain) && playRequested.current && !sourceHealthy.current
+  const error = awaitingNetwork ? t.state.offline
+    : resolvingAgain || bridgingActiveLine || (manualFailed && sourceHealthy.current) ? null : switchError ?? playback.error
+  const busy = !waitForPlay && ((!bridgingActiveLine && playback.loading) || (waiting && !resumingLocally) || (resolvingAgain && !bridgingActiveLine))
+  useEffect(() => {
+    if (!mobile || state.settings.longConnection === false || !paused || !currentMedia || !ready ||
+      casting || error || waitForPlay || busy) return
+    return window.panda.data.holdIdleConnection?.(currentMedia)
+  }, [mobile, state.settings.longConnection, paused, currentMedia, ready, casting, error, waitForPlay, busy])
   const [networkRate, setNetworkRate] = useState<number>()
   useEffect(() => {
-    if (!isMobilePlatform(window.panda.app.platform) || !busy || !window.panda.data.mediaTransferBytes) {
+    if (!mobile || hidden || !busy || !window.panda.data.mediaTransferBytes) {
       setNetworkRate(undefined)
       return
     }
     let active = true
+    let timer: ReturnType<typeof setTimeout> | undefined
     let previous: { bytes: number; at: number } | undefined
     const sample = async () => {
       try {
         const bytes = await window.panda.data.mediaTransferBytes?.()
         if (!active || bytes === undefined) return
         const at = performance.now()
-        if (previous && at > previous.at && bytes >= previous.bytes) {
-          setNetworkRate((bytes - previous.bytes) * 1000 / (at - previous.at))
-        }
+        const rate = previous && at > previous.at && bytes >= previous.bytes
+          ? (bytes - previous.bytes) * 1000 / (at - previous.at)
+          : 0
+        setNetworkRate(Number.isFinite(rate) ? rate : 0)
         previous = { bytes, at }
-      } catch { /* The proxy stats endpoint is optional in browser fixtures. */ }
+      } catch {
+        if (active) setNetworkRate(0)
+      } finally {
+        if (active) timer = setTimeout(() => { void sample() }, 500)
+      }
     }
+    setNetworkRate(0)
     void sample()
-    const timer = setInterval(() => { void sample() }, 1000)
-    return () => { active = false; clearInterval(timer) }
-  }, [window.panda.app.platform, busy])
+    return () => { active = false; if (timer !== undefined) clearTimeout(timer) }
+  }, [mobile, hidden, busy])
   const reconnecting = request.retry && !request.userRetry && handoffPending.current
   const hideControls = idle && !error && (!busy || reconnecting) && !casting
   const latest = useRef({ item, episode, settings: state.settings, panelOpen, danmuOpen, dragPosition, error, cancelled, volume, muted, hasAlternative, fullscreen, casting })
@@ -506,8 +566,6 @@ function PlayerMedia({
   const danmuColorMode = danmuLocal.colorMode
   const danmuBlockWords = danmuLocal.blockWords
   const mini = Boolean(embedded && !fullscreenView)
-  const platform = window.panda?.app.platform ?? 'win32'
-  const mobile = isMobilePlatform(platform)
   const mobileWatch = embedded && mobile
   const mobileFullscreen = Boolean(mobileWatch && fullscreenView)
   const showExitFullscreen = fullscreen || mobileFullscreen
@@ -626,6 +684,27 @@ function PlayerMedia({
     if (dlnaActive.current || dlnaConnecting.current) return
     const v = video.current
     if (!v || error) return
+    // WebKit fires waiting/seeking even for a local decoder reset. Only
+    // debounce the indicator on an already-started, user-paused attachment.
+    if (platform === 'ipados' && started.current && !playRequested.current && !resumePending && !waitForPlay &&
+      (restoreDiscarded.current || (ready && v.paused && !v.ended))) {
+      clearTimeout(resumeGrace.current)
+      setResumingLocally(true)
+      resumeGrace.current = setTimeout(endResumeGrace, IPAD_RESUME_GRACE_MS)
+    }
+    if (restoreDiscarded.current) {
+      playRequested.current = true
+      restoreDiscarded.current()
+      wake()
+      return
+    }
+    if (resumePending || waitForPlay) {
+      playRequested.current = true
+      setPaused(false)
+      if (resumePending) resumeMedia()
+      else retry()
+      return
+    }
     if (!ready) {
       playRequested.current = !playRequested.current
       setPaused(!playRequested.current)
@@ -690,6 +769,8 @@ function PlayerMedia({
   // An automatic retry after a real failure is not spending a switch budget: every line
   // address still has to be tried. Only the preventive low-buffer switch is rate-limited.
   const retry = (automatic = false, failure?: 'probe' | 'stall', failed?: Playback) => {
+    retryAfterOffline.current = false
+    setResumePending(false)
     setPendingLine(undefined)
     if (!automatic) failedCandidates.current.clear()
     // A second failure before sustained progress excludes the address. On the
@@ -709,23 +790,34 @@ function PlayerMedia({
     const rejected = failed?.candidateId ? [...failedCandidates.current].filter(id => !reconnect || id !== failed.candidateId) : undefined
     setRequest(value => ({ revision: value.revision + 1, retry: true, automaticRecovery: automatic,
       retainCurrent: automatic && canBridge && !failed,
+      renewBuffered: mobile && Boolean(hls.current) && automatic && canBridge && Boolean(failed),
       userRetry: !automatic, retryFailure: failure, failedCandidates: rejected }))
   }
+  const resumeMedia = () => {
+    // A deferred native failure is still an interrupted episode. Keep the
+    // longer reconnect budget even when Play was tapped after unlocking.
+    if (appleMobile && started.current && installed.current) retry(true, 'stall', installed.current.source)
+    else retry()
+  }
   useEffect(() => {
-    if (!mobile || !error || sourceHealthy.current) return
+    if (resumePending && !hidden && !offline && playRequested.current && !dlnaActive.current && !dlnaConnecting.current) resumeMedia()
+  }, [resumePending, hidden, offline])
+  useEffect(() => {
+    if (!mobile || !error || awaitingNetwork || sourceHealthy.current || request.from || (finalAnswer(error) && !mobileFailure)) return
     const reconnect = () => {
-      if (document.visibilityState === 'visible' && playRequested.current && !dlnaActive.current && !dlnaConnecting.current) retry()
+      if (navigator.onLine !== false && document.visibilityState === 'visible' && playRequested.current && !dlnaActive.current && !dlnaConnecting.current) retry()
     }
     window.addEventListener('online', reconnect)
-    if (activeSource.current) document.addEventListener('visibilitychange', reconnect)
+    document.addEventListener('visibilitychange', reconnect)
     return () => {
       window.removeEventListener('online', reconnect)
       document.removeEventListener('visibilitychange', reconnect)
     }
-  }, [mobile, error])
+  }, [mobile, error, awaitingNetwork, request.from, mobileFailure])
   const changeLine = (key: string) => {
     const selected = lines?.manual ? lines.current : AUTO_LINE
     if ((key === selected && !error && !pendingLine) || key === pendingLine) return
+    setResumePending(false)
     failedCandidates.current.clear()
     pendingSwitch.current?.abort()
     bufferSamples.current = []
@@ -742,6 +834,7 @@ function PlayerMedia({
   }
   const changeQuality = (value: Quality) => {
     if (value === (actualQuality ?? currentMedia?.quality ?? quality)) return
+    setResumePending(false)
     pendingSwitch.current?.abort()
     sessionPreferences.quality = value
     const target = qualityLevelIndex(levels, value)
@@ -913,6 +1006,7 @@ function PlayerMedia({
       document.removeEventListener('keydown', keyboard)
       playerRoot?.removeEventListener('pointermove', move)
       clearTimeout(idleTimer.current); clearTimeout(osdTimer.current); clearTimeout(volumeTimer.current); clearTimeout(handoffTimer.current)
+      clearTimeout(resumeGrace.current)
       void controls.current.saveVolume()
       if (!embedded && !location.hash.startsWith('#/play/')) void window.panda.window.fullscreen(false)
     }
@@ -1075,7 +1169,11 @@ function PlayerMedia({
           }
         }
       }
-      const Hls = source.format === 'hls' && !nativeHls ? (await import('hls.js/light')).default : undefined
+      // iPad has standard MediaSource as well as native HLS. Use the same
+      // bounded VOD buffer as Android where the playlist and decoder allow it.
+      const ipadMse = platform === 'ipados' && source.bufferedHls && typeof MediaSource !== 'undefined' &&
+        MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"')
+      const Hls = source.format === 'hls' && (!nativeHls || ipadMse) ? (await import('hls.js/light')).default : undefined
       checkAbort(signal)
       if (source.selectionId !== undefined && !await window.panda.data.acceptSwitch(item.id, requested, source.selectionId, episodeKey)) throw new Error(extra.lineSwitchFailed)
       checkAbort(signal)
@@ -1091,7 +1189,13 @@ function PlayerMedia({
       const startAt = position === null ? resumePosition(initialHistory.current, episode, episodeKey) || startPosition(source, latest.current.settings)
         : Math.max(0, position + offset)
       retryPosition.current ??= startAt
-      detachMedia.current?.()
+      // A renewed VOD on the same timeline can keep decoding the old buffer
+      // while hls.js appends the first fragment from the new address.
+      const transfer = request.renewBuffered && Hls && originAttached && origin?.lineKey && origin.lineKey === source.lineKey &&
+        origin.quality === source.quality && origin.manifestFingerprint && origin.manifestFingerprint === source.manifestFingerprint &&
+        sourceHealthy.current && !v.error && !v.seeking && !v.ended && v.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
+        hls.current?.latestLevelDetails?.live === false ? hls.current.transferMedia() : null
+      detachMedia.current?.(Boolean(transfer))
       const media = { source, offset, targetPosition: startAt, positionTries: 0 }
       installed.current = media
       const finishRequest = requestMetric.current
@@ -1101,7 +1205,7 @@ function PlayerMedia({
       if (!source.builtIn) setSourceNotice(undefined)
       started.current = false
       sourceHealthy.current = false
-      setWaiting(true); setReady(false); setPaused(!playRequested.current); setLevels([]); setActualQuality(source.quality); setActualResolution(undefined)
+      setWaiting(!transfer); setReady(Boolean(transfer)); setPaused(!playRequested.current); setLevels([]); setActualQuality(source.quality); setActualResolution(undefined)
       v.volume = nativeSystemControls ? 1 : latest.current.volume
       v.muted = latest.current.muted
       v.defaultPlaybackRate = activeSpeed.current; v.playbackRate = activeSpeed.current
@@ -1113,11 +1217,23 @@ function PlayerMedia({
       let lastHealthAt = Date.now()
       let lastHealthPosition = v.currentTime
       let waitingAt: number | undefined
+      let fragmentResume: 'in-flight' | 'pending' | 'refilling' | 'draining' | 'rejected' | 'renewing' | undefined
+      let replayFragments = false
+      let afterPause = false
+      let awaitingRenewedSegment = Boolean(transfer)
+      let idleFragment: { stats: LoaderStats; since: number } | undefined
       let nextHealthFlush = Date.now() + 5000
       let healthPlaySeconds = 0
       let healthStallSeconds = 0
       bufferSamples.current = [{ at: Date.now(), ahead: 0, position: v.currentTime }]
       const alive = () => { progressAt = Date.now() }
+      const resetProgressWindow = () => {
+        alive()
+        lastHealthAt = progressAt
+        lastPosition = lastHealthPosition = v.currentTime
+        bufferSamples.current = []
+        recoveryProgressFrom = undefined
+      }
       const listeners: Array<[string, EventListener]> = []
       const on = (name: string, listener: () => void) => { v.addEventListener(name, listener); listeners.push([name, listener]) }
       let address = source.url
@@ -1133,7 +1249,7 @@ function PlayerMedia({
       }
       // Both a new AirPlay URL and a decoder reset can emit a synthetic pause
       // and reset the element clock. Keep the requested position until a frame arrives.
-      const beginReattach = () => {
+      const beginReattach = (timeout = START_MS) => {
         reattaching = true
         positioned = false
         sourceStarted = false
@@ -1142,7 +1258,16 @@ function PlayerMedia({
         setWaiting(true)
         alive()
         clearTimeout(reattachTimeout)
-        reattachTimeout = setTimeout(() => fail(), START_MS)
+        reattachTimeout = setTimeout(() => fail(), timeout)
+      }
+      const useNativeAddress = (url: string) => {
+        const instance = hls.current
+        hls.current = null
+        instance?.destroy()
+        fragmentResume = undefined
+        idleFragment = undefined
+        address = url
+        v.src = url
       }
       const changeAddress = (mediaUrl: string, url = mediaUrl) => {
         if (!active || failed || source.url !== mediaUrl) return false
@@ -1152,14 +1277,14 @@ function PlayerMedia({
           playRequested.current = !v.paused
         }
         beginReattach()
-        address = url
         setAirPlayFailed(false)
-        v.src = url
+        // Only hand off to the LAN relay when the user opens the picker.
+        useNativeAddress(url)
         return true
       }
-      if (appleMobile && !Hls) changeAirPlayAddress.current = changeAddress
+      if (appleMobile && (!Hls || nativeHls)) changeAirPlayAddress.current = changeAddress
       const refresh = (skipIfRecent = false) => {
-        if (!active || reattaching) return
+        if (!active || reattaching || restoreDiscarded.current || (appleMobile && failed)) return
         const now = performance.now()
         if (skipIfRecent && !shouldRefreshPlayerClock(clockRenderAt.current, now)) return
         clockRenderAt.current = now
@@ -1170,12 +1295,14 @@ function PlayerMedia({
       const fail = () => {
         if (!active || failed) return
         if (dlnaActive.current || dlnaConnecting.current) return
+        endResumeGrace()
         if (address !== source.url) {
           changeAddress(source.url)
           setAirPlayFailed(true)
           return
         }
         failed = true
+        restoreDiscarded.current = undefined
         finishRequest?.('failed', { sourceKey: source.sourceKey, format: source.format })
         finishFrame('failed')
         setSourceNotice(undefined)
@@ -1183,12 +1310,26 @@ function PlayerMedia({
         keepPosition()
         sourceHealthy.current = false
         v.pause()
+        // Expired URLs can surface while the screen is off or the viewer
+        // has paused. Keep the last good clock and renew only on demand.
+        if (mobile && (document.hidden || navigator.onLine === false || !playRequested.current)) {
+          setResumePending(true)
+          setWaiting(false); setReady(false); setPaused(true); setIdle(false)
+          return
+        }
         retry(true, started.current ? 'stall' : 'probe', source)
       }
       const recoverHls = () => {
         if (!active || failed || dlnaActive.current || dlnaConnecting.current) return
         const instance = hls.current
-        if (!instance || recovered) return fail()
+        if (instance && nativeHls && !started.current && !reattaching) {
+          // Some iPad decoders support a stream only through AVFoundation.
+          // Try the already registered playlist before resolving another line.
+          beginReattach()
+          useNativeAddress(source.url)
+          return
+        }
+        if (!instance || recovered || (mobile && (document.hidden || navigator.onLine === false || !playRequested.current))) return fail()
         recovered = true
         // Reattaching the decoder already retries this address. A second failure
         // before playback stabilizes should move on to the next candidate.
@@ -1204,6 +1345,75 @@ function PlayerMedia({
         try { instance.recoverMediaError() } catch { fail() }
       }
       failCurrent.current = fail
+      // A suspended WebView can return with a request still waiting for its
+      // first byte. Only replace that same request, never a newer download.
+      const pendingDownload = () => {
+        const main = hls.current?.inFlightFragments.main
+        const stats = main?.frag?.stats
+        return main?.state === 'FRAG_LOADING' && stats && !stats.loading.first && !stats.loaded && !stats.aborted ? stats : undefined
+      }
+      const rememberIdleDownload = () => {
+        if (sourceStarted) afterPause = true
+        const state = hls.current?.inFlightFragments.main.state
+        if (!sourceStarted || (state !== 'FRAG_LOADING' && state !== 'FRAG_LOADING_WAITING_RETRY')) return
+        // A retry already in progress can report its final error after Play.
+        fragmentResume ??= 'in-flight'
+        const stats = pendingDownload()
+        if (stats && stats !== idleFragment?.stats) idleFragment = { stats, since: Date.now() }
+      }
+      const resumeFragments = () => {
+        const instance = hls.current
+        if (!mobile || !instance || !active || failed || !sourceStarted || reattaching || v.error ||
+          v.paused || v.ended || !playRequested.current || document.hidden || navigator.onLine === false ||
+          dlnaActive.current || dlnaConnecting.current) return
+        const stalled = idleFragment && Date.now() - idleFragment.since >= FRAGMENT_FIRST_BYTE_MS && idleFragment.stats === pendingDownload()
+        idleFragment = undefined
+        if (fragmentResume === 'rejected') {
+          if (!sourceHealthy.current || v.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return fail()
+          fragmentResume = 'renewing'
+          retry(true, 'stall', source)
+          return
+        }
+        if (fragmentResume !== 'pending' && !stalled) return
+        fragmentResume = 'refilling'
+        resetProgressWindow()
+        // Keep the existing MediaSource, playhead and decoded frames. hls.js
+        // stopped its loaders on a fatal download error, not the decoder.
+        try { instance.startLoad(v.currentTime, true) } catch { fail() }
+      }
+      const deferDiscardedMedia = () => {
+        const instance = hls.current
+        if (!mobile || (instance ? instance.latestLevelDetails?.live !== false :
+          platform !== 'ipados' || address !== source.url || (v.hasAttribute('src') && v.src !== address)) ||
+          !active || failed || !sourceStarted || reattaching || restoreDiscarded.current ||
+          (!document.hidden && playRequested.current) || dlnaActive.current || dlnaConnecting.current) return
+        // A sourceclose can reset the element clock to zero. The pause/lock
+        // checkpoint remains authoritative until this attachment has a frame.
+        media.targetPosition = retryPosition.current ?? v.currentTime
+        sourceHealthy.current = false
+        fragmentResume = undefined
+        idleFragment = undefined
+        restoreDiscarded.current = () => {
+          if (!active || failed || document.hidden || !playRequested.current || dlnaActive.current || dlnaConnecting.current) return
+          restoreDiscarded.current = undefined
+          if (!instance) {
+            // An emptied native element does not imply a stale catalogue.
+            // Try its original URL once, with a short deadline for a dead URL.
+            beginReattach(3500)
+            v.src = address
+            return
+          }
+          replayFragments = true
+          beginReattach()
+          try {
+            instance.config.startPosition = media.targetPosition
+            instance.attachMedia(v)
+            instance.startLoad(media.targetPosition)
+          } catch { fail() }
+        }
+        instance?.detachMedia()
+        setWaiting(false); setPaused(true)
+      }
       const startup = new StartupWatchdog(START_MS, () => { if (active && !sourceStarted && playRequested.current) fail() })
       startupWatch.current = startup
       const advance = () => {
@@ -1237,6 +1447,10 @@ function PlayerMedia({
       on('durationchange', refresh); on('progress', refresh)
       on('play', () => {
         if (v.paused) return
+        if (mobile && sourceStarted) {
+          resetProgressWindow()
+          resumeFragments()
+        }
         startup.setEnabled(playRequested.current && !(mobile && document.hidden)); setPaused(false)
         if (!handoffPending.current || !request.retry || request.userRetry) wake()
       })
@@ -1290,7 +1504,10 @@ function PlayerMedia({
       on('playing', () => {
         const reconnected = !sourceStarted && request.retry && !request.userRetry && handoffPending.current
         if (!takeOver()) return
+        // A rejection can arrive before the restored decoder's first frame.
+        if (fragmentResume === 'rejected') resumeFragments()
         finishBuffering()
+        endResumeGrace()
         alive()
         if (!failed && source.builtIn && lastNotice.current !== noticeKey) {
           lastNotice.current = noticeKey
@@ -1305,16 +1522,21 @@ function PlayerMedia({
         if (!reconnected) wake()
       })
       on('pause', () => {
-        if (reattaching || failed) return
+        if (reattaching || failed || restoreDiscarded.current) return
+        if (mobile) { keepPosition(); rememberIdleDownload() }
         recoveryProgressFrom = undefined
         startup.setEnabled(false); frameState = createFrameRateState(); setPaused(true); setWaiting(false); setIdle(false); refresh(); void save()
       })
       on('waiting', () => {
+        // A failed refill must not cut short the last playable fragment.
+        if (fragmentResume === 'draining' && !v.paused && v.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return fail()
         finishStall ??= beginPlaybackMetric('stall', { workId: item.id, episode, sourceKey: source.sourceKey })
         recoveryProgressFrom = undefined
         frameState = createFrameRateState(); waitingAt = v.currentTime; if (!v.paused) setWaiting(true)
       })
       on('seeking', () => {
+        idleFragment = undefined
+        if (fragmentResume === 'in-flight') fragmentResume = undefined
         recoveryProgressFrom = undefined
         seekRevision.current++; frameState = createFrameRateState(); bufferSamples.current = []; alive(); setWaiting(reattaching || !v.paused); refresh()
       })
@@ -1344,7 +1566,10 @@ function PlayerMedia({
         const current = latest.current
         // The next episode's source is chosen before this one ends, so it starts without a wait.
         const following = nextEpisode(current.item, current.episode)
-        if (following !== undefined && prepared.current !== following && v.duration > 0 && v.duration - v.currentTime <= PREPARE_NEXT_SECONDS) {
+        const endAt = mobile ? endPosition(source, v.duration, current.settings) : v.duration
+        if (following !== undefined && prepared.current !== following && v.duration > 0 &&
+          (!mobile || (!document.hidden && navigator.onLine !== false && !v.paused && !v.seeking)) &&
+          shouldPrepareNext(mobile, endAt - v.currentTime, v.playbackRate)) {
           prepared.current = following
           void window.panda.data.playback(item.id, following, sessionPreferences.wantedQuality(current.settings), current.item.episodeKeys?.[following - 1]).catch(() => {})
         }
@@ -1356,10 +1581,17 @@ function PlayerMedia({
         }
       })
       on('ended', () => { setSourceNotice(undefined); advance() })
+      // A suspended native HLS or MP4 resource can disappear without an
+      // error. play() on the empty element can then stay pending indefinitely.
+      if (appleMobile) on('emptied', () => {
+        if (!sourceStarted || reattaching || address !== source.url || v.readyState !== HTMLMediaElement.HAVE_NOTHING) return
+        deferDiscardedMedia()
+        if (!restoreDiscarded.current && !hls.current) fail()
+      })
       // Android WebView can dispatch an error while attaching a cached episode
       // even though the current resource has no MediaError and starts normally.
       on('error', () => {
-        if (!v.error) return
+        if (!v.error || restoreDiscarded.current) return
         // A buffered HLS stream can stop with only a native decode error and pause.
         if (hls.current && v.error.code === v.error.MEDIA_ERR_DECODE) recoverHls()
         else fail()
@@ -1368,6 +1600,10 @@ function PlayerMedia({
         // Fill the forward buffer during playback and cap retained media behind the playhead.
         // Failed fragments retry briefly, then the player watchdog can move to another source.
         const instance = new Hls({
+          ...(mobile && source.duration ? {
+            fLoader: resumeFragmentLoader(Hls.DefaultConfig.loader, () => v.currentTime, () => replayFragments,
+              () => hls.current?.latestLevelDetails?.live === false),
+          } : {}),
           enableWorker: true,
           capLevelToPlayerSize: true,
           startFragPrefetch: true,
@@ -1394,7 +1630,7 @@ function PlayerMedia({
           },
           fragLoadPolicy: {
             default: {
-              maxTimeToFirstByteMs: 10_000,
+              maxTimeToFirstByteMs: FRAGMENT_FIRST_BYTE_MS,
               maxLoadTimeMs: 45_000,
               timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 },
               errorRetry: { maxNumRetry: 3, retryDelayMs: 500, maxRetryDelayMs: 8_000 },
@@ -1407,34 +1643,93 @@ function PlayerMedia({
           const actual = manifest.levels.flatMap((level, index) => { const quality = resolutionQuality(level.width, level.height); return quality ? [{ quality, index, bitrate: level.bitrate, width: level.width, height: level.height }] : [] })
           setLevels(actual)
           const preferred = qualityLevelIndex(actual, sessionPreferences.quality ?? quality)
-          if (preferred !== undefined) { instance.currentLevel = preferred; instance.autoLevelCapping = preferred }
+          if (preferred !== undefined) {
+            // Setting currentLevel would flush the inherited SourceBuffers.
+            if (transfer) instance.loadLevel = preferred
+            else instance.currentLevel = preferred
+            instance.autoLevelCapping = preferred
+          }
+        })
+        // hls.js resets the initial load position while parsing the media
+        // playlist. Wait for its timeline, then match the existing buffer end
+        // to a fragment boundary (the tracks can differ by a fraction of a frame).
+        if (transfer) instance.once(Hls.Events.LEVEL_UPDATED, (_event, { details }) => {
+          if (!active || failed || details.live) return
+          const position = v.currentTime
+          const { ahead } = playbackBuffer(v.buffered, position, v.duration)
+          const end = position + ahead
+          const next = details.fragments.find(frag => Math.abs(frag.start - end) < 0.05)
+          instance.startLoad(next?.start ?? end, true)
         })
         instance.on(Hls.Events.LEVEL_SWITCHED, (_event, event) => {
           const level = instance.levels[event.level]
           if (level) setActualQuality(resolutionQuality(level.width, level.height))
         })
+        instance.on(Hls.Events.FRAG_LOADED, (_event, { frag, networkDetails }) => {
+          // Replaying local bytes does not show that the old address still works.
+          if (frag.type !== 'main' || frag.sn === 'initSegment' || !networkDetails) return
+          replayFragments = false
+          awaitingRenewedSegment = false
+          if (!v.paused && !document.hidden) afterPause = false
+        })
+        instance.on(Hls.Events.FRAG_BUFFERED, (_event, { frag }) => {
+          if (frag.type !== 'main' || frag.sn === 'initSegment') return
+          idleFragment = undefined
+          if (fragmentResume === 'in-flight' || fragmentResume === 'refilling') fragmentResume = undefined
+        })
         instance.on(Hls.Events.ERROR, (_event, error) => {
-          if (!error.fatal || !active) return
+          if (!active || failed || hls.current !== instance) return
+          if (error.details === Hls.ErrorDetails.MEDIA_SOURCE_REQUIRES_RESET) deferDiscardedMedia()
+          // hls.js can schedule another request on a single level even
+          // after the server explicitly rejected the previous address.
+          if (error.details === Hls.ErrorDetails.FRAG_LOAD_ERROR && (error.response?.code === 403 || error.response?.code === 410) &&
+            mobile && instance.latestLevelDetails?.live === false && (afterPause || awaitingRenewedSegment) &&
+            (sourceStarted || (reattaching && replayFragments)) && !v.error && !bridgeActive.current &&
+            playbackBuffer(v.buffered, reattaching ? media.targetPosition : v.currentTime, v.duration).ahead > 0) {
+            instance.stopLoad()
+            fragmentResume = awaitingRenewedSegment || failedCandidates.current.size ? 'draining' : 'rejected'
+            resumeFragments()
+            return
+          }
+          if (!error.fatal || restoreDiscarded.current) return
+          if (mobile && sourceStarted && !reattaching && !v.error && error.type === Hls.ErrorTypes.NETWORK_ERROR &&
+            (error.details === Hls.ErrorDetails.FRAG_LOAD_ERROR || error.details === Hls.ErrorDetails.FRAG_LOAD_TIMEOUT)) {
+            if (fragmentResume === 'in-flight' || v.paused || !playRequested.current || document.hidden || navigator.onLine === false) {
+              fragmentResume = 'pending'
+              resumeFragments()
+              return
+            }
+            if ((fragmentResume === 'refilling' || awaitingRenewedSegment) && v.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
+              playbackBuffer(v.buffered, v.currentTime, v.duration).ahead > 0) {
+              fragmentResume = 'draining'
+              return
+            }
+          }
           if (error.type === Hls.ErrorTypes.MEDIA_ERROR) recoverHls()
           else fail()
         })
-        instance.loadSource(source.url); instance.attachMedia(v)
+        instance.loadSource(source.url)
+        if (transfer) {
+          instance.attachMedia({ ...transfer, media: v })
+          positioned = true
+          takeOver()
+        } else instance.attachMedia(v)
       } else if (source.format === 'mp4' || v.canPlayType('application/vnd.apple.mpegurl')) v.src = source.url
       else fail()
       const visibilityChanged = () => {
+        if (document.hidden) { keepPosition(); rememberIdleDownload() }
+        else if (restoreDiscarded.current) restoreDiscarded.current()
+        else resumeFragments()
         // Time suspended by the OS isn't evidence of a stalled stream.
-        alive()
-        lastHealthAt = Date.now()
-        lastHealthPosition = v.currentTime
-        bufferSamples.current = []
-        recoveryProgressFrom = undefined
+        resetProgressWindow()
         startup.setEnabled(!document.hidden && playRequested.current && !failed)
       }
       if (mobile) document.addEventListener('visibilitychange', visibilityChanged)
+      if (mobile && hls.current) window.addEventListener('online', resumeFragments)
       startup.setEnabled(playRequested.current && !(mobile && document.hidden))
       // A source can die in the middle of an episode without ever reporting an error.
       const watchdog = setInterval(() => {
-        if (failed || (mobile && document.hidden)) return
+        if (failed || restoreDiscarded.current || (mobile && document.hidden) || (fragmentResume === 'pending' && navigator.onLine === false)) return
         const now = Date.now()
         const elapsed = Math.min(5, Math.max(0, (now - lastHealthAt) / 1000))
         lastHealthAt = now
@@ -1464,6 +1759,7 @@ function PlayerMedia({
           if (lastPosition - recoveryProgressFrom >= (rules?.buffer.playingRiseWindowSec ?? 5)) {
             recovered = false
             failedCandidates.current.clear()
+            if (mobile) setResolveTries(0)
           }
         } else recoveryProgressFrom = undefined
         if (rules) {
@@ -1504,9 +1800,11 @@ function PlayerMedia({
           frameState = createFrameRateState()
         } catch { frameState = createFrameRateState() }
       }, 2000)
-      detachMedia.current = () => {
+      detachMedia.current = transferred => {
+        restoreDiscarded.current = undefined
         finishFrame('cancelled'); finishStall?.('cancelled')
         if (mobile) document.removeEventListener('visibilitychange', visibilityChanged)
+        if (mobile) window.removeEventListener('online', resumeFragments)
         active = false; startup.finish(); clearInterval(watchdog); clearInterval(frameMonitor)
         clearTimeout(reattachTimeout)
         if (changeAirPlayAddress.current === changeAddress) changeAirPlayAddress.current = undefined
@@ -1516,7 +1814,7 @@ function PlayerMedia({
         }
         if (startupWatch.current === startup) startupWatch.current = null
         void save(v)
-        if (handoffPending.current && v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0 && handoff.current) {
+        if (!transferred && handoffPending.current && v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0 && handoff.current) {
           clearTimeout(handoffTimer.current)
           try {
             const canvas = document.createElement('canvas')
@@ -1530,7 +1828,7 @@ function PlayerMedia({
         }
         listeners.forEach(([name, listener]) => v.removeEventListener(name, listener))
         hls.current?.destroy(); hls.current = null
-        v.pause(); v.removeAttribute('src'); v.load()
+        if (!transferred) { v.pause(); v.removeAttribute('src'); v.load() }
       }
     }
     void initialize().catch(error => {
@@ -1561,12 +1859,13 @@ function PlayerMedia({
   }, [playback.data, playback.loading, playback.error])
 
   useEffect(() => {
+    if (mobile && (navigator.onLine === false || document.hidden || resumePending)) return
     let active = true
     // Also asked when the first playback failed, so the error page can still offer the
     // other lines instead of only a retry of the same unavailable choice.
     void window.panda.data.sources(item.id, requested, episodeKey).then(value => { if (active) setLines(value) }, () => {})
     return () => { active = false }
-  }, [item.id, requested, episodeKey, catalogueRevision, currentMedia, error])
+  }, [item.id, requested, episodeKey, catalogueRevision, currentMedia, error, mobile, resumePending])
 
   useEffect(() => {
     const v = video.current
@@ -1773,10 +2072,10 @@ function PlayerMedia({
         onToggle={play} onSeek={seekTo} />}
     </header>
     {!casting && !gestures.preview && !gestures.adjustment && <div className="player__center">
-      <button className="player__bigplay" aria-label={t.player.play} tabIndex={-1} onClick={play} disabled={!ready}><Icon name="play" /></button>
+      <button className="player__bigplay" aria-label={t.player.play} tabIndex={-1} onClick={play} disabled={!ready && !resumePending && !waitForPlay}><Icon name="play" /></button>
       {busy && !error && <div className="player__loading">
         <span className="spinner" role="status" aria-label={extra.loading} />
-        {mobile && networkRate !== undefined && <span className="player__network-rate" role="status">
+        {mobile && networkRate !== undefined && <span className="player__network-rate" aria-live="off">
           {networkRate < 1024 * 1024 ? `${Math.max(0, networkRate / 1024).toFixed(1)} KB/s` : `${(networkRate / (1024 * 1024)).toFixed(2)} MB/s`}
         </span>}
       </div>}

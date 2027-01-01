@@ -1,8 +1,13 @@
 import type { HistoryEntry, Playback, Quality } from '../contract/types'
-import { QUALITIES } from '../contract/constants'
+import { MOBILE_PLAYBACK_TTL_SECONDS, QUALITIES } from '../contract/constants'
 import { historyRecord } from '../contract/rules'
 
 export const PLAYER_CLOCK_RENDER_INTERVAL_MS = 1000
+
+// Reserve 15 seconds for buffering or a short pause before auto-advance.
+export function shouldPrepareNext(mobile: boolean, remaining: number, playbackRate: number): boolean {
+  return mobile ? remaining > 0 && remaining <= (MOBILE_PLAYBACK_TTL_SECONDS - 15) * playbackRate : remaining <= 90
+}
 
 export function shouldRefreshPlayerClock(lastRefreshAt: number, now: number): boolean {
   return now - lastRefreshAt >= PLAYER_CLOCK_RENDER_INTERVAL_MS

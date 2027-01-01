@@ -26,11 +26,12 @@ import {
 import { GENRES, LANES, REGIONS, yearChoices } from '../main/data/taxonomy'
 import { CHANNEL_FALLBACK_COLLECTIONS, PAGE_SIZE, channelCursor, channelRows, fallbackItems, nextChannelCursor } from '../main/data/channel'
 import { proxyFetch, proxyImageUrl, storageRead, storageWrite } from './native-bridge'
-import { jsonBytes, MemoryCache } from './memory-cache'
+import { jsonBytes, MemoryCache, preferFresh } from './memory-cache'
 import { checkAbort, consume, deadline } from './cancellation'
 import { isRouteId, matchRouteSubject, RouteLibrary, routeItem, routeMetadataQuery } from './route-library'
 
-const BASE = 'https://m.douban.com/rexxar/api/v2'
+export const METADATA_ORIGIN = 'https://m.douban.com'
+const BASE = METADATA_ORIGIN + '/rexxar/api/v2'
 const LIST_TTL = 10 * 60_000
 const DETAIL_TTL = 24 * 60 * 60_000
 const SEARCH_TTL = 2 * 60_000
@@ -84,6 +85,8 @@ export class MobileDoubanService {
   private homeFlight?: { top: Promise<void>; all: Promise<void>; shown: () => HomeFeed }
   private titleIndexFlight?: Promise<TitleSearchIndex>
   private storeSaveTimer?: ReturnType<typeof setTimeout>
+  lastMetadataRead = 0
+  onMetadataRead?: () => void
   private readonly ready: Promise<void>
 
   constructor() {
@@ -188,6 +191,10 @@ export class MobileDoubanService {
           }
           const validated = validate(parsed)
           checkAbort(signal)
+          if (url.startsWith(BASE)) {
+            this.lastMetadataRead = Date.now()
+            this.onMetadataRead?.()
+          }
           if (ttl > 0) this.cache.set(url, validated, jsonBytes(validated), ttl)
           return validated
         } catch (err) {
@@ -482,6 +489,17 @@ export class MobileDoubanService {
 
   async subject(id: string, signal?: AbortSignal): Promise<MediaItem> {
     if (isRouteId(id)) return routeItem(this.routeLibrary.get(id))
+    const fresh = this.refreshSubject(id, signal)
+    // Library and danmu callers own cancellable reads. For an opened title
+    // only use a revalidated card with a year to disambiguate remakes.
+    if (signal) return fresh
+    return preferFresh(fresh, () => {
+      const card = this.store.get(id)?.item
+      return card?.year ? this.present(card) : undefined
+    })
+  }
+
+  private async refreshSubject(id: string, signal?: AbortSignal): Promise<MediaItem> {
     let detail: Normalized
     try { ({ record: detail } = await this.readSubject(subjectId(id), signal)) }
     catch (error) {

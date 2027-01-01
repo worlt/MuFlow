@@ -19,6 +19,8 @@ declare global {
   interface Window {
     __PANDA_NATIVE__?: Partial<NativeHostConfig>
     MuFlowNative?: {
+      ensureNetwork?(token: string): Promise<boolean>
+      setLongConnection?(enabled: boolean, token: string): boolean
       setFullscreen(enabled: boolean, token: string): boolean
       getScreenBrightness?(token: string): number
       adjustScreenBrightness?(delta: number, token: string): number
@@ -158,7 +160,7 @@ export function getNativeSystemControls(): NativeSystemControls | undefined {
 }
 
 export interface ProxyFetchOptions {
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'HEAD'
   headers?: Record<string, string>
   body?: string
   timeoutMs?: number
@@ -179,15 +181,39 @@ export interface ProxyFetchResult {
 
 const utf8Decoder = new TextDecoder('utf-8')
 
+class UpstreamConnectionError extends Error {}
+
+// iOS can reclaim either loopback listener during suspension. Its script
+// message handler is independent of HTTP. Retry one safe read within the
+// caller's original deadline, never an upstream POST or an HTTP rejection.
+async function recoverAppleRead<T>(read: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  try { return await read() }
+  catch (error) {
+    const interrupted = () => signal?.aborted || document.hidden || navigator.onLine === false
+    if (!(error instanceof TypeError || error instanceof UpstreamConnectionError) ||
+      typeof window === 'undefined' || !window.MuFlowNative?.ensureNetwork || interrupted()) throw error
+    const config = getNativeConfigSync()
+    if (!config.token || config.platform === 'android') throw error
+    const ready = await consume(window.MuFlowNative.ensureNetwork(config.token), signal).catch(() => false)
+    if (!ready || interrupted()) throw error
+    return read()
+  }
+}
+
 export async function proxyFetch(url: string, options: ProxyFetchOptions = {}): Promise<ProxyFetchResult> {
   const limit = deadline(options.signal, (options.timeoutMs ?? 8500) + 2500)
   try {
-    return await consume(readProxyResponse(url, { ...options, signal: limit.signal }), limit.signal)
+    const read = () => readProxyResponse(url, { ...options, signal: limit.signal })
+    const request = !options.method || options.method === 'GET' ? recoverAppleRead(read, limit.signal) : read()
+    return await consume(request, limit.signal)
   } finally { limit.dispose() }
 }
 
 async function readProxyResponse(url: string, options: ProxyFetchOptions): Promise<ProxyFetchResult> {
   const cfg = getNativeConfigSync()
+  // The Android text endpoint maps non-POST methods to GET. Public routes
+  // accept HEAD only through the dedicated segment endpoint on both hosts.
+  if (options.method === 'HEAD' && (cfg.platform === 'android' || options.publicOnly)) throw new Error('Unsupported proxy method')
   if (!cfg.token) {
     // Standalone browser fallback (only used during browser-only dev/preview).
     const res = await fetch(url, {
@@ -246,7 +272,7 @@ async function readProxyResponse(url: string, options: ProxyFetchOptions): Promi
   if (options.publicOnly && bytes.byteLength > MAX_ROUTE_BYTES) throw new Error('Upstream response too large')
   if (upstreamStatus === 0) {
     const errText = utf8Decoder.decode(bytes).trim() || 'Network request failed'
-    throw new Error(errText)
+    throw new UpstreamConnectionError(errText)
   }
   const text = options.binary ? '' : utf8Decoder.decode(bytes).replace(/^﻿/, '')
   return { status: upstreamStatus, url: upstreamUrl, headers, bytes, text }
@@ -309,11 +335,11 @@ export async function storageRead(key: string): Promise<string | null> {
   const limit = deadline(undefined, 5000)
   try {
     return await consume((async () => {
-      const res = await fetch(`${cfg.origin}/__panda/storage/${encodeURIComponent(key)}`, {
+      const res = await recoverAppleRead(() => fetch(`${cfg.origin}/__panda/storage/${encodeURIComponent(key)}`, {
         headers: { 'X-Panda-Token': cfg.token },
         cache: 'no-store',
         signal: limit.signal,
-      })
+      }), limit.signal)
       if (res.status === 404) return null
       if (!res.ok) throw new Error(`Storage read failed (${res.status})`)
       return res.text()

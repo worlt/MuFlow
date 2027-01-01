@@ -2,6 +2,19 @@ const encoder = new TextEncoder()
 
 export const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value)).byteLength
 
+// Let fast updates win, but don't put a full network timeout in front of
+// usable local data. The shared read continues for its other subscribers.
+export async function preferFresh<T>(fresh: Promise<T>, local: () => T | undefined | Promise<T | undefined>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const fallback = new Promise<T>((resolve, reject) => {
+    timer = setTimeout(() => {
+      void Promise.resolve().then(local).then(value => resolve(value ?? fresh), reject)
+    }, 350)
+  })
+  try { return await Promise.race([fresh, fallback]) }
+  finally { clearTimeout(timer) }
+}
+
 /** A byte- and entry-bounded LRU for mobile data. Expired entries are reclaimed during use. */
 export class MemoryCache<T> {
   private readonly entries = new Map<string, { value: T; bytes: number; expires: number }>()

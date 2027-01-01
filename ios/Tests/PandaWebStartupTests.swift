@@ -6,13 +6,8 @@ import XCTest
 
 final class PandaWebStartupTests: XCTestCase {
   #if DEBUG
-  // Exercise the native shell and AVFoundation independently from catalogue
-  // availability. The silent fixture has two six-second fragmented MP4 segments.
-  @MainActor
-  func testNativeHLSAfterSocketLoss() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: root) }
+  // The silent fixture has two six-second fragmented MP4 segments.
+  private func writeSegments(to root: URL) throws {
     let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "resume", withExtension: "mp4"))
     let clip = try Data(contentsOf: file)
     let moof = Data("moof".utf8)
@@ -21,6 +16,106 @@ final class PandaWebStartupTests: XCTestCase {
     try clip[..<first].write(to: root.appendingPathComponent("init.mp4"))
     try clip[first..<second].write(to: root.appendingPathComponent("one.m4s"))
     try clip[second...].write(to: root.appendingPathComponent("two.m4s"))
+  }
+
+  @MainActor
+  private func waitFor(_ view: WKWebView, _ predicate: String, seconds: Double = 25) async throws -> Bool {
+    let deadline = Date().addingTimeInterval(seconds)
+    while Date() < deadline {
+      if (try? await view.evaluateJavaScript(predicate)) as? Bool == true { return true }
+      try await Task.sleep(nanoseconds: 100_000_000)
+    }
+    return false
+  }
+
+  @MainActor
+  func testPackagedPlayerResumesBufferedHLS() async throws {
+    guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad MediaSource") }
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let bundle = try XCTUnwrap(Bundle.main.url(forResource: "WebBundle", withExtension: nil))
+    try FileManager.default.copyItem(at: bundle, to: root)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try writeSegments(to: root)
+    let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "ipad-resume", withExtension: "js"))
+    let script = try String(contentsOf: fixture, encoding: .utf8)
+    let controller = WebShellViewController { configuration in
+      configuration.userContentController.addUserScript(WKUserScript(source: script,
+        injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+    controller.fixtureWebRoot = root
+    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previous = scene.windows.first(where: { $0.isKeyWindow })
+    let window = UIWindow(windowScene: scene)
+    window.rootViewController = controller
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
+    let view = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? WKWebView }.first)
+    func report(_ phase: String) async {
+      let status = try? await view.evaluateJavaScript("""
+        (() => {
+          const f = window.resumeTest, v = f?.video;
+          return JSON.stringify({mse: typeof MediaSource, reads: f?.reads, loads: f?.loads,
+            ready: v?.readyState, mseURL: v?.currentSrc.startsWith('blob:'), paused: v?.paused,
+            error: v?.error?.code, saved: f?.saved, time: v?.currentTime, spinners: f?.spinners});
+        })()
+        """)
+      print("iPad buffered HLS \(phase) \(status as? String ?? "unavailable")")
+    }
+    guard try await waitFor(view, """
+      !!window.resumeTest && (() => {
+        const v = resumeTest.video = document.querySelector('.player__video');
+        return !!v && v.currentSrc.startsWith('blob:') && v.currentTime > 0.2 &&
+          v.buffered.length > 0 && v.buffered.end(0) > 11;
+      })()
+      """) else {
+      await report("startup")
+      return XCTFail("The packaged iPad player did not buffer both segments through MediaSource")
+    }
+    _ = try await view.evaluateJavaScript("resumeTest.video.currentTime = 4.5")
+    guard try await waitFor(view, "!resumeTest.video.seeking && resumeTest.video.currentTime > 4.6") else {
+      return XCTFail("Could not seek before locking")
+    }
+    _ = try await view.evaluateJavaScript("document.querySelector('.player__play').click()")
+    guard try await waitFor(view, "resumeTest.video.paused && !!document.querySelector('.player[data-paused]')") else {
+      return XCTFail("The production Pause button did not pause")
+    }
+    _ = try await view.evaluateJavaScript("""
+      resumeTest.lock();
+      resumeTest.video.removeAttribute('src');
+      resumeTest.video.load();
+      """)
+    guard try await waitFor(view, "resumeTest.video.readyState === 0") else {
+      return XCTFail("The media element was not discarded")
+    }
+    _ = try await view.evaluateJavaScript("resumeTest.visible(true)")
+    try await Task.sleep(nanoseconds: 300_000_000)
+    let paused = try await view.evaluateJavaScript("""
+      resumeTest.video.paused && !document.querySelector('.player__bigplay').disabled &&
+        Number(document.querySelector('.player .seek').getAttribute('aria-valuenow')) === Math.floor(resumeTest.saved)
+      """)
+    XCTAssertEqual(paused as? Bool, true)
+    _ = try await view.evaluateJavaScript("resumeTest.tapped = performance.now(); document.querySelector('.player__bigplay').click()")
+    let moving = try await waitFor(view, """
+      !resumeTest.video.paused && resumeTest.video.currentTime > resumeTest.saved + 0.2 &&
+        resumeTest.video.currentTime < resumeTest.saved + 1.8
+      """, seconds: 1.8)
+    await report("after Play")
+    XCTAssertTrue(moving, "Play must resume from memory before another lookup")
+    let crossed = try await waitFor(view, "resumeTest.video.currentTime > 6.2 && !resumeTest.video.error", seconds: 4)
+    await report("after boundary")
+    XCTAssertTrue(crossed, "Playback must cross the next segment without provider access")
+    let uninterrupted = try await view.evaluateJavaScript("""
+      resumeTest.spinners === 0 && resumeTest.reads === resumeTest.before[0] && resumeTest.loads === resumeTest.before[1]
+      """)
+    XCTAssertEqual(uninterrupted as? Bool, true, "No new lookup, segment load or spinner during local resume")
+  }
+
+  @MainActor
+  func testNativeHLSAfterSocketLoss() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try writeSegments(to: root)
     try """
       <!doctype html><video muted playsinline></video>
       <script>
@@ -45,15 +140,7 @@ final class PandaWebStartupTests: XCTestCase {
     window.makeKeyAndVisible()
     defer { window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
     let view = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? WKWebView }.first)
-    func waitFor(_ predicate: String) async throws -> Bool {
-      let deadline = Date().addingTimeInterval(25)
-      while Date() < deadline {
-        if (try? await view.evaluateJavaScript(predicate)) as? Bool == true { return true }
-        try await Task.sleep(nanoseconds: 150_000_000)
-      }
-      return false
-    }
-    guard try await waitFor("video.videoWidth > 0 && video.currentTime > 0.2") else {
+    guard try await waitFor(view, "typeof video !== 'undefined' && video.videoWidth > 0 && video.currentTime > 0.2") else {
       return XCTFail("Native HLS did not start")
     }
     _ = try await view.evaluateJavaScript("video.pause(); window.saved = video.currentTime;")
@@ -61,7 +148,7 @@ final class PandaWebStartupTests: XCTestCase {
     _ = try await view.evaluateJavaScript("""
       window.MuFlowNative.ensureNetwork(key).then(ok => { window.ready = ok; }); true
       """)
-    guard try await waitFor("window.ready && video.paused && video.currentTime === saved") else {
+    guard try await waitFor(view, "window.ready && video.paused && video.currentTime === saved") else {
       return XCTFail("The IPC repair did not preserve the paused HLS clock")
     }
     _ = try await view.evaluateJavaScript("""
@@ -71,7 +158,7 @@ final class PandaWebStartupTests: XCTestCase {
       }, { once: true });
       video.load();
       """)
-    let resumed = try await waitFor("video.videoWidth > 0 && video.currentTime > 6.2 && !video.paused && !video.error")
+    let resumed = try await waitFor(view, "video.videoWidth > 0 && video.currentTime > 6.2 && !video.paused && !video.error")
     XCTAssertTrue(resumed, "The original playlist must still play across the segment boundary")
   }
   #endif

@@ -141,6 +141,8 @@ export type DanmuColorMode = (typeof DANMU_COLOR_MODES)[number]
 export interface Playback {
   /** 播放地址 */
   url: string
+  /** Public media origin only, for the iOS session during a pause. */
+  mediaOrigin?: string
   /** 选源的稳定标识 */
   sourceKey?: string
   /** 跨集稳定的站点和线路标识，首帧播出后才用于后续选线。 */
@@ -155,6 +157,8 @@ export interface Playback {
   selectionId?: number
   /** hls 交给 hls.js，mp4 直接给 <video> */
   format: 'hls' | 'mp4'
+  /** Single, clear VOD playlist suitable for the lightweight iPad MSE player. */
+  bufferedHls?: boolean
   /** 这一集实际给的是哪一档清晰度。清晰度按钮上显示它 */
   quality?: Quality
   /** 这一集能选的清晰度，从高到低。少于两项时不显示清晰度按钮 */
@@ -219,6 +223,8 @@ export interface Settings {
   autoNext: boolean
   /** 自动跳过片头片尾 */
   skipIntro: boolean
+  /** 移动端延长空闲连接的复用时间。 */
+  longConnection?: boolean
   /** 默认清晰度 */
   quality: Quality
   /** 默认倍速 */

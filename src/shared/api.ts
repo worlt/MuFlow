@@ -109,6 +109,9 @@ export interface PandaBridge {
     hotSearchFallback?(): Promise<{ hot: string[]; fallback: 'cached' | 'home' } | undefined>
     /** Bytes received by the native media proxy since it started. Mobile-only. */
     mediaTransferBytes?(): Promise<number>
+    /** Android controls the native HTTP/2 pool. iOS can only refresh visible idle sessions. */
+    setLongConnection?(enabled: boolean): void
+    holdIdleConnection?(pausedMedia?: Playback): () => void
     /** Catalogue-derived search terms for local initials completion; no film metadata. */
     titleHints(query: string): Promise<string[]>
     person(id: string): Promise<PersonInfo>

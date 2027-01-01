@@ -5,6 +5,7 @@ import type { CustomRoutes } from '../shared/custom-routes'
 import type { DrpyRoutes } from '../shared/drpy-routes'
 import { CombinedPlaybackRoutes } from '../shared/playback-routes'
 import { MobileDoubanService } from './douban'
+import { holdIosConnection } from './idle-connection'
 import { loadNativeConfig, mediaTransferBytes, nativeAction } from './native-bridge'
 import type { MobilePlaybackService } from './playback'
 import { createMobileUpdater, createMobileUpstreamChecker } from './updates'
@@ -139,6 +140,11 @@ export async function installMobileBridge(): Promise<PandaBridge> {
       hotSearches: () => douban.hotSearches(),
       hotSearchFallback: () => douban.hotSearchFallback(),
       mediaTransferBytes,
+      setLongConnection: cfg.platform === 'android' && cfg.token ? enabled => {
+        try { window.MuFlowNative?.setLongConnection?.(enabled, cfg.token) }
+        catch { /* Older native shells keep the ordinary network client. */ }
+      } : undefined,
+      holdIdleConnection: cfg.platform !== 'android' && cfg.token ? media => holdIosConnection(douban, media) : undefined,
       person: id => douban.person(id),
       personWorks: (id, cursor) => douban.personWorks(id, cursor),
       availability: (id, episode, key) => withPlayback(playback => playback.availability(id, episode, key)),

@@ -11,6 +11,9 @@ export const QUALITIES = ['4K', '1080P', '720P', '480P'] as const
 /** 倍速 */
 export const SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const
 
+/** 移动端只在内存中短暂保留已解析的播放地址。 */
+export const MOBILE_PLAYBACK_TTL_SECONDS = 45
+
 /** 弹幕显示区域选项 */
 export const DANMU_AREAS = [0.25, 0.5, 0.75, 1] as const
 
@@ -39,6 +42,7 @@ export const DEFAULT_DANMU = {
 export const DEFAULT_SETTINGS: Settings = {
   autoNext: true,
   skipIntro: true,
+  longConnection: true,
   quality: '1080P',
   speed: 1,
   volume: 0.8,
