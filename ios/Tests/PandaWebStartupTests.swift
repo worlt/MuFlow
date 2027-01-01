@@ -56,8 +56,12 @@ final class PandaWebStartupTests: XCTestCase {
           const f = window.resumeTest, v = f?.video;
           return JSON.stringify({mse: typeof MediaSource, reads: f?.reads, loads: f?.loads, before: f?.before,
             ready: v?.readyState, mseURL: v?.currentSrc.startsWith('blob:'), paused: v?.paused,
-            error: v?.error?.code, saved: f?.saved, time: v?.currentTime, spinners: f?.spinners,
-            msSinceTap: f?.tapped && Math.round(performance.now() - f.tapped)});
+            error: v?.error?.code, saved: f?.saved, time: v?.currentTime, duration: v?.duration,
+            network: v?.networkState, spinners: f?.spinners,
+            buffered: v && Array.from(v.buffered, (_, i) => [v.buffered.start(i), v.buffered.end(i)]),
+            ranges: f?.source && Array.from(f.source.sourceBuffers, b =>
+              Array.from(b.buffered, (_, i) => [b.buffered.start(i), b.buffered.end(i)])),
+            events: f?.events, requests: f?.requests, msSinceTap: f?.tapped && Math.round(performance.now() - f.tapped)});
         })()
         """)
       print("iPad buffered HLS \(phase) \(status as? String ?? "unavailable")")

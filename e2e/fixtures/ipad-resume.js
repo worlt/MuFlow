@@ -2,10 +2,26 @@
 // playlist registration, hls.js and decoder. Replace provider I/O at the proxy.
 (() => {
   history.replaceState(null, '', '#/detail/db-1001')
-  const fixture = window.resumeTest = { reads: 0, loads: 0, locked: false, spinners: 0 }
+  const fixture = window.resumeTest = { reads: 0, loads: 0, locked: false, spinners: 0, events: [], requests: [] }
+  const attachVideo = () => {
+    const video = document.querySelector('.player__video')
+    if (!video || fixture.video === video) return
+    fixture.video = video
+    for (const name of ['loadstart', 'durationchange', 'loadedmetadata', 'loadeddata', 'canplay', 'canplaythrough',
+      'play', 'playing', 'pause', 'waiting', 'seeking', 'seeked', 'emptied', 'stalled', 'suspend', 'error']) {
+      video.addEventListener(name, () => fixture.events.push([name, Number(video.currentTime.toFixed(2)),
+        video.readyState, video.networkState, video.error?.code ?? 0]))
+    }
+  }
+  new MutationObserver(attachVideo).observe(document, { childList: true, subtree: true })
   const createURL = URL.createObjectURL
   URL.createObjectURL = object => {
-    if (typeof MediaSource !== 'undefined' && object instanceof MediaSource) fixture.source = object
+    if (typeof MediaSource !== 'undefined' && object instanceof MediaSource) {
+      fixture.source = object
+      for (const name of ['sourceopen', 'sourceended', 'sourceclose']) {
+        object.addEventListener(name, () => fixture.events.push([name, object.readyState, object.sourceBuffers.length]))
+      }
+    }
     return createURL(object)
   }
   const read = window.fetch.bind(window)
@@ -22,7 +38,13 @@
   XMLHttpRequest.prototype.open = function (method, address, ...args) {
     const url = new URL(address, location.href)
     if (url.pathname.startsWith('/__panda/seg/')) address = localSegment(url)
-    return open.call(this, method, address, ...args)
+    const local = String(address)
+    this.addEventListener('loadend', () => {
+      let length = 0
+      try { length = this.response?.byteLength ?? this.responseText?.length ?? 0 } catch {}
+      fixture.requests.push({ local, status: this.status, readyState: this.readyState, length })
+    }, { once: true })
+    return open.call(this, method, local, ...args)
   }
   window.fetch = async (input, options) => {
     const url = new URL(input.url || input, location.href)
@@ -64,7 +86,11 @@
     fixture.locked = true
     fixture.before = [fixture.reads, fixture.loads]
     new MutationObserver(records => {
-      if (player.hasAttribute('data-waiting') || records.some(record => record.oldValue !== null)) fixture.spinners++
+      let waiting = player.hasAttribute('data-waiting')
+      for (let index = records.length - 1; index >= 0; index--) {
+        if (waiting) fixture.spinners++
+        waiting = records[index].oldValue !== null
+      }
     }).observe(player, { attributeFilter: ['data-waiting'], attributeOldValue: true })
     fixture.visible(false)
     const now = Date.now
