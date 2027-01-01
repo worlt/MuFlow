@@ -5,6 +5,7 @@ import MediaPlayer
 final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
   private var webView: WKWebView!
   private var proxyServer: LocalProxyServer?
+  private var checkingNetwork = false
   private var bootErrorLabel: UILabel?
   private var isFullscreen = false
   private let systemVolumeView = MPVolumeView(frame: .zero)
@@ -124,11 +125,29 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
         const post = (name, value) => {
           try { window.webkit.messageHandlers.muflowNative.postMessage({ name, token, value }); } catch (_) {}
         };
+        let networkCheck;
         window.__muflowSetSystemControlsState = (nextBrightness, nextVolume) => {
           brightness = clamp(nextBrightness);
           volume = clamp(nextVolume);
         };
         window.MuFlowNative = Object.assign(window.MuFlowNative || {}, {
+          ensureNetwork(requestToken) {
+            if (requestToken !== token) return Promise.resolve(false);
+            if (!networkCheck) {
+              networkCheck = new Promise(resolve => {
+                const timer = setTimeout(() => finish(false), 6000);
+                const finish = ok => {
+                  clearTimeout(timer);
+                  networkCheck = undefined;
+                  delete window.__muflowNetworkChecked;
+                  resolve(ok);
+                };
+                window.__muflowNetworkChecked = finish;
+                post('check-network', 0);
+              });
+            }
+            return networkCheck;
+          },
           getScreenBrightness(requestToken) {
             return requestToken === token ? brightness : -1;
           },
@@ -189,6 +208,20 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
     }
   }
 
+  // This path must work even when the HTTP bridge itself cannot receive requests.
+  func checkNetwork() {
+    guard !checkingNetwork, let server = proxyServer else { return }
+    checkingNetwork = true
+    DispatchQueue.global(qos: .userInitiated).async {
+      let healthy = server.ensureListening()
+      DispatchQueue.main.async { [weak self] in
+        guard let self else { return }
+        self.checkingNetwork = false
+        self.evaluateJavascript("window.__muflowNetworkChecked?.(\(healthy ? "true" : "false"))")
+      }
+    }
+  }
+
   func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
     guard message.name == "muflowNative",
           let body = message.body as? [String: Any],
@@ -198,6 +231,11 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
     else { return }
 
     switch name {
+    case "check-network":
+      guard message.frameInfo.isMainFrame, message.webView === webView,
+            message.frameInfo.securityOrigin.host == "127.0.0.1",
+            message.frameInfo.securityOrigin.port == Int(proxyServer?.port ?? 0) else { return }
+      checkNetwork()
     case "screen-brightness":
       if let value = body["value"] as? NSNumber {
         UIScreen.main.brightness = min(1.0, max(0.05, CGFloat(truncating: value)))

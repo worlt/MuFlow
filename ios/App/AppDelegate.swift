@@ -37,6 +37,17 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   var window: UIWindow?
+  private var wasBackgrounded = false
+
+  func sceneDidEnterBackground(_ scene: UIScene) {
+    wasBackgrounded = true
+  }
+
+  func sceneWillEnterForeground(_ scene: UIScene) {
+    guard wasBackgrounded else { return }
+    wasBackgrounded = false
+    (window?.rootViewController as? WebShellViewController)?.checkNetwork()
+  }
 
   func scene(
     _ scene: UIScene,

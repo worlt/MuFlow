@@ -35,8 +35,9 @@ jobs:
         run: npm run sync:mobile:ios
       - name: Install verified XcodeGen binary
         run: bash scripts/install-xcodegen.sh
-      - name: Generate the iOS project
-        run: xcodegen generate --spec ios/project.yml
+      - name: Generate the iOS project and test native proxy recovery
+        timeout-minutes: 9
+        run: bash ios/ci/test.sh "$RUNNER_TEMP/ios-results" "$RUNNER_TEMP/ios-core-tests" unit
       - name: Build and verify the unsigned IPA
         run: bash ios/ci/package.sh "$RUNNER_TEMP/ios-dist"
       - name: Upload verified unsigned IPA and checksum

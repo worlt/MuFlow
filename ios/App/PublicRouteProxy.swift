@@ -13,12 +13,15 @@ final class PublicRouteProxy {
   private let connector: Connector
   private let queue = DispatchQueue(label: "app.panda.ios.public-proxy", qos: .userInitiated)
   private let lock = NSLock()
-  private var listener: NWListener?
+  private lazy var listener = LoopbackListener(queue: queue) { [weak self] connection in
+    guard let self else { connection.cancel(); return }
+    self.accept(connection)
+  }
   private var relays: [ObjectIdentifier: PublicRouteRelay] = [:]
   private var closed = true
   private var legacyLeaseEnabled = false
   private var activeTargets: [String: Int] = [:]
-  private(set) var port: UInt16 = 0
+  var port: UInt16 { listener.port }
 
   init(
     resolver: @escaping Resolver = PublicRouteProxy.resolveHost,
@@ -31,51 +34,32 @@ final class PublicRouteProxy {
   deinit { stop() }
 
   func start() throws {
-    if listener != nil, port != 0 { return }
-    let parameters = NWParameters.tcp
-    parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
-    let listener = try NWListener(using: parameters)
-    let ready = DispatchSemaphore(value: 0)
-    var startError: Error?
-    listener.stateUpdateHandler = { [weak self] state in
-      switch state {
-      case .ready:
-        self?.port = listener.port?.rawValue ?? 0
-        ready.signal()
-      case .failed(let error):
-        startError = error
-        ready.signal()
-      default: break
-      }
-    }
-    listener.newConnectionHandler = { [weak self] connection in
-      guard let self else { connection.cancel(); return }
-      self.accept(connection)
-    }
+    try listener.start()
     lock.lock()
     closed = false
-    self.listener = listener
     lock.unlock()
-    listener.start(queue: queue)
-    guard ready.wait(timeout: .now() + 15) == .success, startError == nil, port != 0 else {
-      stop()
-      throw startError ?? URLError(.cannotConnectToHost)
-    }
   }
 
+  func ensureListening() -> Bool {
+    // The SOCKS greeting must reject anonymous clients without opening a route.
+    listener.ensureListening(request: Data([0x05, 0x01, 0x00]), reply: Data([0x05, 0xff]))
+  }
+
+  #if DEBUG || PANDA_CORE_TESTS
+  func simulateSocketLoss() {
+    listener.simulateSocketLoss()
+  }
+  #endif
+
   func stop() {
+    listener.stop()
     lock.lock()
     closed = true
-    let listener = self.listener
-    self.listener = nil
-    port = 0
     let remaining = Array(relays.values)
     relays.removeAll()
     legacyLeaseEnabled = false
     activeTargets.removeAll()
     lock.unlock()
-    listener?.stateUpdateHandler = nil
-    listener?.cancel()
     remaining.forEach { $0.cancel() }
   }
 

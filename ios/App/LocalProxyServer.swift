@@ -74,6 +74,101 @@ private final class NoRedirectSessionDelegate: NSObject, URLSessionTaskDelegate 
   }
 }
 
+// WKWebView, registered playlists and URLSession proxy configurations all
+// retain these ports. A listener object can outlive its socket on suspension.
+final class LoopbackListener {
+  private let lifecycle = NSLock()
+  private var socket: NWListener?
+  private(set) var port: UInt16 = 0
+  private let queue: DispatchQueue
+  private let accept: (NWConnection) -> Void
+
+  init(queue: DispatchQueue, accept: @escaping (NWConnection) -> Void) {
+    self.queue = queue
+    self.accept = accept
+  }
+
+  func start() throws {
+    lifecycle.lock()
+    defer { lifecycle.unlock() }
+    if port == 0 { try bind() }
+  }
+
+  private func bind() throws {
+    let parameters = NWParameters.tcp
+    parameters.allowLocalEndpointReuse = true
+    let requested = port == 0 ? NWEndpoint.Port.any : NWEndpoint.Port(rawValue: port)!
+    parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: requested)
+    let listener = try NWListener(using: parameters)
+    let ready = DispatchSemaphore(value: 0)
+    listener.stateUpdateHandler = { state in
+      switch state {
+      case .ready, .failed, .cancelled: ready.signal()
+      default: break
+      }
+    }
+    listener.newConnectionHandler = accept
+    listener.start(queue: queue)
+    guard ready.wait(timeout: .now() + (port == 0 ? 15 : 1)) == .success,
+          let bound = listener.port?.rawValue, bound != 0, port == 0 || bound == port else {
+      listener.cancel()
+      throw URLError(.cannotConnectToHost)
+    }
+    if port == 0 { port = bound }
+    socket = listener
+  }
+
+  func stop() {
+    lifecycle.lock()
+    defer { lifecycle.unlock() }
+    socket?.cancel()
+    socket = nil
+    port = 0
+  }
+
+  #if DEBUG || PANDA_CORE_TESTS
+  func simulateSocketLoss() {
+    socket?.cancel()
+  }
+  #endif
+
+  // Only used off the main thread. A TCP handshake alone can succeed on a
+  // stalled accept queue, so require a real protocol reply without credentials.
+  func ensureListening(request: Data, reply: Data) -> Bool {
+    lifecycle.lock()
+    defer { lifecycle.unlock() }
+    guard port != 0 else { return false }
+    if probe(request, reply) { return true }
+    socket?.cancel()
+    socket = nil
+    for delay in [0.05, 0.25] {
+      Thread.sleep(forTimeInterval: delay)
+      do {
+        try bind()
+        if probe(request, reply) { return true }
+        socket?.cancel()
+        socket = nil
+      } catch { continue }
+    }
+    return false
+  }
+
+  private func probe(_ request: Data, _ reply: Data) -> Bool {
+    guard let endpoint = NWEndpoint.Port(rawValue: port) else { return false }
+    let connection = NWConnection(host: .ipv4(.loopback), port: endpoint, using: .tcp)
+    defer { connection.cancel() }
+    let received = DispatchSemaphore(value: 0)
+    var matched = false
+    connection.start(queue: queue)
+    connection.send(content: request, completion: .idempotent)
+    connection.receive(minimumIncompleteLength: reply.count, maximumLength: reply.count) { data, _, _, _ in
+      matched = data == reply
+      received.signal()
+    }
+    return received.wait(timeout: .now() + .milliseconds(600)) == .success && matched
+  }
+}
+
 final class LocalProxyServer {
   let sessionSecret: String
   let platformName: String
@@ -83,7 +178,10 @@ final class LocalProxyServer {
 
   var onNativeAction: ((NativeActionEvent, @escaping (Bool) -> Void) -> Void)?
 
-  private var listener: NWListener?
+  private lazy var listener = LoopbackListener(queue: queue) { [weak self] connection in
+    guard let self else { connection.cancel(); return }
+    self.handleConnection(connection)
+  }
   private let queue = DispatchQueue(label: "app.panda.ios.proxy", qos: .userInitiated, attributes: .concurrent)
   private let stateLock = NSLock()
   private var mediaBytesReceived: Int64 = 0
@@ -125,7 +223,7 @@ final class LocalProxyServer {
     return URLSession(configuration: config, delegate: noRedirectDelegate, delegateQueue: nil)
   }()
 
-  private(set) var port: UInt16 = 0
+  var port: UInt16 { listener.port }
 
   var origin: String {
     "http://127.0.0.1:\(port)"
@@ -170,62 +268,32 @@ final class LocalProxyServer {
 
   @discardableResult
   func start() throws -> UInt16 {
-    if port != 0, listener != nil { return port }
+    if port != 0 { return port }
     try publicRoutes.start()
     publicTextSession = publicRoutes.makeSession(resourceTimeout: 15)
     publicMediaSession = publicRoutes.makeSession(resourceTimeout: 3600)
-    let params = NWParameters.tcp
-    params.allowLocalEndpointReuse = true
-    params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
-
-    let nwListener = try NWListener(using: params)
-    let readySem = DispatchSemaphore(value: 0)
-    var startError: Error?
-
-    nwListener.stateUpdateHandler = { [weak self] state in
-      switch state {
-      case .ready:
-        if let actualPort = nwListener.port?.rawValue {
-          self?.port = actualPort
-        }
-        readySem.signal()
-      case .failed(let error):
-        startError = error
-        readySem.signal()
-      default:
-        break
-      }
-    }
-
-    nwListener.newConnectionHandler = { [weak self] connection in
-      self?.handleConnection(connection)
-    }
-
-    self.listener = nwListener
-    nwListener.start(queue: queue)
-
-    if readySem.wait(timeout: .now() + 15) == .timedOut {
-      nwListener.cancel()
-      stop()
-      throw NSError(domain: "LocalProxyServer", code: -1, userInfo: [NSLocalizedDescriptionKey: "Timed out starting loopback proxy"])
-    }
-    if let err = startError {
-      nwListener.cancel()
-      stop()
-      throw err
-    }
-    guard port != 0 else {
-      nwListener.cancel()
-      stop()
-      throw NSError(domain: "LocalProxyServer", code: -2, userInfo: [NSLocalizedDescriptionKey: "Failed to bind loopback port"])
-    }
+    do { try listener.start() }
+    catch { stop(); throw error }
     return port
   }
 
+  func ensureListening() -> Bool {
+    let web = listener.ensureListening(
+      request: Data("OPTIONS / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".utf8),
+      reply: Data("HTTP/1.1 204 ".utf8)
+    )
+    let routes = publicRoutes.ensureListening()
+    return web && routes
+  }
+
+  #if DEBUG || PANDA_CORE_TESTS
+  func simulateSocketLoss() {
+    listener.simulateSocketLoss()
+  }
+  #endif
+
   func stop() {
-    listener?.cancel()
-    listener = nil
-    port = 0
+    listener.stop()
     publicTextSession?.invalidateAndCancel()
     publicMediaSession?.invalidateAndCancel()
     publicTextSession = nil

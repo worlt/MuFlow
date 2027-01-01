@@ -291,6 +291,28 @@ final class PandaShellTests: XCTestCase {
     XCTAssertEqual(String(data: m3u8Data, encoding: .utf8), m3u8)
   }
 
+  func testForegroundRestoresTheOriginalPlaylistAddressAndKeepsAuthentication() throws {
+    let original = server.origin
+    let manifest = Data("#EXTM3U\n#EXT-X-ENDLIST\n".utf8)
+    var post = URLRequest(url: try XCTUnwrap(URL(string: original + "/__panda/playlist")))
+    post.httpMethod = "POST"
+    post.setValue(testKey, forHTTPHeaderField: "X-Panda-Token")
+    post.httpBody = manifest
+    let reply = try syncRequest(post).0
+    let id = try XCTUnwrap(JSONDecoder().decode([String: String].self, from: reply)["id"])
+    let playlist = try XCTUnwrap(URL(string: original + "/__panda/playlist/" + testKey + "/" + id + ".m3u8"))
+    XCTAssertTrue(server.ensureListening())
+    server.simulateSocketLoss()
+    XCTAssertTrue(server.ensureListening())
+    XCTAssertEqual(server.origin, original)
+    XCTAssertEqual(try syncRequest(URLRequest(url: playlist)).0, manifest)
+    post.setValue(nil, forHTTPHeaderField: "X-Panda-Token")
+    XCTAssertEqual(try syncRequest(post).1.statusCode, 401)
+    server.stop()
+    XCTAssertFalse(server.ensureListening())
+    XCTAssertEqual(server.port, 0)
+  }
+
   private func encoded(_ address: String) -> String {
     Data(address.utf8).base64EncodedString().replacingOccurrences(of: "+", with: "-")
       .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")

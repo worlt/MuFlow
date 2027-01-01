@@ -97,6 +97,26 @@ final class PandaProxyAuthenticationTests: XCTestCase {
     return (fixtureURL, body, proxy)
   }
 
+  func testForegroundRepairsLostRouteSocketForExistingMediaSessions() async throws {
+    let (url, body, proxy) = try httpsFixture()
+    try proxy.start()
+    defer { proxy.stop() }
+    let port = proxy.port
+    for legacy in [false, true] {
+      let session = proxy.makeSession(resourceTimeout: 15, preferLegacyProxyDictionary: legacy)
+      defer { session.invalidateAndCancel() }
+      proxy.simulateSocketLoss()
+      XCTAssertTrue(proxy.ensureListening())
+      XCTAssertEqual(proxy.port, port)
+      let (bytes, response) = try await proxy.response(URLRequest(url: url), session: session, followRedirects: true)
+      defer { bytes.task.cancel() }
+      XCTAssertEqual(response.statusCode, 200)
+      var received = Data()
+      for try await byte in bytes { received.append(byte) }
+      XCTAssertEqual(String(data: received, encoding: .utf8), body)
+    }
+  }
+
   // Exercise the real CONNECT/TLS path, including URLSession's session delegate.
   func testHTTPSConnectAuthenticatesWithoutAPerTaskDelegate() async throws {
     let (fixtureURL, body, proxy) = try httpsFixture()
