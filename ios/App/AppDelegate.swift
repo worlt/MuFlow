@@ -39,14 +39,22 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   var window: UIWindow?
   private var wasBackgrounded = false
 
-  func sceneDidEnterBackground(_ scene: UIScene) {
-    wasBackgrounded = true
+  private var shell: WebShellViewController? {
+    window?.rootViewController as? WebShellViewController
   }
 
-  func sceneWillEnterForeground(_ scene: UIScene) {
-    guard wasBackgrounded else { return }
+  func sceneWillResignActive(_ scene: UIScene) {
+    shell?.suspendPageRecovery()
+  }
+
+  func sceneDidEnterBackground(_ scene: UIScene) {
+    wasBackgrounded = true
+    shell?.suspendPageRecovery()
+  }
+
+  func sceneDidBecomeActive(_ scene: UIScene) {
+    shell?.resumePageRecovery(afterBackground: wasBackgrounded)
     wasBackgrounded = false
-    (window?.rootViewController as? WebShellViewController)?.checkNetwork()
   }
 
   func scene(

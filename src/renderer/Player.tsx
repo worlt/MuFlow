@@ -252,9 +252,14 @@ function PlayerMedia({
   // Keep the last source that showed a picture until a replacement shows one too.
   const activeSource = useRef<Playback | null>(null)
   const sourceHealthy = useRef(false)
-  const playRequested = useRef(true)
   const platform = window.panda?.app.platform ?? 'win32'
   const mobile = isMobilePlatform(platform)
+  const [restored] = useState(() => mobile && window.history.state?.pauseOnRestore === true)
+  const playRequested = useRef(!restored)
+  useEffect(() => {
+    // Consume once. A later episode or a visit via Back is a normal start.
+    if (restored) window.history.replaceState({ ...window.history.state, pauseOnRestore: false }, '')
+  }, [restored])
   const [resumePending, setResumePending] = useState(false)
   const [hidden, setHidden] = useState(() => mobile && document.hidden)
   const [offline, setOffline] = useState(() => mobile && navigator.onLine === false)
@@ -406,7 +411,7 @@ function PlayerMedia({
     }, retryAfterOffline.current ? 0 : retryMobileRecovery ? mobileRecoveryDelay(resolveTries) : RESOLVE_AGAIN_MS)
     return () => clearTimeout(timer)
   }, [mobile, hidden, offline, resolvingAgain, playback.error, request.revision, request.automaticRecovery, retryingRequest, waitForPlay, retryMobileRecovery, resolveTries])
-  const [paused, setPaused] = useState(false)
+  const [paused, setPaused] = useState(restored)
   const [waiting, setWaiting] = useState(true)
   const [resumingLocally, setResumingLocally] = useState(false)
   const resumeGrace = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)

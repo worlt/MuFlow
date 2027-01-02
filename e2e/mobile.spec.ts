@@ -243,6 +243,37 @@ async function videoHost(media = castVideo, beforeResponse?: (url: URL) => Promi
   return { origin: `http://127.0.0.1:${address.port}`, close: () => { server.close(); server.closeAllConnections() } }
 }
 
+test('mobile restores a lost renderer at the saved position without starting sound', async ({ page, browserName }) => {
+  const host = await videoHost()
+  page.once('close', host.close)
+  const { files, sources } = await mobileFixture(page, browserName === 'webkit' ? 'ipados' : 'android', host.origin)
+  sources.splice(1)
+  await page.route(host.origin + '/__panda/seg/test-token?*', route => route.continue())
+  await openInlinePlayer(page, host.origin)
+  const video = page.locator('.player__video')
+  const position = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await expect.poll(position).toBeGreaterThan(0.1)
+  await video.evaluate((v: HTMLVideoElement) => { v.currentTime = 8 })
+  await expect.poll(position).toBeGreaterThan(8.2)
+  await page.locator('.player__play').tap()
+  await expect(video).toHaveJSProperty('paused', true)
+  const saved = Math.floor(await position())
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  await expect.poll(() => JSON.parse(files.get(primary) ?? '{}').history?.[0]?.position).toBe(saved)
+
+  // This is a brand-new document. Only the native storage fixture survives.
+  await page.goto(host.origin + '/index.html?restore=1#/detail/' + work)
+  await expect.poll(position).toBeGreaterThan(saved - 0.2)
+  await expect(page.locator('.player')).toHaveAttribute('data-paused', '')
+  await expect(video).toHaveJSProperty('paused', true)
+  expect(new URL(page.url()).search).toBe('')
+  expect(await position()).toBeLessThan(saved + 0.5)
+  await page.locator('.player__bigplay').tap()
+  await expect.poll(position).toBeGreaterThan(saved + 0.2)
+  await page.reload()
+  await expect(video).toHaveJSProperty('paused', false)
+})
+
 async function openInlinePlayer(page: Page, base = origin) {
   await page.goto(`${base}/#/detail/${work}`)
   await expect(page.locator('.player__video')).toBeAttached({ timeout: 15_000 })

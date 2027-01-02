@@ -21,6 +21,15 @@ function showBootError() {
 }
 
 async function boot() {
+  // Only the native shells use this entry after losing the renderer. Drop
+  // the marker before the router starts, so a normal reload stays normal.
+  if (location.search === '?restore=1') {
+    const watch = location.hash.match(/^#\/(?:detail|play)\/([^/?#]+)(?:\/\d+)?(?:\?.*)?$/)
+    // The episode can change in place. Let watch history select the latest
+    // one and return inline instead of forcing the device into landscape.
+    const route = watch ? '#/detail/' + watch[1] : location.hash
+    history.replaceState({ pauseOnRestore: Boolean(watch) }, '', location.pathname + route)
+  }
   // WebView 66–83 reports support for gap in grid but lays flex children flush.
   const row = document.createElement('div')
   row.style.cssText = 'position:absolute;display:flex;flex-direction:column;row-gap:1px;visibility:hidden'

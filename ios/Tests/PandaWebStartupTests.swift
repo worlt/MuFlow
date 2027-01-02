@@ -29,6 +29,85 @@ final class PandaWebStartupTests: XCTestCase {
   }
 
   @MainActor
+  func testRecoversTerminatedPageAfterBackground() async throws {
+    // Keep the app and its real loopback bridge. No catalogue traffic is needed.
+    let controller = WebShellViewController { configuration in
+      configuration.userContentController.addUserScript(WKUserScript(source: """
+        const originalFetch = window.fetch.bind(window);
+        window.fetch = (input, options) => {
+          const url = new URL(input.url || input, location.href);
+          if (url.origin !== location.origin || url.pathname === '/__panda/fetch')
+            return Promise.resolve(new Response('', { status: 404 }));
+          return originalFetch(input, options);
+        };
+        """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previous = scene.windows.first(where: { $0.isKeyWindow })
+    let window = UIWindow(windowScene: scene)
+    let delegate = SceneDelegate()
+    delegate.window = window
+    window.rootViewController = controller
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
+    let view = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? WKWebView }.first)
+    let app = "!!document.querySelector('.app[data-mobile]')"
+    let settings = "location.hash === '#/settings' && !!document.querySelector('.settings__body .switch')"
+    guard try await waitFor(view, app) else { return XCTFail("The local app did not start") }
+    _ = try await view.evaluateJavaScript("window.originalPage = true; location.hash = '#/settings'")
+    guard try await waitFor(view, settings) else { return XCTFail("Settings did not open") }
+    let originalPort = try XCTUnwrap(view.url?.port)
+
+    delegate.sceneWillResignActive(scene)
+    delegate.sceneDidEnterBackground(scene)
+    delegate.sceneDidBecomeActive(scene)
+    _ = try await view.evaluateJavaScript("""
+      window.MuFlowNative.ensureNetwork(window.__PANDA_NATIVE__.token).then(ok => window.checked = ok); true
+      """)
+    let preserved = try await waitFor(view, "window.checked && window.originalPage && \(settings)")
+    XCTAssertTrue(preserved, "A normal background return must leave the document intact")
+
+    // Inject the public delegate callback instead of killing an unrelated
+    // simulator process. Lose the listening socket at the same time.
+    delegate.sceneWillResignActive(scene)
+    delegate.sceneDidEnterBackground(scene)
+    controller.simulateSocketLoss()
+    controller.webViewWebContentProcessDidTerminate(view)
+    controller.webViewWebContentProcessDidTerminate(view)
+    try await Task.sleep(nanoseconds: 300_000_000)
+    let unchanged = try await view.evaluateJavaScript("window.originalPage === true && \(settings)")
+    XCTAssertEqual(unchanged as? Bool, true, "Never rebuild a page in the background")
+    delegate.sceneDidBecomeActive(scene)
+    guard try await waitFor(view, "!window.originalPage && location.search === '' && \(settings)") else {
+      return XCTFail("The foreground return must restore Settings after the socket has recovered")
+    }
+    XCTAssertEqual(view.url?.port, originalPort)
+    XCTAssertTrue(controller.view.subviews.compactMap { $0 as? UIButton }.isEmpty)
+    _ = try await view.evaluateJavaScript("""
+      window.MuFlowNative.ensureNetwork(window.__PANDA_NATIVE__.token).then(ok => window.checked = ok); true
+      """)
+    let bridgeWorks = try await waitFor(view, "window.checked === true")
+    XCTAssertTrue(bridgeWorks, "The restored page must still have a working native bridge")
+
+    controller.webViewWebContentProcessDidTerminate(view)
+    guard try await waitFor(view, "!window.checked && !location.hash && \(app)") else {
+      return XCTFail("A second immediate process loss should open Home")
+    }
+    controller.webViewWebContentProcessDidTerminate(view)
+    for _ in 0..<50 {
+      if controller.view.subviews.contains(where: { $0 is UIButton }) { break }
+      try await Task.sleep(nanoseconds: 100_000_000)
+    }
+    let retry = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? UIButton }.first)
+    retry.sendActions(for: .touchUpInside)
+    let replacement = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? WKWebView }.first)
+    XCTAssertFalse(view === replacement)
+    let ready = try await waitFor(replacement, app)
+    XCTAssertTrue(ready, "Retry must work without closing the application")
+    XCTAssertNil(retry.superview)
+  }
+
+  @MainActor
   func testPackagedPlayerResumesBufferedHLS() async throws {
     guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad MediaSource") }
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -10,7 +10,12 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
   func simulateSocketLoss() { proxyServer?.simulateSocketLoss() }
   #endif
   private var checkingNetwork = false
-  private var bootErrorLabel: UILabel?
+  private var sceneActive = true
+  private var recoveryPending = false
+  private var recoveryRoute = ""
+  private var recoveryNavigation: WKNavigation?
+  private var recentRecoveries: [Date] = []
+  private var bootErrorButton: UIButton?
   private var isFullscreen = false
   private let systemVolumeView = MPVolumeView(frame: .zero)
   private var initialScreenBrightness: CGFloat = UIScreen.main.brightness
@@ -215,6 +220,28 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
     }
   }
 
+  // Keep just the app's hash route in memory. Never navigate to a URL supplied
+  // by the previous page. WebKit can clear its URL before reporting a loss.
+  private func rememberRoute() {
+    guard !recoveryPending, recoveryNavigation == nil, let server = proxyServer,
+          let url = (webView?.url ?? webView?.backForwardList.currentItem?.url)?.absoluteString else { return }
+    let index = server.origin + "/index.html"
+    recoveryRoute = ""
+    guard url.hasPrefix(index + "#/"), !url.hasPrefix(index + "#//"),
+          url.utf8.count <= 2048 else { return }
+    recoveryRoute = String(url.dropFirst(index.count))
+  }
+
+  func suspendPageRecovery() {
+    if sceneActive { rememberRoute() }
+    sceneActive = false
+  }
+
+  func resumePageRecovery(afterBackground: Bool) {
+    sceneActive = true
+    if recoveryPending || afterBackground { checkNetwork() }
+  }
+
   // This path must work even when the HTTP bridge itself cannot receive requests.
   func checkNetwork() {
     guard !checkingNetwork, let server = proxyServer else { return }
@@ -222,10 +249,41 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
     DispatchQueue.global(qos: .userInitiated).async {
       let healthy = server.ensureListening()
       DispatchQueue.main.async { [weak self] in
-        guard let self else { return }
+        guard let self, self.proxyServer === server else { return }
         self.checkingNetwork = false
+        if self.recoveryPending {
+          if self.sceneActive { self.recoverPage(through: server, healthy: healthy) }
+          return
+        }
         self.evaluateJavascript("window.__muflowNetworkChecked?.(\(healthy ? "true" : "false"))")
       }
+    }
+  }
+
+  private func recoverPage(through server: LocalProxyServer, healthy: Bool) {
+    recoveryPending = false
+    setFullscreen(false)
+    let now = Date()
+    recentRecoveries.removeAll { now.timeIntervalSince($0) >= 30 }
+    // A page that immediately crashes again gets one clean Home load.
+    // Further attempts require a tap, even if each navigation finished.
+    guard healthy, recentRecoveries.count < 2 else {
+      showBootError("页面恢复失败")
+      return
+    }
+    let route = recentRecoveries.isEmpty ? recoveryRoute : ""
+    recentRecoveries.append(now)
+    guard let url = URL(string: server.origin + "/index.html?restore=1" + route),
+          let navigation = webView.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)) else {
+      showBootError("页面恢复失败")
+      return
+    }
+    recoveryNavigation = navigation
+    DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self, weak navigation] in
+      guard let self, let navigation, self.recoveryNavigation === navigation else { return }
+      self.recoveryNavigation = nil
+      self.webView.stopLoading()
+      self.showBootError("页面恢复超时")
     }
   }
 
@@ -333,31 +391,52 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
   }
 
   private func showBootError(_ message: String = "MuFlow 启动失败") {
-    if let existing = bootErrorLabel {
-      existing.text = message
-      view.bringSubviewToFront(existing)
-      return
-    }
-    let label = UILabel()
-    label.translatesAutoresizingMaskIntoConstraints = false
-    label.textColor = UIColor(red: 246.0 / 255.0, green: 247.0 / 255.0, blue: 250.0 / 255.0, alpha: 1.0)
-    label.font = .systemFont(ofSize: 15)
-    label.numberOfLines = 0
-    label.textAlignment = .center
-    label.text = message
-    view.addSubview(label)
-    bootErrorLabel = label
+    bootErrorButton?.removeFromSuperview()
+    let button = UIButton(type: .system)
+    button.translatesAutoresizingMaskIntoConstraints = false
+    button.setTitle("\(message)\n轻点重新加载", for: .normal)
+    button.setTitleColor(.white, for: .normal)
+    button.titleLabel?.numberOfLines = 0
+    button.titleLabel?.textAlignment = .center
+    button.backgroundColor = view.backgroundColor
+    button.addTarget(self, action: #selector(retryBoot), for: .touchUpInside)
+    view.addSubview(button)
+    bootErrorButton = button
     NSLayoutConstraint.activate([
-      label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-      label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-      label.leadingAnchor.constraint(greaterThanOrEqualTo: view.leadingAnchor, constant: 24),
-      label.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -24),
+      button.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      button.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+      button.heightAnchor.constraint(greaterThanOrEqualToConstant: 56),
+      button.widthAnchor.constraint(greaterThanOrEqualToConstant: 180),
     ])
+  }
+
+  @objc private func retryBoot() {
+    // Also works if the original loopback port could not be reclaimed.
+    bootErrorButton?.removeFromSuperview()
+    bootErrorButton = nil
+    recoveryNavigation = nil
+    recoveryPending = false
+    recoveryRoute = ""
+    recentRecoveries.removeAll()
+    checkingNetwork = false
+    webView?.navigationDelegate = nil
+    webView?.uiDelegate = nil
+    webView?.configuration.userContentController.removeScriptMessageHandler(forName: "muflowNative")
+    webView?.removeFromSuperview()
+    webView = nil
+    proxyServer?.stop()
+    proxyServer = nil
+    startServerAndLoadWebView()
   }
 
   // MARK: - WKNavigationDelegate
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    guard webView === self.webView, !recoveryPending,
+          recoveryNavigation == nil || recoveryNavigation === navigation else { return }
+    recoveryNavigation = nil
+    bootErrorButton?.removeFromSuperview()
+    bootErrorButton = nil
     syncSystemControlsState()
   }
 
@@ -375,15 +454,25 @@ final class WebShellViewController: UIViewController, WKNavigationDelegate, WKUI
   }
 
   func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-    if (error as NSError).code != NSURLErrorCancelled { showBootError() }
+    self.webView(webView, didFail: navigation, withError: error)
   }
 
   func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-    if (error as NSError).code != NSURLErrorCancelled { showBootError() }
+    guard webView === self.webView, !recoveryPending, (error as NSError).code != NSURLErrorCancelled,
+          recoveryNavigation == nil || recoveryNavigation === navigation else { return }
+    recoveryNavigation = nil
+    showBootError()
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-    showBootError("请重新打开 MuFlow")
+    guard webView === self.webView, !recoveryPending else { return }
+    // WebKit may also fail an in-flight navigation before this callback.
+    bootErrorButton?.removeFromSuperview()
+    bootErrorButton = nil
+    if sceneActive { rememberRoute() }
+    recoveryNavigation = nil
+    recoveryPending = true
+    if sceneActive { checkNetwork() }
   }
 
   func webView(

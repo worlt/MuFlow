@@ -48,7 +48,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
-      - name: Exercise the packaged player in the iPad simulator
+      - name: Test page recovery and buffered playback in the iPad simulator
         timeout-minutes: 18
         run: |
           device=$(xcrun simctl list devices available -j | node scripts/ios-simulators.mjs | awk -F '\t' '$2=="tablet" {id=$3} END {print id}')
@@ -56,6 +56,8 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           xcodebuild test -project ios/MuFlow.xcodeproj -scheme MuFlow -configuration Debug \
             -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$RUNNER_TEMP/ios-tablet" \
-            -parallel-testing-enabled NO -only-testing:MuFlowTests/PandaWebStartupTests/testPackagedPlayerResumesBufferedHLS \
+            -parallel-testing-enabled NO -only-testing:MuFlowTests/PandaWebStartupTests/testRecoversTerminatedPageAfterBackground \
+            -only-testing:MuFlowTests/PandaWebStartupTests/testPackagedPlayerResumesBufferedHLS \
             -collect-test-diagnostics never COMPILER_INDEX_STORE_ENABLE=NO | tee "$RUNNER_TEMP/ios-tablet.log"
+          grep -E 'testRecoversTerminatedPageAfterBackground.*passed' "$RUNNER_TEMP/ios-tablet.log"
           grep -E 'testPackagedPlayerResumesBufferedHLS.*passed' "$RUNNER_TEMP/ios-tablet.log"
