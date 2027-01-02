@@ -140,7 +140,7 @@ final class PandaWebStartupTests: XCTestCase {
             buffered: v && Array.from(v.buffered, (_, i) => [v.buffered.start(i), v.buffered.end(i)]),
             ranges: f?.source && Array.from(f.source.sourceBuffers, b =>
               Array.from(b.buffered, (_, i) => [b.buffered.start(i), b.buffered.end(i)])),
-            events: f?.events, requests: f?.requests?.map(({status, length}) => ({status, length})),
+            movedAtMs: f?.movedAtMs, events: f?.events, requests: f?.requests?.map(({status, length}) => ({status, length})),
             msSinceTap: f?.tapped && Math.round(performance.now() - f.tapped)});
         })()
         """)
@@ -179,24 +179,44 @@ final class PandaWebStartupTests: XCTestCase {
         Number(document.querySelector('.player .seek').getAttribute('aria-valuenow')) === Math.floor(resumeTest.saved)
       """)
     XCTAssertEqual(paused as? Bool, true)
-    _ = try await view.evaluateJavaScript("resumeTest.tapped = performance.now(); document.querySelector('.player__bigplay').click()")
-    let moving = try await waitFor(view, """
-      !resumeTest.video.paused && resumeTest.video.currentTime > resumeTest.saved + 0.2 &&
-        resumeTest.video.currentTime < resumeTest.saved + 1.8
-      """, seconds: 1.8)
+    // Measure in the page. An XCTest log flush between a time sample and
+    // Pause can otherwise let the 12-second fixture run all the way to EOF.
+    _ = try await view.evaluateJavaScript("""
+      resumeTest.playAndMeasure = (advance, limitMs, pauseAtBoundary) => {
+        const f = resumeTest, v = f.video;
+        f.movedAtMs = null;
+        f.tapped = performance.now();
+        document.querySelector('.player__bigplay').click();
+        const sample = () => {
+          const elapsed = performance.now() - f.tapped;
+          if (v.error || v.ended) return;
+          if (!v.paused && !v.seeking && f.movedAtMs === null && elapsed <= limitMs &&
+              v.currentTime > f.saved + advance && v.currentTime < f.saved + limitMs / 1000) {
+            f.movedAtMs = elapsed;
+          }
+          if (pauseAtBoundary && !v.paused && !v.seeking && v.currentTime > 6.2) {
+            document.querySelector('.player__play').click();
+            return;
+          }
+          if (pauseAtBoundary || (f.movedAtMs === null && elapsed < limitMs)) requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      };
+      resumeTest.playAndMeasure(0.2, 1800, true);
+      """)
+    let moving = try await waitFor(view, "resumeTest.movedAtMs > 0 && resumeTest.movedAtMs <= 1800", seconds: 1.8)
     await report("after Play")
     XCTAssertTrue(moving, "Play must resume from memory before another lookup")
-    let crossed = try await waitFor(view, "resumeTest.video.currentTime > 6.2 && !resumeTest.video.error", seconds: 4)
+    let crossed = try await waitFor(view, """
+      resumeTest.video.currentTime > 6.2 && resumeTest.video.currentTime < 10 && !resumeTest.video.error &&
+        !resumeTest.video.ended && resumeTest.video.paused && !!document.querySelector('.player[data-paused]')
+      """, seconds: 4)
     await report("after boundary")
     XCTAssertTrue(crossed, "Playback must cross the next segment without provider access")
     guard crossed else { return }
 
     // A second pause can lose the decoded ranges without closing MediaSource.
     // The loader must retain reusable bytes even after the first restoration.
-    _ = try await view.evaluateJavaScript("document.querySelector('.player__play').click()")
-    guard try await waitFor(view, "resumeTest.video.paused && !!document.querySelector('.player[data-paused]')") else {
-      return XCTFail("Second pause did not settle")
-    }
     _ = try await view.evaluateJavaScript("""
       resumeTest.saved = resumeTest.video.currentTime;
       resumeTest.visible(false);
@@ -207,12 +227,10 @@ final class PandaWebStartupTests: XCTestCase {
     }
     _ = try await view.evaluateJavaScript("""
       resumeTest.visible(true);
-      resumeTest.tapped = performance.now();
-      document.querySelector('.player__bigplay').click();
+      resumeTest.playAndMeasure(0.5, 2000, false);
       """)
     let replayed = try await waitFor(view, """
-      !resumeTest.video.paused && !resumeTest.video.error && resumeTest.video.currentTime > resumeTest.saved + 0.5 &&
-        resumeTest.video.currentTime < resumeTest.saved + 2
+      !resumeTest.video.error && resumeTest.movedAtMs > 0 && resumeTest.movedAtMs <= 2000
       """, seconds: 2)
     await report("after range eviction")
     XCTAssertTrue(replayed, "The second Play must also recover from memory")
