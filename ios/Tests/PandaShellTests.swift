@@ -291,16 +291,19 @@ final class PandaShellTests: XCTestCase {
     XCTAssertEqual(String(data: m3u8Data, encoding: .utf8), m3u8)
   }
 
-  func testSingleFailedProbeDoesNotReplaceAWorkingListener() throws {
+  func testFailedProbeThenSlowReplyDoesNotReplaceAWorkingListener() throws {
     let queue = DispatchQueue(label: "test.single-failed-probe")
     var first = true
     let listener = LoopbackListener(queue: queue) { connection in
+      let delay = first ? 0 : 850
       let payload = Data((first ? "no" : "ok").utf8)
       first = false
       connection.start(queue: queue)
       connection.receive(minimumIncompleteLength: 1, maximumLength: 1) { _, _, _, _ in
-        connection.send(content: payload, contentContext: .finalMessage, isComplete: true,
-          completion: .contentProcessed { _ in connection.cancel() })
+        queue.asyncAfter(deadline: .now() + .milliseconds(delay)) {
+          connection.send(content: payload, contentContext: .finalMessage, isComplete: true,
+            completion: .contentProcessed { _ in connection.cancel() })
+        }
       }
     }
     try listener.start()

@@ -163,11 +163,14 @@ final class LoopbackListener {
 
   private func responds(_ request: Data, _ reply: Data) -> Bool {
     guard let socket, case .ready = socket.state else { return false }
-    if probe(request, reply) { return true }
+    // Keep both protocol checks within the bridge's six-second deadline
+    // when the listeners are up but WebKit is still warming its queues.
+    let deadline = DispatchTime.now() + .milliseconds(2400)
+    if probe(request, reply, until: deadline) { return true }
     // A single slow or reset connection during a WebKit restart does not
     // establish that the listening socket is dead. Confirm before teardown.
-    guard case .ready = socket.state else { return false }
-    return probe(request, reply)
+    guard case .ready = socket.state, DispatchTime.now() < deadline else { return false }
+    return probe(request, reply, until: deadline)
   }
 
   private func releaseForRebind() {
@@ -180,7 +183,7 @@ final class LoopbackListener {
     socketClosed = nil
   }
 
-  private func probe(_ request: Data, _ reply: Data) -> Bool {
+  private func probe(_ request: Data, _ reply: Data, until deadline: DispatchTime) -> Bool {
     guard let endpoint = NWEndpoint.Port(rawValue: port) else { return false }
     let connection = NWConnection(host: .ipv4(.loopback), port: endpoint, using: .tcp)
     defer { connection.cancel() }
@@ -188,11 +191,20 @@ final class LoopbackListener {
     var matched = false
     connection.start(queue: queue)
     connection.send(content: request, completion: .idempotent)
-    connection.receive(minimumIncompleteLength: reply.count, maximumLength: reply.count) { data, _, _, _ in
-      matched = data == reply
+    // Read the small OPTIONS headers along with the status line. Cancelling
+    // with most of the reply unread can reset the server's connection.
+    connection.receive(minimumIncompleteLength: reply.count, maximumLength: 4096) { data, _, _, _ in
+      matched = data?.starts(with: reply) == true
       received.signal()
     }
-    return received.wait(timeout: .now() + .milliseconds(600)) == .success && matched
+    if received.wait(timeout: min(deadline, .now() + .milliseconds(600))) == .success { return matched }
+    switch connection.state {
+    case .waiting, .failed, .cancelled: return false
+    default:
+      // Do not abandon an in-flight reply just because the accept queue
+      // was busy. Only the expected protocol bytes can confirm success.
+      return received.wait(timeout: deadline) == .success && matched
+    }
   }
 }
 
