@@ -56,8 +56,8 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           xcodebuild test -project ios/MuFlow.xcodeproj -scheme MuFlow -configuration Debug \
             -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$RUNNER_TEMP/ios-tablet" \
-            -parallel-testing-enabled NO -only-testing:MuFlowTests/PandaWebStartupTests/testRecoversTerminatedPageAfterBackground \
+            -parallel-testing-enabled NO -only-testing:MuFlowTests/PandaWebStartupTests/testBackgroundPageRecoveryAfterTermination \
             -only-testing:MuFlowTests/PandaWebStartupTests/testPackagedPlayerResumesBufferedHLS \
             -collect-test-diagnostics never COMPILER_INDEX_STORE_ENABLE=NO | tee "$RUNNER_TEMP/ios-tablet.log"
-          grep -E 'testRecoversTerminatedPageAfterBackground.*passed' "$RUNNER_TEMP/ios-tablet.log"
+          grep -E 'testBackgroundPageRecoveryAfterTermination.*passed' "$RUNNER_TEMP/ios-tablet.log"
           grep -E 'testPackagedPlayerResumesBufferedHLS.*passed' "$RUNNER_TEMP/ios-tablet.log"

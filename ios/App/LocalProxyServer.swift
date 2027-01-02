@@ -79,6 +79,7 @@ private final class NoRedirectSessionDelegate: NSObject, URLSessionTaskDelegate 
 final class LoopbackListener {
   private let lifecycle = NSLock()
   private var socket: NWListener?
+  private var socketClosed: DispatchSemaphore?
   private(set) var port: UInt16 = 0
   private let queue: DispatchQueue
   private let accept: (NWConnection) -> Void
@@ -101,21 +102,27 @@ final class LoopbackListener {
     parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: requested)
     let listener = try NWListener(using: parameters)
     let ready = DispatchSemaphore(value: 0)
+    let closed = DispatchSemaphore(value: 0)
     listener.stateUpdateHandler = { state in
       switch state {
-      case .ready, .failed, .cancelled: ready.signal()
+      case .ready: ready.signal()
+      case .failed, .cancelled:
+        closed.signal()
+        ready.signal()
       default: break
       }
     }
     listener.newConnectionHandler = accept
     listener.start(queue: queue)
     guard ready.wait(timeout: .now() + (port == 0 ? 15 : 1)) == .success,
+          case .ready = listener.state,
           let bound = listener.port?.rawValue, bound != 0, port == 0 || bound == port else {
       listener.cancel()
       throw URLError(.cannotConnectToHost)
     }
     if port == 0 { port = bound }
     socket = listener
+    socketClosed = closed
   }
 
   func stop() {
@@ -123,10 +130,13 @@ final class LoopbackListener {
     defer { lifecycle.unlock() }
     socket?.cancel()
     socket = nil
+    socketClosed = nil
     port = 0
   }
 
   #if DEBUG || PANDA_CORE_TESTS
+  var listenerForTesting: NWListener? { socket }
+
   func simulateSocketLoss() {
     socket?.cancel()
   }
@@ -138,19 +148,36 @@ final class LoopbackListener {
     lifecycle.lock()
     defer { lifecycle.unlock() }
     guard port != 0 else { return false }
-    if probe(request, reply) { return true }
-    socket?.cancel()
-    socket = nil
+    if responds(request, reply) { return true }
+    releaseForRebind()
     for delay in [0.05, 0.25] {
       Thread.sleep(forTimeInterval: delay)
       do {
         try bind()
-        if probe(request, reply) { return true }
-        socket?.cancel()
-        socket = nil
+        if responds(request, reply) { return true }
+        releaseForRebind()
       } catch { continue }
     }
     return false
+  }
+
+  private func responds(_ request: Data, _ reply: Data) -> Bool {
+    guard let socket, case .ready = socket.state else { return false }
+    if probe(request, reply) { return true }
+    // A single slow or reset connection during a WebKit restart does not
+    // establish that the listening socket is dead. Confirm before teardown.
+    guard case .ready = socket.state else { return false }
+    return probe(request, reply)
+  }
+
+  private func releaseForRebind() {
+    guard let socket else { return }
+    socket.cancel()
+    // NWListener cancellation is asynchronous. Give the system time to
+    // release this exact port before the next listener asks for it.
+    _ = socketClosed?.wait(timeout: .now() + .milliseconds(350))
+    self.socket = nil
+    socketClosed = nil
   }
 
   private func probe(_ request: Data, _ reply: Data) -> Bool {

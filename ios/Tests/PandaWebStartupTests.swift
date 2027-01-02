@@ -29,7 +29,7 @@ final class PandaWebStartupTests: XCTestCase {
   }
 
   @MainActor
-  func testRecoversTerminatedPageAfterBackground() async throws {
+  func testBackgroundPageRecoveryAfterTermination() async throws {
     // Keep the app and its real loopback bridge. No catalogue traffic is needed.
     let controller = WebShellViewController { configuration in
       configuration.userContentController.addUserScript(WKUserScript(source: """
@@ -140,7 +140,8 @@ final class PandaWebStartupTests: XCTestCase {
             buffered: v && Array.from(v.buffered, (_, i) => [v.buffered.start(i), v.buffered.end(i)]),
             ranges: f?.source && Array.from(f.source.sourceBuffers, b =>
               Array.from(b.buffered, (_, i) => [b.buffered.start(i), b.buffered.end(i)])),
-            events: f?.events, requests: f?.requests, msSinceTap: f?.tapped && Math.round(performance.now() - f.tapped)});
+            events: f?.events, requests: f?.requests?.map(({status, length}) => ({status, length})),
+            msSinceTap: f?.tapped && Math.round(performance.now() - f.tapped)});
         })()
         """)
       print("iPad buffered HLS \(phase) \(status as? String ?? "unavailable")")
